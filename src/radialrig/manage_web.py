@@ -879,8 +879,8 @@ REPAIR_RECORD = (
 REPAIR_STALE = (
     "Removed this project's connection record, but couldn't connect again. "
     "{label}'s settings still hold an older RadialRig entry for it. This "
-    "project isn't connected now. Check Details for the entry, remove it, then "
-    "press Connect.")
+    "project isn't connected now. Check Details for the entry, then fully quit "
+    "{label}, remove it, and press Connect.")
 REPAIR_STOPPED = (
     "Couldn't finish repairing the {label} connection. Some of its settings may "
     "be left changed. Check Details for the list.")
@@ -903,7 +903,8 @@ ROSTER_REPAIR_RECORD = (
 ROSTER_REPAIR_STALE = (
     "Removed {project}'s connection record, but couldn't connect again. "
     "{label}'s settings still hold an older RadialRig entry for it. Check "
-    "Details for the entry, remove it, then press Connect on its screen.")
+    "Details for the entry, then fully quit {label}, remove it, and press "
+    "Connect on its screen.")
 ROSTER_REPAIR_STOPPED = (
     "Couldn't finish repairing {project}. Some of {label}'s settings may be "
     "left changed. Check Details for the list.")
@@ -916,21 +917,36 @@ ROSTER_NOTHING_TO_REPAIR = (
 # The after-press warnings (BUG-0018, Windows), for a press that wrote the
 # client's settings while it was open. The engine's own after-run line
 # names a command to run again; on these screens the way back is a
-# button, so these say which.
+# button, so these say which. When the client writes its old settings back
+# isn't known, so each has the person check with it reopened, and press
+# with it quit: a press made while it is open can be undone the same way.
+#
+# A screen left open shows what it read when it was drawn, so a check
+# made on it after the client is reopened reads the old result
+# (PLAN-0029 phase 1). Where the screen can show an undo, the warning
+# carries Check again, which draws the screen it is on afresh; an undo
+# then shows as a lost link or a leftover row with its own press, and
+# that press carries the before-press sentence. A disconnect's undo shows
+# on no screen, so its warning names the entries to look for instead.
+CHECK_AGAIN = setup_web.CHECK_AGAIN_LABEL
 RUNNING_AFTER_CONNECT = (
-    "{label} is running and may undo this change. Fully quit it and reopen it, "
-    "then check this project: if its link shows as lost, press Repair.")
-RUNNING_AFTER_REPAIR_ROSTER = (
-    "{label} is running and may undo this change. Fully quit it and reopen it, "
-    "then check {project}: if its link shows as lost, press Repair.")
+    "{label} is running and may undo this change. Fully quit and reopen it, "
+    "then press Check again.")
 RUNNING_AFTER_REMOVED = (
-    "{label} is running and may put back what this removed. Fully quit it, then "
-    "remove {keys} from its settings file if they're back.")
-# After a clean up: the same press recovers an undo, since it needs no
-# record, and Projects shows the row again if the client put it back.
+    "{label} is running and may put back what this removed. Fully quit and "
+    "reopen it, then check its settings file for {keys}. If they're back, "
+    "fully quit it again, remove them, then reopen it.")
+# A repair that removed the old entries and couldn't connect again: its
+# sentence ends on Connect, and what a person does first comes first.
+RUNNING_AFTER_REPAIR_DISCONNECTED = (
+    "{label} is running and may put back what this removed. Before you press "
+    "Connect, fully quit and reopen it, then check its settings file for "
+    "{keys}. If they're back, fully quit it again and remove them.")
+# After a clean up: Projects shows the row again if the client put it
+# back, with Clean up on it.
 RUNNING_AFTER_CLEAN_UP = (
-    "{label} is running and may put the leftover entry back. Fully quit it and "
-    "reopen it; if the entry is back on Projects, press Clean up again.")
+    "{label} is running and may put the leftover entry back. Fully quit and "
+    "reopen it, then press Check again.")
 
 # --- Confirm a big change (PLAN-0027 phase 3) --------------------------
 # One card for Update, Update all and Remove from this project: the
@@ -1717,6 +1733,7 @@ def setup_now(session: ManageSession, sub: setup_web.Session, fields) -> setup_w
     warning = (RUNNING_AFTER_CONNECT.format(label=label)
                if _wrote_while_open(client, before) else "")
     line = result_line(said.tone, said.sentence, warning=warning,
+                       check=_check_again(session, PROJECT, root) if warning else "",
                        changed=said.changed, notes=said.notes, more=said.more)
     return _answered(session, PROJECT, root, press, line)
 
@@ -3229,6 +3246,18 @@ def _answered(session: ManageSession, origin: str, root: str,
         ANSWERED, report.OK, False, result=_Answer(view, press, line, more))
 
 
+def _check_again(session: ManageSession, origin: str, root: str) -> str:
+    """Check again, under an after-press warning: the screen the press came
+    back to, drawn afresh with no result line, so it shows the client's
+    settings as they are once the client has been reopened."""
+    button = _button(CHECK_AGAIN)
+    if origin == PROJECT and root:
+        return _go(session, PROJECT, button, extra=(("root", root),))
+    if origin == REMOVAL:
+        return _go(session, REMOVAL, button)
+    return _go(session, ROSTER, button, fragment=_row_id(root) if root else "")
+
+
 def _answered_body(session: ManageSession, state: setup_web.PageState) -> str:
     answer = state.result
     if answer.view.kind == PROJECT:
@@ -3499,7 +3528,7 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
                 plan = None
         before = _contents(_settings_files(client, plan))
     press = RUNNERS[act.name](act, dry_run=False)
-    warning = ""
+    warning = check = ""
     if act.name in SKILL_ACTIONS:
         tone, sentence = _skill_said(act, press, listed)
     else:
@@ -3508,12 +3537,10 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
         if _wrote_while_open(client, before):
             if act.name == CONNECT:
                 warning = RUNNING_AFTER_CONNECT.format(label=label)
-            elif keys:
-                warning = RUNNING_AFTER_REMOVED.format(
-                    label=label, keys=" and ".join(mnt.one_line(k) for k in keys))
+                check = _check_again(session, origin, root)
             else:
-                warning = report.unconnect_running_after(client, keys)
-    line = result_line(tone, sentence, warning=warning,
+                warning = _after_removed(client, keys)
+    line = result_line(tone, sentence, warning=warning, check=check,
                        changed=_changed((press,)), notes=_engine_said((press,), client))
     return _answered(session, origin, root, press, line)
 
@@ -3600,11 +3627,18 @@ def perform_repair_now(session: ManageSession, root: str, origin: str) -> setup_
                          result_line(RESULT_DONE, sentence.format(**said)))
     client = guard.client
     tone, sentence = _repair_said(origin, root, steps, client.label)
-    warning = ""
+    warning = check = ""
     if _wrote_while_open(client, before):
-        warning = (RUNNING_AFTER_REPAIR_ROSTER if on_roster else RUNNING_AFTER_CONNECT
-                   ).format(label=client.label, project=said["project"])
-    line = result_line(tone, sentence, warning=warning,
+        if cn.is_connected(target, client.name):
+            warning = RUNNING_AFTER_CONNECT.format(label=client.label)
+            check = _check_again(session, origin, root)
+        else:
+            # The removal ran and no fresh connect landed, so there is no
+            # link to repair: the sentence sends the person to Connect,
+            # and an undo puts back the entries the removal took out.
+            warning = _after_removed(
+                client, plan.keys if plan is not None else (), before_connect=True)
+    line = result_line(tone, sentence, warning=warning, check=check,
                        changed=_changed(steps), notes=_engine_said(steps, client))
     return _answered(session, origin, root, press, line)
 
@@ -3631,9 +3665,9 @@ def _setup_frame(session: ManageSession, sub: setup_web.Session) -> setup_web.Fr
         return _go(session, PROJECT, _button(label, cls="primary"),
                    extra=(("root", str(folder)),))
 
-    return setup_web.Frame(
-        leave=leave, stands=True, opener=opener,
-        running_after=RUNNING_AFTER_CONNECT)
+    # The setup screen's own after-press sentence stands here too: a press
+    # that ends on that screen has no Check again to point at.
+    return setup_web.Frame(leave=leave, stands=True, opener=opener)
 
 
 def _setup_body(session: ManageSession, sub: setup_web.Session,
@@ -4737,8 +4771,8 @@ def _ran(steps, name: str) -> bool:
 def _took_entry_out(steps) -> bool:
     """Whether a removal's disconnect took the project's entry out of a
     settings file: a copy it restored, cut, rewrote or removed. One that
-    left every copy as it was, such as a file RadialRig created and the
-    person has since edited, dropped only the project's record."""
+    left every copy as it was, such as a file that holds the entries
+    twice, dropped only the project's record."""
     return any(
         d.path != cn.CONNECT_REL and (_wrote((d,)) or d.code == mnt.CONNECT_RESERIALIZED)
         for step in steps if getattr(step.result, "name", "") == UNCONNECT
@@ -4815,12 +4849,16 @@ def _removal_said(steps, facts: ro.ProjectState, said: dict, origin: str,
             _joined(sentence.format(label=label, **said), kept, held_said))
 
 
-def _after_removed(client, keys) -> str:
+def _after_removed(client, keys, *, before_connect: bool = False) -> str:
     """The after-press sentence for a press that took the client's
-    entries out while it was open, as `perform_now` says it."""
+    entries out while it was open, as `perform_now` says it.
+    `before_connect` is a repair's that ended disconnected, whose own
+    sentence ends on Connect."""
     label = client.label
     if keys:
-        return RUNNING_AFTER_REMOVED.format(
+        template = (RUNNING_AFTER_REPAIR_DISCONNECTED if before_connect
+                    else RUNNING_AFTER_REMOVED)
+        return template.format(
             label=label, keys=" and ".join(mnt.one_line(k) for k in keys))
     return report.unconnect_running_after(client, keys)
 
@@ -5029,8 +5067,9 @@ def perform_cleanup_now(session: ManageSession, act: Action) -> setup_web.PageSt
     tone, sentence = _cleanup_said(states, said, root)
     warning = (RUNNING_AFTER_CLEAN_UP.format(label=label)
                if _wrote_while_open(client, before) else "")
-    line = result_line(tone, sentence, warning=warning, changed=_changed(states),
-                       notes=_engine_said(states, client))
+    line = result_line(tone, sentence, warning=warning,
+                       check=_check_again(session, ROSTER, "") if warning else "",
+                       changed=_changed(states), notes=_engine_said(states, client))
     return _answered(session, ROSTER, "", states[0], line, more=tuple(states[1:]))
 
 

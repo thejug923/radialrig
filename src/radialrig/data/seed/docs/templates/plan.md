@@ -68,6 +68,13 @@ so that a fresh reader can check it without asking the author, and what
 running that check takes: where it runs, any wait, and any step only a
 person can take.
 
+## Draft history
+
+What happened while the plan was written, before any phase ran: review
+results, the owner's rulings, and facts gathered. Write "None" when
+there is none.
+
 ## Execution log
 
-Phases append their run records here as they close (SPEC-1 section 8).
+Only what each phase did when it ran, appended as the phase closes
+(SPEC-1 section 8). Work before a phase starts goes under Draft history.

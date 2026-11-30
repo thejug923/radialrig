@@ -25,6 +25,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -916,6 +917,118 @@ def test_a_created_settings_file_is_removed_on_unconnect(project, env, command):
     assert tree(project) == before
 
 
+# --- a settings file RadialRig created, changed since (BUG-0028) ------
+
+@pytest.mark.parametrize("order", [
+    order for n in (2, 3) for order in itertools.permutations(range(n))
+], ids=lambda order: "-".join(str(i + 1) for i in order))
+def test_projects_sharing_a_created_file_disconnect_in_any_order(
+    tmp_path, env, command, order,
+):
+    # The first connect creates the settings file and the others add to
+    # it, so the file no longer reads as the one the first connect wrote.
+    # Every disconnect takes its own project's entries out and leaves
+    # every other project's, whichever goes first.
+    config = roaming_config(env)
+    assert not config.exists()
+    projects = [_make_project(tmp_path / f"p{i + 1}") for i in range(len(order))]
+    keys = {}
+    for project in projects:
+        keys[project] = set(cn.connect(project, env=env, today=CONNECT_DAY).entries)
+
+    still = list(projects)
+    for i in order:
+        plan = cn.unconnect(projects[i], env=env)
+        still.remove(projects[i])
+        assert not cn.record_path(projects[i]).exists()
+        held = servers(config) if config.is_file() else {}
+        assert set(held) == set().union(*(keys[p] for p in still))
+        assert marks(plan)[config.as_posix()] in {
+            (mnt.RESTORED, mnt.CONNECT_RESTORED),
+            (mnt.EXCISED, mnt.CONNECT_EXCISED_REGION),
+            (mnt.REMOVED, mnt.REMOVED_FILE),
+        }
+    # Once the project whose connect made the file is the last to go and
+    # the file reads as that connect left it, the file goes too. Any
+    # other order leaves an object with no entry in it.
+    if list(order) == sorted(order, reverse=True):
+        assert not config.exists()
+    elif config.is_file():
+        assert json.loads(config.read_text(encoding="utf-8")) == {"mcpServers": {}}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_a_created_file_the_client_added_settings_to_keeps_them(
+    project, env, command, capsys, newline,
+):
+    config = roaming_config(env)
+    result = cn.connect(project, env=env, today=CONNECT_DAY)
+    body = json.loads(config.read_text(encoding="utf-8"))
+    settings = {"preferences": {"theme": "dark", "name": "é"}}
+    text = json.dumps({**body, **settings}, indent=2, ensure_ascii=False)
+    text = text.replace("\n", newline)
+    config.write_bytes(text.encode("utf-8"))
+
+    code, out, _ = run(capsys, "unconnect", CLIENT, str(project))
+    after = config.read_bytes().decode("utf-8")
+    assert json.loads(after) == {"mcpServers": {}, **settings}
+    assert code == 5
+    assert mnt.REASONS[mnt.CONNECT_EXCISED_REGION] in out
+    # Nothing else in the file moved, its spacing and endings included.
+    opening = '"mcpServers": {'
+    head = text[:text.index(opening) + len(opening)]
+    assert after == head + text[text.index(f'{newline}  }},{newline}  "preferences"'):]
+    assert not cn.record_path(project).exists()
+    assert result.key not in after
+
+
+@pytest.mark.parametrize("place", ["before", "after"])
+def test_a_created_file_the_person_added_a_server_to_keeps_it(
+    project, env, command, place,
+):
+    config = roaming_config(env)
+    result = cn.connect(project, env=env, today=CONNECT_DAY)
+    other = {"other": {"command": "x", "args": ["--y"]}}
+    held = {**other, **result.entries} if place == "before" else {**result.entries, **other}
+    config.write_bytes(
+        (json.dumps({"mcpServers": held}, indent=2) + "\n").encode("utf-8"))
+
+    plan = cn.unconnect(project, env=env)
+    assert json.loads(config.read_text(encoding="utf-8")) == {"mcpServers": other}
+    assert marks(plan)[config.as_posix()] == {
+        "before": (mnt.EXCISED, mnt.CONNECT_EXCISED_REGION),
+        "after": (mnt.LEFT, mnt.CONNECT_RESERIALIZED),
+    }[place]
+
+
+def test_a_created_file_that_stopped_parsing_stays_as_it_is(project, env, command):
+    config = roaming_config(env)
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    broken = config.read_bytes().replace(
+        b"\n  }\n}", b',\n    "other": {"command": "x"}\n  }\n')
+    assert broken != config.read_bytes()
+    config.write_bytes(broken)
+
+    plan = cn.unconnect(project, env=env)
+    assert marks(plan)[config.as_posix()] == (mnt.LEFT, mnt.CONNECT_UNPARSED_LEFT)
+    assert config.read_bytes() == broken
+
+
+def test_a_created_files_edited_entry_stays(project, env, command):
+    # An entry the person edited is theirs to keep, so the disconnect
+    # says so and writes nothing, as it does for a file it did not make.
+    config = roaming_config(env)
+    result = cn.connect(project, env=env, today=CONNECT_DAY)
+    body = json.loads(config.read_text(encoding="utf-8"))
+    body["mcpServers"][result.key]["env"]["EXTRA"] = "1"
+    config.write_bytes((json.dumps(body, indent=2) + "\n").encode("utf-8"))
+    edited = config.read_bytes()
+
+    plan = cn.unconnect(project, env=env)
+    assert marks(plan)[config.as_posix()] == (mnt.LEFT, mnt.CONNECT_ENTRY_CHANGED)
+    assert config.read_bytes() == edited
+
+
 # --- a record steers nothing this kit did not register (cli-connect-01) --
 
 def test_a_record_naming_another_servers_region_removes_nothing(
@@ -1091,6 +1204,30 @@ def test_an_unregistered_project_says_so(project, env, command, capsys):
     assert err == ""
     assert report.CONNECT_NOT_CONNECTED in out
     assert tree(project) == before
+
+
+def test_a_connect_under_git_says_to_ignore_its_record(
+    tmp_path, env, command, capsys, monkeypatch,
+):
+    """Issue #66: the record holds this computer's paths, so a connect
+    says to keep it out of git, where there is git. It writes no ignore
+    file: one inside the folder would keep unmount from removing it."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    plain = _make_project(tmp_path / "plain")
+    tracked = _make_project(tmp_path / "tracked")
+    subprocess.run(["git", "init", "-q", "."], cwd=tracked, check=True)
+    said = "ignore .radialrig/connect.json"
+    ignored = {root: (root / ".gitignore").read_bytes() for root in (plain, tracked)}
+    for root, expected in ((plain, False), (tracked, True)):
+        for args in (("--dry-run",), ()):
+            code, out, _ = run(capsys, "connect", CLIENT, str(root), *args)
+            assert code == 0
+            assert (said in out) is expected
+        # A second connect changes nothing and says only that.
+        code, out, _ = run(capsys, "connect", CLIENT, str(root))
+        assert said not in out
+        assert (root / ".gitignore").read_bytes() == ignored[root]
+        assert not (root / ".radialrig" / ".gitignore").exists()
 
 
 def test_the_restart_line_is_the_last_line_of_both_real_runs(
@@ -1299,6 +1436,13 @@ def test_an_open_client_gets_a_warning_on_every_run_that_changes_its_settings(
     assert code == report.OK
     assert config.read_bytes() == pristine
     assert out.splitlines()[-2] == report.unconnect_running_after(client, keys)
+    # PLAN-0029 phase 1: the look for the entries comes after the reopen,
+    # and the removal while it is quit again.
+    assert out.splitlines()[-2] == (
+        f"{client.label} is running and may put back what this removed. Fully quit "
+        f"and reopen {client.label}, then check its settings file for "
+        f"{' and '.join(keys)}. If they are back, fully quit it again, remove them, "
+        "then reopen it.")
     assert client.restart not in out
 
 

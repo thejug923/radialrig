@@ -3,7 +3,7 @@ name: session-handoff
 description: Use when the user asks to hand off, wrap up a session, or pass the work to a fresh agent before clearing context. Sweeps what this session started, writes a handoff file the next agent resumes from alone, and ends with a kickoff prompt.
 radialrig:
   id: session-handoff
-  version: 3.4.0
+  version: 3.5.0
 ---
 
 ## First, the rules that bind
@@ -78,7 +78,7 @@ content or diffs.
 
 ```
 # Session Handoff - <one line title>
-<one sentence: what the user asked for>
+<one sentence: only what the user asked, their key words quoted>
 
 ## Standing constraints
 ## Decisions locked + what shipped
@@ -97,9 +97,11 @@ content or diffs.
    each as its source (a record key or a file path) plus a short quote: the source is
    the authority, the quote is the lead. A line drawn from agent memory names the
    memory file and says it is a working note, not policy. A summary drops these first.
-2. **Decisions locked + what shipped.** Each entry carries `verified: <command> ->
-   <result>` or `unverified`; nothing is done because code was written. Evidence is
-   the command, its exit code, and the salient line, and stops there.
+2. **Decisions locked + what shipped.** Quote the user's words for each of their
+   decisions; mark a method, limit or narrowing the session chose as the session's
+   choice. Each entry carries `verified: <command> -> <result>` or `unverified`;
+   nothing is done because code was written. Evidence is the command, its exit
+   code, and the salient line.
 3. **Still broken.** Failing tests, known bugs, half applied edits, anything mid
    flight, each with the exact failing command.
 4. **Superseded this session.** Facts this session disproved and drafts it abandoned,
@@ -111,17 +113,15 @@ content or diffs.
    command; dev servers with url and port; open worktrees and branches.
 7. **Verification.** *Verified this session*: command, exit code, salient line; for
    tests, the commit and if the tree was clean. *Re-verify with*: command and
-   expected outcome. Without the first half the next session cannot tell proven from
-   intended.
+   expected outcome.
 8. **Deferred + open questions.** `Deferred: <item> - <why>` and `Open: <question
-   needing the user> - <context>`. Surfacing an embedded decision beats resolving it
-   silently.
+   needing the user> - <context>`.
 9. **Pick up here.** One action, roughly what a competent engineer finishes in under
    an hour, with its done condition stated.
 
 Footer, in the file: `Source: this session, <ISO date and time>. Review status: N of M
 entries verified; nothing here was read by a second reader. Confidence:
-<high|mixed|low> - <one clause>. Skill: session-handoff 3.4.0.`
+<high|mixed|low> - <one clause>. Skill: session-handoff 3.5.0.`
 
 When the file grows past what a cold reader needs, cut rather than append: resolved
 detours first, then background. A section with nothing to report says "none" and is

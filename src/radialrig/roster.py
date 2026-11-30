@@ -25,7 +25,8 @@ the CLI verbs call it today and Phase 4's manage surface calls the same
 function.
 
 The dependency runs one way: this module imports `mount`, `connect` and
-`skills`, and none of the three imports it. `report` does not import it
+`skills`, and none of the three imports it as it loads. One function of
+`mount`'s asks this module for the list when it runs (`mounted_below`). `report` does not import it
 either — a row this module builds travels to `report` as a
 `mount.Disposition`, and the resolver travels with it.
 """

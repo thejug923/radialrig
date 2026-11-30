@@ -1276,6 +1276,20 @@ def _region_lost_its_comma(data: bytes, region: bytes) -> tuple[bytes, int]:
     return bare, 1
 
 
+def _created_region(entries: dict, container: str) -> str:
+    """The entries as a connect that created the settings file wrote them:
+    the text inside the container's braces, without its closing line.
+
+    Such a record holds no inserted region, because the connect wrote the
+    whole file. Once the file has changed, this is the part of it that is
+    this project's (BUG-0028).
+    """
+    text = json.dumps({container: entries}, indent=2, ensure_ascii=False)
+    opening = text.index("{", 1) + 1
+    closing = text.rindex("}", 0, text.rindex("}"))
+    return text[opening:closing].rstrip()
+
+
 def _unconnect_copy(entries: dict, client: Client, item: dict):
     """What the reversal does to one recorded copy, step for step.
 
@@ -1303,17 +1317,26 @@ def _unconnect_copy(entries: dict, client: Client, item: dict):
 
     data = path.read_bytes()
     held = _held_keys(data, client)
+    insert = item.get("insert")
     if item.get("file_created"):
         if not held:
             return mnt.Disposition(shown, mnt.LEFT, mnt.CONNECT_RECORD_UNPROVEN), None
         if mnt.matches_recorded(data, item.get("sha256")):
             return mnt.Disposition(shown, mnt.REMOVED, mnt.REMOVED_FILE), ("remove", None)
-        return mnt.Disposition(shown, mnt.LEFT, mnt.CONNECT_FILE_EDITED), None
-
-    insert = item.get("insert")
-    if isinstance(insert, str) and insert:
+        # The client, the person or another project's connect has changed
+        # the file since, so it stays and this project's entries come out
+        # of it, the way they come out of a file this kit did not create.
+        # This region ends without a comma of its own, so a cut is only
+        # safe where the file can be read before and after it.
+        try:
+            json.loads(data.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return mnt.Disposition(shown, mnt.LEFT, mnt.CONNECT_UNPARSED_LEFT), None
+        insert = _created_region(entries, container)
+    elif isinstance(insert, str) and insert:
         if not any(f'"{key}"' in insert for key in held):
             return mnt.Disposition(shown, mnt.LEFT, mnt.CONNECT_RECORD_UNPROVEN), None
+    if isinstance(insert, str) and insert:
         # The region as the file holds it, as recorded or with its
         # endings flipped by a checkout (BUG-0011); the excision works
         # on the file as it stands, and the restore writes the form that

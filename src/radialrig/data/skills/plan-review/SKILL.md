@@ -3,7 +3,7 @@ name: plan-review
 description: Use when reviewing a plan, design doc, spec, or migration plan, when a review enters a second round, or when a finding re-argues a settled decision. Files the plan's structural absences as findings, keeps to a stated scope, stops after two rounds.
 radialrig:
   id: plan-review
-  version: 3.0.0
+  version: 3.1.0
 ---
 
 ## First, the rules that bind
@@ -60,7 +60,12 @@ Each is a finding in its own right, filed whether or not the content is good.
    when, ID), verified (checked against what), or assumed (why that is safe
    enough). Finding individual undefined terms is not this finding; the
    absence of the grading itself is. A disputed assumption gets the smallest
-   probe that settles it, never an architecture.
+   probe that settles it, never an architecture. Also hold each prescription
+   against the decision it rests on: a "never", "only" or "must" that the
+   person's quoted words don't contain, which the plan neither lists as
+   assumed nor puts to the person as a call, is filed as ungraded. Text
+   copied in from a working note counts the same. The fix is one line under
+   Assumed, or a call with a recommendation, never a rewrite.
 3. **No pinned invariant set.** Nothing states what must be re-proved on
    every revision regardless of how narrow the round is. Without it, a
    corrections-only pass scores clean and the next full review fails on what

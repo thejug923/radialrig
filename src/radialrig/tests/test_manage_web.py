@@ -1202,6 +1202,20 @@ def result_of(page: str) -> tuple[str, str, str, str] | None:
     return (tone, html.unescape(said[0]), html.unescape(warn[0]) if warn else "", details)
 
 
+def check_again(run_, page: str) -> str | None:
+    """Follow the result line's Check again, as a browser submits it, and
+    return the screen it draws; None where the line carries none."""
+    found = re.search(r'<div class="words">(.*?)</div>', main_of(page), re.S)
+    for action, inner in GET_FORM.findall(found.group(1) if found else ""):
+        if f">{manage_web.CHECK_AGAIN}</button>" not in inner:
+            continue
+        query = urllib.parse.urlencode(HIDDEN.findall(html.unescape(inner)))
+        status, body, _ = run_.get(f"{html.unescape(action).split('#')[0]}?{query}")
+        assert status == 200, body
+        return body
+    return None
+
+
 def said_lines(page: str) -> list[str]:
     """Every sentence a press's page prints beneath its table."""
     return [html.unescape(text)
@@ -3583,6 +3597,12 @@ def test_a_repair_while_the_client_is_open_says_to_run_the_repair_again(
     said = text_of(done)
     assert cn.is_connected(root, CLIENT), "a warning, not a refusal"
     assert report.repair_running_after(client) in said
+    # PLAN-0029 phase 1: this page offers no repair to run again; its way
+    # back to the project is where a lost link would show.
+    assert report.repair_running_after(client) == (
+        f"{client.label} is running and may undo this change. Fully quit and reopen "
+        f"{client.label}, then go back to this project to check it.")
+    assert manage_web.PROJECT_BACK_LABEL in said
     assert report.unconnect_running_after(client, keys) not in said
     assert report.connect_running_after(client) not in said
     assert said.count(f"{client.label} is running") == 1

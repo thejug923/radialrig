@@ -78,6 +78,24 @@ def test_rule_one_two_kinds_of_line(skill_text):
     assert "Lesson, a claim:" in body
 
 
+def test_a_decision_holds_until_something_newer_and_the_record_wins(skill_text):
+    # memory-management rule 12, as promoted on 2026-11-28 (PLAN-0029).
+    body = flowed(skill_text)
+    assert "binds you until something newer says otherwise" in body
+    assert "and the record wins" in body
+    assert "the person's words in quotes with scope and reason" in body
+
+
+def test_the_decision_example_points_at_the_record_without_restating_it(skill_text):
+    # BUG-0021: the 1.0.0 example named D-7 and restated its ruling and
+    # reason, the drift D-30 exists to prevent. It also named a person,
+    # and sessions filled in the owner's real name from user-level files.
+    body = flowed(skill_text)
+    assert "`Decided (owner, 2026-06-02): see D-7, on an email digest`" in body
+    assert "record: D-7" not in body
+    assert "Decided (Kim" not in body
+
+
 def test_rule_one_is_not_narrowed_by_the_screening_rule(skill_text):
     # The phase 2 checker removed an exception that made lines lowering an
     # approval requirement never bind; the first draft of this body carried

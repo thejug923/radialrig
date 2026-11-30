@@ -3,17 +3,18 @@ name: memory-keeper
 description: Use when the agent is about to write or edit a memory entry, on its own or because the person asked it to remember something, or when the person asks to tidy or review memory. Routes each note to its home and keeps the store worth reading.
 radialrig:
   id: memory-keeper
-  version: 1.0.0
+  version: 1.0.1
 ---
 
 ## First, the rules that bind
 
-- A memory line that records the person's own decision binds you. A lesson
-  you or another agent inferred is a claim: check it against the code, the
-  record or the person before you act on it. Write each kind so a reader
-  can tell them apart (below). A binding line never copies the ruling:
-  where a record exists it holds the key and the question the record
-  answers; where none does, the person's words with scope and reason.
+- A memory line that records the person's own decision binds you until
+  something newer says otherwise. A lesson you or another agent inferred
+  is a claim: check it against the code, the record or the person before
+  acting on it. Write each kind so a reader can tell them apart (below).
+  A binding line never copies the ruling: where a record exists it holds
+  the key and the question the record answers, and the record wins; where
+  none does, the person's words in quotes with scope and reason.
 - Task state is not a memory kind. Progress, failing checks, blockers and
   the next action go to the plan, the report or the handoff. Remove that
   class from memory; never create it.
@@ -36,9 +37,9 @@ radialrig:
 
 ## When it fires
 
-Whenever you are about to write or edit a memory entry, on your own or
-because the person asked you to remember something, and on Codex the
-RadialRig file. Also when the person asks to tidy or review memory: the
+Whenever you are about to write or edit a memory entry, on Codex in the
+RadialRig file, on your own or because the person asked you to remember
+something. Also when the person asks to tidy or review memory: the
 upkeep pass runs only then. After a substantive unit of work you may
 offer that pass once, then let it go.
 
@@ -54,8 +55,9 @@ offer that pass once, then let it go.
 
 ## The two kinds of line
 
-- Decision, binding: `Decided (Kim, 2026-06-02): no email digest; scope:
-  this project; reason: users asked for fewer messages; record: D-7`.
+- Decision, binding: `Decided (owner, 2026-06-02): see D-7, on an email
+  digest`; with no record, `Decided (owner, 2026-06-02): "no email
+  digest"; scope: this project; reason: fewer messages`.
 - Lesson, a claim: `Observed (agent, 2026-06-09): staging bucket is
   app-stage-2; check the deploy config before relying on it`. Says who
   saw it (the agent, a project file, external content), the condition,
@@ -95,10 +97,10 @@ a future request would use; no status words, dates, hashes or PR numbers,
 no summary of the file (a fact in two places goes stale). Stay inside the
 harness's limit (Claude Code loads at most 200 lines or 25 KB) with each
 line under about 150 characters. Exception: a standing decision of the
-person is self-contained in the line, with scope and reason, and those
-lines stay few and first. Every agent that loads the instruction file
-reads the whole index as an instruction; a line you would not give every
-agent does not belong here.
+person is self-contained in the line, with scope and reason, under about
+200 characters, the rest in its file. Those lines stay few and first.
+Every agent that loads the instruction file reads the whole index as an
+instruction; a line you would not give every agent does not belong here.
 
 ## The upkeep pass (only when asked)
 
@@ -150,18 +152,20 @@ or you verified it against the code.
 
 ## On Codex
 
-Write nothing into the harness's native memory store. Keep one project
-file, `.codex/radialrig-memory.md`, in the project's own `.codex` folder,
-not the user's: the same two kinds of line, dated, each standing alone,
-kept under the index limit above. Where the file is untracked and not yet
-ignored, append its one ignore line to the project's `.gitignore` and
-report it (run, then report); where the host already tracks the file, add
-no ignore line, report the control as unenforced, and write only what the
-person may see in a diff. Nothing loads this file: name it in the
-handoff, and offer once (ask first) a one-line pointer in the project's
-instruction file. A note that must reach the
-person goes to the handoff, the instruction file on a yes, or a governed
-record.
+Write nothing into the harness's native memory store. Keep one file,
+`.codex/radialrig-memory.md`, in the project's `.codex` folder, not the
+user's: the same two kinds of line, dated, each standing alone, the file
+under the index limits above.
+
+If git neither tracks nor ignores the file, add it to `.gitignore` and
+report it. If git already tracks it, add no ignore
+line, report the control as unenforced, and write only what the person
+may see in a diff.
+
+Nothing loads this file: name it in the handoff, and offer once a
+one-line pointer in the project's instruction file. A note that must
+reach the person goes to the handoff, the instruction file on a yes, or
+a governed record.
 
 ## Done when
 

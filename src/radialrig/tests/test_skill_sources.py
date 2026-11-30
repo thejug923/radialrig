@@ -464,10 +464,10 @@ def test_the_skill_stays_inside_the_pinned_budget(skills_dir, skill):
 # skills mediated in this release, each carrying the major bump its
 # rewrite earned.
 PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
-    ("plan-review", "3.0.0"),
+    ("plan-review", "3.1.0"),
     ("promotion-gate", "3.1.0"),
     ("toolkit-standards", "4.0.0"),
-    ("memory-keeper", "1.0.0"),
+    ("memory-keeper", "1.0.1"),
 )
 
 
@@ -573,6 +573,15 @@ def test_the_plan_skill_states_its_scope_and_stops_after_two_rounds(
         assert phrase in body, phrase
 
 
+def test_the_plan_skill_holds_each_prescription_to_its_decision(skills_dir):
+    # Issue #84: a plan carried a "never" the owner had not said, graded
+    # nowhere, and it went into force without his seeing it.
+    body = flowed(document(skills_dir, PLAN_SKILL))
+    assert "Also hold each prescription against the decision it rests on" in body
+    assert "is filed as ungraded" in body
+    assert "or a call with a recommendation, never a rewrite" in body
+
+
 def test_the_plan_skill_drops_the_open_ended_round_rules(skills_dir):
     body = flowed(document(skills_dir, PLAN_SKILL))
     for phrase in PLAN_OPEN_ENDED_RULES:
@@ -596,9 +605,21 @@ def test_the_rewrite_ships_as_version_three(skill_text):
     # gained a source per line, the kickoff prompt sent the reader back
     # to those sources, and the word count became information. The minor
     # moved again when a recorded pass on unchanged code could stand in
-    # for rerunning the tests at pickup.
+    # for rerunning the tests at pickup, and again when the request line
+    # kept to the user's quoted words and the decisions marked what the
+    # session chose (issue #86).
     _, nested, _ = frontmatter(skill_text)
-    assert nested["version"] == "3.4.0"
+    assert nested["version"] == "3.5.0"
+
+
+def test_the_handoff_keeps_the_users_words_apart_from_the_sessions_choices(skill_text):
+    # Issue #86: a handoff once recorded "designed from scratch" as the
+    # user's request when the session had chosen it, and the next session
+    # held the user to it.
+    body = flowed(skill_text)
+    assert "<one sentence: only what the user asked, their key words quoted>" in body
+    assert "Quote the user's words for each of their decisions" in body
+    assert "as the session's choice" in body
 
 
 def test_the_footer_template_names_the_version_the_frontmatter_ships(skill_text):

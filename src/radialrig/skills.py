@@ -135,13 +135,13 @@ class SkillEntry:
 SKILL_CATALOG: tuple[SkillEntry, ...] = (
     SkillEntry(
         name="session-handoff",
-        version="3.4.0",
+        version="3.5.0",
         summary="Writes a handoff file and a start prompt for the next session.",
         files=("SKILL.md", "scripts/handoff.py"),
     ),
     SkillEntry(
         name="plan-review",
-        version="3.0.0",
+        version="3.1.0",
         summary="Checks a plan for missing pieces and stops after two rounds.",
         files=("SKILL.md",),
     ),
@@ -159,7 +159,7 @@ SKILL_CATALOG: tuple[SkillEntry, ...] = (
     ),
     SkillEntry(
         name="memory-keeper",
-        version="1.0.0",
+        version="1.0.1",
         summary="Decides where agent memory notes belong and tidies them when asked.",
         files=("SKILL.md", "scripts/audit.py"),
     ),

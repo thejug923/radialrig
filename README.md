@@ -45,10 +45,10 @@ installer's name, the icons and the marks. A fork uses its own.
 
 | Command | What it does |
 | --- | --- |
-| `radialrig mount [PATH]` | add the seed files to a project. It refuses a folder inside a project that's already mounted: a project with several parts keeps one mount at its root, as its `docs/spec.md` says |
+| `radialrig mount [PATH]` | add the seed files to a project. It refuses a folder inside a project that's already mounted, and a folder that holds a mounted project on this computer's projects list: a project with several parts keeps one mount at its root, as its `docs/spec.md` says |
 | `radialrig unmount [PATH]` | undo the mount, and list anything it leaves with the reason |
 | `radialrig upgrade [PATH]` | update the seed files you haven't edited, and the skills the project already has |
-| `radialrig adopt [PATH]` | rebuild a lost mount record from the files in place |
+| `radialrig adopt [PATH]` | rebuild a lost mount record from the files in place. It refuses a folder inside a mounted project, as a mount does |
 | `radialrig setup [PATH]` | the same mount, guided, in a local browser page |
 | `radialrig skill add <name> [PATH]` | install a skill for Claude Code (`.claude/skills/<name>/`) and Codex (`.agents/skills/<name>/`). `--all` instead of a name installs every skill the project lacks and updates the unedited ones it has. `--harness` limits either to one agent |
 | `radialrig skill remove <name> [PATH]` | uninstall a skill from both agents, or from the one `--harness` names, and list anything it leaves with the reason |
@@ -75,6 +75,23 @@ also updates the skills a project already has.
 The route map goes in `AGENTS.md`, which Codex reads. Claude Code reads
 `CLAUDE.md` instead, so the mount also adds a fenced `@AGENTS.md` import
 there unless the project already has one.
+
+## What to keep in git
+
+RadialRig keeps two records of its own in `.radialrig/`. They belong in
+different places.
+
+- Commit `.radialrig/mount.json`. `radialrig upgrade` and `radialrig
+  unmount` need it, so a clone without it needs `radialrig adopt` first.
+  Its paths are relative, so it's the same on every computer.
+- Ignore `.radialrig/connect.json`. It's there only once you've connected
+  Claude Desktop, and it holds this computer's own paths. Put
+  `.radialrig/connect.json` in the project's `.gitignore`. If git already
+  tracks the file, `git rm --cached .radialrig/connect.json` stops that
+  and leaves the file where it is.
+
+RadialRig doesn't write a `.gitignore` for you. A mount and a connect say
+this again in their reports, where the project uses git.
 
 ## The authoring server
 
@@ -189,9 +206,10 @@ never adds a skill, never puts back one whose files were removed, and
 never writes a file you edited. An edited skill is listed with its diff, like
 an edited seed file. `radialrig upgrade --all` does this for every
 mounted project in the list whose folder still exists, with one report
-each. On the manage page it's one press: "Update" beside a project's
-status, or "Update all" above the list. Each button shows only when
-there's something to update.
+each. On the manage page, press "Update" beside a project's status, or
+"Update all" above the list. Either one opens a screen that says what
+will change, and writes nothing until you confirm it there. Each button
+shows only when there's something to update.
 
 The seed is filled in with the scope, owner and mount date from the
 record, never today's date, so an upgrade never changes a

@@ -45,6 +45,17 @@ NEXT_STEP_NO_GIT = (
     "git history radialrig can read, so the lifecycle check reports that it "
     "did not run."
 )
+# Issue #66: which of the two records a project's git keeps. Words only:
+# a mount writes no ignore file, because one inside `.radialrig/` would
+# keep unmount from removing the folder. Said only where git answers for
+# the folder.
+MOUNT_GIT_LINE = (
+    "In git: commit .radialrig/mount.json, which upgrade and unmount need, "
+    "and ignore .radialrig/connect.json, which holds this computer's paths."
+)
+CONNECT_GIT_LINE = (
+    "In git: ignore .radialrig/connect.json. It holds this computer's paths."
+)
 VALIDATE_COMMAND = "radialrig-validate"
 VALIDATE_COMMAND_NO_GIT = "radialrig-validate --no-baseline"
 DRY_RUN_TAIL = "Dry run: nothing was written."
@@ -183,9 +194,19 @@ CLIENT_RUNNING_AFTER = (
     "{label} is running and may undo this change. Fully quit {label}, "
     "run this {verb} again, then reopen it."
 )
+# Whether the entries came back shows once the client has been reopened,
+# and removing them holds only while it is quit (PLAN-0029 phase 1).
 CLIENT_RUNNING_REMOVED = (
-    "{label} is running and may put back what this removed. Fully quit "
-    "{label}, then remove {keys} from its settings file if they are back."
+    "{label} is running and may put back what this removed. Fully quit and "
+    "reopen {label}, then check its settings file for {keys}. If they are "
+    "back, fully quit it again, remove them, then reopen it."
+)
+# The manage page's repair, on the page that lists its two steps: that
+# page offers no repair to run again, and the way back to the project is
+# where a lost link shows, with Repair on it.
+CLIENT_RUNNING_REPAIRED = (
+    "{label} is running and may undo this change. Fully quit and reopen "
+    "{label}, then go back to this project to check it."
 )
 CLIENT_RUNNING_HEAD = "{label} is running and may "   # both after-run warnings open so
 
@@ -224,7 +245,7 @@ def repair_running_after(client) -> str:
     """For the manage page's repair, the removal then the registration,
     run while the client was open. An undo leaves the record mismatched
     again, which is what the repair is offered for."""
-    return CLIENT_RUNNING_AFTER.format(label=client.label, verb="repair")
+    return CLIENT_RUNNING_REPAIRED.format(label=client.label)
 
 
 def is_running_after(line: str, client) -> bool:
@@ -376,6 +397,30 @@ def inside_mounted_report(root: Path, parent: Path, *,
     return lines
 
 
+def holds_mounted_head(inner: Path) -> str:
+    """The first line of a mount refused above a mounted project."""
+    return (f"Refused: this folder holds the project mounted at {inner}. "
+            "Nothing was written.")
+
+
+def holds_mounted_remedy(inner: Path) -> str:
+    """Why, and what to do instead. One wording for both surfaces."""
+    return (
+        "A second mount here would start a second rulebook, and sessions "
+        f"started in {inner} would never see this folder's records. Keep "
+        "that mount, or run radialrig unmount in that folder and then mount "
+        "this one."
+    )
+
+
+def holds_mounted_report(inner: Path, *, dry_run: bool = False) -> list[str]:
+    """The whole exit-3 answer for a mount above a mounted project."""
+    lines = [holds_mounted_head(inner), "", holds_mounted_remedy(inner)]
+    if dry_run:
+        lines.append(DRY_RUN_TAIL)
+    return lines
+
+
 def next_step(root: Path) -> tuple[str, str]:
     """The line that closes a mount report, and the command it names.
 
@@ -387,6 +432,20 @@ def next_step(root: Path) -> tuple[str, str]:
     return NEXT_STEP_NO_GIT, VALIDATE_COMMAND_NO_GIT
 
 
+def mount_git_line(root: Path) -> str:
+    """Which record a project's git keeps, for a mount, or "" without git.
+
+    Both surfaces say it: the command line in the mount's report, and the
+    setup page in its Details.
+    """
+    return MOUNT_GIT_LINE if under_git(root) else ""
+
+
+def connect_git_line(root: Path) -> str:
+    """The same for a connect."""
+    return CONNECT_GIT_LINE if under_git(root) else ""
+
+
 def mount_report(result: mnt.MountResult, *, dry_run: bool = False) -> list[str]:
     head = "Would mount" if dry_run else "Mounted"
     lines = [
@@ -396,6 +455,9 @@ def mount_report(result: mnt.MountResult, *, dry_run: bool = False) -> list[str]
     ]
     lines.extend(render_block(result.dispositions()))
     lines.append("")
+    git_line = mount_git_line(result.root)
+    if git_line:
+        lines.append(git_line)
     lines.append(next_step(result.root)[0])
     if dry_run:
         lines.append(DRY_RUN_TAIL)
@@ -731,6 +793,9 @@ def connect_report(result, *, dry_run: bool = False) -> list[str]:
     lines = [f"{verb} {named} with {client.label}", ""]
     lines.extend(render_block(result.dispositions))
     lines.append("")
+    git_line = connect_git_line(result.root)
+    if git_line:
+        lines.append(git_line)
     if dry_run:
         lines.append(DRY_RUN_TAIL)
         if result.running:

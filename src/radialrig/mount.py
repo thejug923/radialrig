@@ -183,6 +183,20 @@ class InsideMountedProject(MountError):
         self.parent = parent
 
 
+class HoldsMountedProject(MountError):
+    """The host holds a project RadialRig already mounted.
+
+    The same two rulebooks `InsideMountedProject` refuses, reached the
+    other way round: the part first, and the whole project after it
+    (BUG-0024).
+    """
+
+    def __init__(self, root: Path, inner: Path) -> None:
+        super().__init__(f"{root} holds the project mounted at {inner}")
+        self.root = root
+        self.inner = inner
+
+
 class NotMounted(MountError):
     """The host carries no mount manifest, and the verb needs one."""
 
@@ -373,7 +387,6 @@ CONNECT_RECORD_WRITTEN = "CONNECT_RECORD_WRITTEN"
 
 CONNECT_RESTORED = "CONNECT_RESTORED"
 CONNECT_EXCISED_REGION = "CONNECT_EXCISED_REGION"
-CONNECT_FILE_EDITED = "CONNECT_FILE_EDITED"
 CONNECT_LEFT_HOST_OWNED = "CONNECT_LEFT_HOST_OWNED"
 CONNECT_KEY_GONE = "CONNECT_KEY_GONE"
 CONNECT_ENTRY_CHANGED = "CONNECT_ENTRY_CHANGED"
@@ -420,7 +433,7 @@ CONNECT_CODES: tuple[str, ...] = (
     CONNECT_CREATED, CONNECT_MERGED, CONNECT_MERGED_RESERIALIZED,
     CONNECT_CURRENT, CONNECT_ENTRY_STALE, CONNECT_KEY_HOST_OWNED,
     CONNECT_UNPARSED, CONNECT_RECORD_OTHER_KEY, CONNECT_RECORD_WRITTEN,
-    CONNECT_RESTORED, CONNECT_EXCISED_REGION, CONNECT_FILE_EDITED,
+    CONNECT_RESTORED, CONNECT_EXCISED_REGION,
     CONNECT_LEFT_HOST_OWNED, CONNECT_KEY_GONE, CONNECT_ENTRY_CHANGED,
     CONNECT_UNPARSED_LEFT, CONNECT_AMBIGUOUS, CONNECT_RESERIALIZED,
     CONNECT_RECORD_DROPPED, CONNECT_RECORD_UNPROVEN,
@@ -574,7 +587,6 @@ REASONS: dict[str, str] = {
     CONNECT_RESTORED: "to its bytes from before the connect",
     CONNECT_EXCISED_REGION:
         "registered entry removed; the rest of the file changed and stays",
-    CONNECT_FILE_EDITED: "changed since the connect",
     CONNECT_LEFT_HOST_OWNED:
         "this entry was present before the connect; removed nothing",
     CONNECT_KEY_GONE: "the registered entry is already gone",
@@ -1025,6 +1037,57 @@ def _refuse_inside(root: Path) -> None:
     parent = mounted_ancestor(root)
     if parent is not None:
         raise InsideMountedProject(root, parent)
+
+
+def mounted_below(root: Path) -> Path | None:
+    """The outermost mounted project below `root` that this machine's
+    projects list names, or None.
+
+    The list says where to look and nothing more (D-07): a project it
+    names counts only while it carries its mount record on disk. The
+    folders themselves are not searched, since that would walk every
+    dependency and build folder on every mount, so a project this machine
+    never listed is not found.
+
+    A git checkout between the two keeps them apart, as it does in
+    `mounted_ancestor`: a folder of repositories may be mounted above a
+    mounted repository.
+    """
+    # The list's own module imports this one, so it is asked here.
+    from radialrig import roster
+
+    found: list[Path] = []
+    for entry in roster.load().entries:
+        try:
+            # A project moved, out of the folder or into it, may have left
+            # a link where the list still names it, so where the path leads
+            # decides, not how it is spelled.
+            inner = Path(entry["root"]).resolve()
+            mounted = root in inner.parents and is_mounted(inner)
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if mounted and not _checkout_between(inner, root):
+            found.append(inner)
+    return min(found, key=lambda p: (len(p.parts), str(p)), default=None)
+
+
+def _checkout_between(inner: Path, root: Path) -> bool:
+    """Whether `inner`, or a folder between it and `root`, is the top of a
+    git checkout."""
+    for folder in (inner, *inner.parents):
+        if folder == root:
+            return False
+        if _checkout_top(folder):
+            return True
+    return False
+
+
+def _refuse_nested(root: Path) -> None:
+    """Refuse a mount that would put one mounted project inside another."""
+    _refuse_inside(root)
+    inner = mounted_below(root)
+    if inner is not None:
+        raise HoldsMountedProject(root, inner)
 
 
 def read_manifest(root: Path) -> dict:
@@ -1980,7 +2043,7 @@ def mount_plan(
     root = root.resolve()
     if is_mounted(root):
         raise AlreadyMounted(root)
-    _refuse_inside(root)
+    _refuse_nested(root)
     scope = scope or default_scope(root)
     day = (today or dt.date.today()).isoformat()
     try:
@@ -2009,7 +2072,7 @@ def mount(
     root = root.resolve()
     if is_mounted(root):
         raise AlreadyMounted(root)
-    _refuse_inside(root)
+    _refuse_nested(root)
 
     scope = scope or default_scope(root)
     day = (today or dt.date.today()).isoformat()
