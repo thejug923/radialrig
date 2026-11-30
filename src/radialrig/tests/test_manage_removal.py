@@ -37,6 +37,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 from radialrig import connect as cn
 from radialrig import manage_web
 from radialrig import mount as mnt
@@ -582,27 +584,67 @@ def test_a_removal_while_the_client_is_open_carries_both_warnings(
     done = pressed(run_, default_press(page))
     tone, _, warning, details = result_of(done)
     assert warning == (f"{client.label} is running and may put back what this removed. Fully "
-                       f"quit it, then remove {' and '.join(keys)} from its settings file if "
-                       "they're back.")
+                       f"quit and reopen it, then check its settings file for "
+                       f"{' and '.join(keys)}. If they're back, fully quit it again, remove "
+                       "them, then reopen it.")
     assert report.unconnect_running_after(client, keys) not in details
     assert text_of(done).count(f"{client.label} is running and may") == 1
+    assert run_.running
+
+
+@pytest.mark.parametrize("added", ["a preference", "another project"])
+def test_a_removal_takes_its_entries_out_of_a_changed_file_radialrig_created(
+    tmp_path, env, command, capsys, manage, fixed_day, added,
+):
+    """BUG-0028: Claude Desktop's settings file is one RadialRig created,
+    and something has changed it since: the person added a preference, or
+    another project connected. The removal's disconnect takes this
+    project's entries out, leaves everything else, and says so."""
+    config = roaming_config(env)
+    assert not config.exists()
+    root = connected_host(tmp_path, "pit-wall")
+    keys = set(record_of(root)["entries"])
+    if added == "another project":
+        connected_host(tmp_path, "brake-bias")
+    else:
+        body = json.loads(config.read_text(encoding="utf-8"))
+        body["preferences"] = {"theme": "dark"}
+        config.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+    want = json.loads(config.read_text(encoding="utf-8"))
+    for key in keys:
+        del want["mcpServers"][key]
+    assert ro.verify(root).connected == CLIENT
+    label = cn.CLIENTS[CLIENT].label
+    run_ = manage()
+
+    done = pressed(run_, default_press(card(run_, root)))
+    assert json.loads(config.read_text(encoding="utf-8")) == want
+    assert not cn.record_path(root).is_file()
+    assert not mnt.is_mounted(root)
+    tone, sentence, warning, details = result_of(done)
+    assert (tone, sentence, warning) == (
+        manage_web.RESULT_DONE,
+        f"Removed RadialRig files, skills, and the {label} connection. Your own files "
+        f"stayed in place. Fully quit and reopen {label} to apply the change.", "")
+    assert f"{config.as_posix()} {manage_web.MIDDOT} updated" in details
+    assert f"{cn.CONNECT_REL} {manage_web.MIDDOT} removed" in details
     assert run_.running
 
 
 def test_a_removal_whose_disconnect_kept_an_edited_settings_file_says_so(
     tmp_path, env, command, capsys, manage, fixed_day,
 ):
-    """Phase 3 review R6: Claude Desktop's settings file is one RadialRig
-    created, and the person has since added a preference of their own.
-    The link still reads as healthy, so the removal disconnects; the
-    disconnect keeps the edited file whole, entries and all, and drops
-    only the project's record. The line says that, never that the
-    connection was removed, and asks for no restart: no setting changed."""
+    """Phase 3 review R6: the person has kept a copy of this project's
+    entries elsewhere in Claude Desktop's settings file. The link still
+    reads as healthy, so the removal disconnects; the disconnect finds
+    the entries twice, leaves the file whole and drops only the project's
+    record. The line says that, never that the connection was removed,
+    and asks for no restart: no setting changed."""
     config = roaming_config(env)
     assert not config.exists()
     root = connected_host(tmp_path, "pit-wall")
     body = json.loads(config.read_text(encoding="utf-8"))
-    body["preferences"] = {"theme": "dark"}
+    body["backup"] = body["mcpServers"]
     config.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
     edited = config.read_bytes()
     assert ro.verify(root).connected == CLIENT

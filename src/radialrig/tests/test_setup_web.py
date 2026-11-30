@@ -31,11 +31,13 @@ from radialrig import cli
 from radialrig import connect as cn
 from radialrig import mount as mnt
 from radialrig import report
+from radialrig import roster as ro
 from radialrig import setup_web
 from radialrig import skills as sk
 from radialrig.paths import packaged_web, resolve_root
 from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     CONFIG_HOSTS,
+    STORE_VAR,
     roaming_config,
     store_config,
     unset,
@@ -494,6 +496,9 @@ def test_the_mounted_page_names_the_validate_command_this_project_can_run(
     page = html.unescape(mounted)
     assert shown[0] in mounted and shown[1] in page
     assert hidden[0] not in mounted and hidden[1] not in page
+    # Issue #66: where there is git, what belongs in it is said too.
+    assert ("commit .radialrig/mount.json" in page) is tracked
+    assert ("ignore .radialrig/connect.json" in page) is tracked
 
 
 def test_the_review_state_shows_the_whole_plan_and_writes_nothing(
@@ -741,6 +746,37 @@ def test_a_folder_inside_a_mounted_project_is_refused_with_no_way_past(
     assert 'value="mount"' not in page
     assert f'value="survey">{setup_web.CHECK_AGAIN_LABEL}</button>' in page
     assert "Open monorepo" not in page
+
+    status, again, _ = run.post(mount_form(run))
+    assert status == 200
+    assert card_of(again)[1] == said
+    assert tree(root) == before
+    assert run.stop() == report.REFUSED
+
+
+def test_a_folder_that_holds_a_mounted_project_is_refused_with_no_way_past(
+    tmp_path, walk, monkeypatch,
+):
+    # BUG-0024: the same card, looking the other way.
+    monkeypatch.setenv(STORE_VAR, str(tmp_path / "profile" / "store"))
+    root = _make_project(tmp_path / "monorepo")
+    part = root / "apps" / "website"
+    part.mkdir(parents=True)
+    mnt.mount(part, scope=SCOPE)
+    ro.record_seen(part)
+    before = tree(root)
+
+    run = walk(root)
+    page = run.page()
+    head, said, details = card_of(page)
+    assert head == "Set up RadialRig in monorepo"
+    assert said == (
+        "website is inside this folder and is already set up. Nothing was written.")
+    assert setup_web.HOLDS_WHY.format(inner="website") in details
+    assert f"That project is at {part.resolve()}" in details
+    assert 'value="mount"' not in page
+    assert f'value="survey">{setup_web.CHECK_AGAIN_LABEL}</button>' in page
+    assert "Open website" not in page
 
     status, again, _ = run.post(mount_form(run))
     assert status == 200
@@ -2961,11 +2997,13 @@ def test_an_open_client_is_named_on_the_review_and_the_done_page(
     assert cn.is_connected(root)
     tone, _, warning, _ = result_of(mounted)
     assert tone == setup_web.RESULT_DONE
+    # PLAN-0029 phase 1: this page stops and has no screen to check again;
+    # the project's screen, opened then, shows a lost link with Repair.
     assert warning == (
-        "Claude Desktop is running and may undo this change. Fully quit it and "
-        "reopen it; if the connection is gone, open this project in RadialRig and "
-        "press Repair.")
+        "Claude Desktop is running and may undo this change. Fully quit and "
+        "reopen it, then open this project in RadialRig.")
     assert warning == setup_web.RUNNING_AFTER_SETUP.format(label=client.label)
+    assert ">Check again</button>" not in mounted
 
 
 def test_a_setup_that_left_the_client_alone_says_nothing_about_it_running(

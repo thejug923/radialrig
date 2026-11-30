@@ -4,39 +4,39 @@
   "files": [
     {
       "path": "research/agent-focus/context-rot/guidance.md",
-      "sha256": "aac63c93bd24dec5e31a6f4b4cbc7b2962866009e7bbee4fbcd651ccc462c8f0"
+      "sha256": "8e54b07afcd50baf005670b4fbf35055713501f8106f89543429bfbfda520947"
     },
     {
       "path": "research/agent-focus/documentation-bloat/guidance.md",
-      "sha256": "1c186db33ab5d2513fefda875994891bb946dd94d1cea7a528f53717277c68fa"
+      "sha256": "0b540484483bae683d5c8fc6fbe0ef770af9bcc1f32d82e6bcb521710c956a7a"
     },
     {
       "path": "research/agent-focus/memory-management/guidance.md",
-      "sha256": "6c97c8f48ba4cc4518bae3ecdff01183d08f2613b544bac4fcb1b075664a3182"
+      "sha256": "6f6537ca831bdcc155d097558f1a62fabcafda6428f9e45efaed7536a690af94"
     },
     {
       "path": "research/human-focus/anti-hobbling/guidance.md",
-      "sha256": "e56b0785ce7c13c9ef744d9fb927ef75e1c9faa304a7e7ef911fa7be7930982f"
+      "sha256": "c2cc4fd1ee60a68901eb686927300851bb85cd9c9b8ebd240a5c541920ce3a77"
     },
     {
       "path": "research/human-focus/app-security/guidance.md",
-      "sha256": "82f5c00b588226145183bd2dc21eda48caf342832c806c1b76e9792b9867f3de"
+      "sha256": "0b290e95946c765eee6baa73518c3f6ed22e39719fc976e80c4fdfcd413d45b9"
     },
     {
       "path": "research/human-focus/blocked-tasks/guidance.md",
-      "sha256": "432cd637638238bc5d04fecf0f27e63deae84549b4d2f7c466037a963d364db0"
+      "sha256": "d22145b702873bb83c1f360f06fe685f7b35fc1a9070dafbf8d1f30090fdb93f"
     },
     {
       "path": "research/human-focus/expectation/guidance.md",
-      "sha256": "f04e7f7b4ac5542ed5865eb51010de0fc3f92cff5a8c7643b376f5a40848e2d4"
+      "sha256": "fcc43996a0bca746b202f8ded4fb44f7616c736b3cd21745acf01d6820987815"
     },
     {
       "path": "research/human-focus/untrusted-content/guidance.md",
-      "sha256": "5aa3b26c72d8ff8be2dec7527892ea3d96ed9a66b085a65e74b08935cec822c8"
+      "sha256": "331ecf84d17cc15059baf8042ff1d554ccc0ec00bc410baa935d18846f38acaa"
     },
     {
       "path": "research/human-focus/visualizations/guidance.md",
-      "sha256": "5aa92252bf9b7ff96b61b532748b641e63afe2de1ebfb82b44120bb77c6f59ba"
+      "sha256": "3057de1a36965707339ea7ddd11cc743b445ef6be0781fd969b9a3e78638a4f1"
     }
   ]
 }

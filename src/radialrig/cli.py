@@ -236,6 +236,9 @@ def _cmd_mount(args, root: Path) -> int:
     except mnt.InsideMountedProject as exc:
         _emit(report.inside_mounted_report(exc.root, exc.parent, dry_run=args.dry_run))
         return REFUSED
+    except mnt.HoldsMountedProject as exc:
+        _emit(report.holds_mounted_report(exc.inner, dry_run=args.dry_run))
+        return REFUSED
     except mnt.MountError as exc:
         return _fail(str(exc))
 
@@ -384,6 +387,9 @@ def _cmd_adopt(args, root: Path) -> int:
     build = ad.adopt_plan if args.dry_run else ad.adopt
     try:
         plan = build(root, scope=args.scope, owner=args.owner)
+    except mnt.InsideMountedProject as exc:
+        _emit(report.inside_mounted_report(exc.root, exc.parent, dry_run=args.dry_run))
+        return REFUSED
     except mnt.MountError as exc:
         return _fail(str(exc))
     if not plan.files:

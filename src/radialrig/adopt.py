@@ -235,7 +235,9 @@ def adopt_plan(
     owner: str = mnt.DEFAULT_OWNER,
     today: dt.date | None = None,
 ) -> AdoptPlan:
-    """What `adopt` would record here. Writes nothing. A file error while
+    """What `adopt` would record here. Writes nothing. A folder inside a
+    mounted project is refused as a mount there is: the record adopt
+    writes would make it a second one (BUG-0024). A file error while
     reading is `mount.WriteStopped` with nothing left."""
     root = root.resolve()
     try:
@@ -247,6 +249,7 @@ def adopt_plan(
 def _adopt_plan(root: Path, *, scope, owner, today) -> AdoptPlan:
     if mnt.is_mounted(root):
         raise mnt.AlreadyMounted(root)
+    mnt._refuse_inside(root)
     reserved = root / ".radialrig"
     if reserved.exists() and not reserved.is_dir():
         # The rebuilt record needs .radialrig/ as a directory. Refusing

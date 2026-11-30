@@ -307,6 +307,15 @@ INSIDE_WHY = (
     "docs/decisions/{folder}/."
 )
 INSIDE_WHERE = "That project is at {path}"
+# The other way round (BUG-0024): the folder holds a set-up project.
+HOLDS_SAID = (
+    "{inner} is inside this folder and is already set up. Nothing was written.")
+HOLDS_WHY = (
+    "RadialRig keeps one set of rules for a project. Setting up this folder "
+    "too would start a second set, and agents working in {inner} would never "
+    "see it. To set up this folder instead, remove RadialRig from {inner} "
+    "first."
+)
 OPEN_PROJECT = "Open {parent}"
 SKILL_BLOCKED = (
     "Something in this folder is where a skill you ticked would go. Move or "
@@ -413,10 +422,11 @@ CONNECT_STOPPED_SAID = (
     "changed. Check Details for the list.")
 # After a press that connected while the client was open (BUG-0018). This
 # page has no Repair, so the line names where one is.
+# The project's screen in RadialRig, opened then, shows a lost link with
+# Repair on it, and Repair carries the before-press sentence.
 RUNNING_AFTER_SETUP = (
-    "{label} is running and may undo this change. Fully quit it and reopen "
-    "it; if the connection is gone, open this project in RadialRig and press "
-    "Repair.")
+    "{label} is running and may undo this change. Fully quit and reopen it, "
+    "then open this project in RadialRig.")
 
 # What a finished page says about its server. `radialrig setup` stops its
 # server once a press finishes it; the app's page goes on standing and
@@ -544,6 +554,7 @@ CONNECT_FAILED = "connect-failed"
 # leaving the screen to read it back out of the report's lines.
 WHY_FILES = "files"        # files in the way of the setup
 WHY_INSIDE = "inside"      # the folder is inside a set-up project
+WHY_HOLDS = "holds"        # the folder holds a set-up project
 WHY_SKILL = "skill"        # a ticked skill's place is taken
 WHY_CONNECT = "connect"    # the client's settings block a ticked connection
 
@@ -586,13 +597,14 @@ class PageState:
     # What the screen needs to say a refusal or a partial result in its
     # own words (PLAN-0027 phase 2). None of it changes what a press
     # does: `why` is which refusal a CONFLICT state is, `parent` the
-    # set-up project a refused folder is inside, `withheld` the rows of a
-    # connection the plan refused while the setup itself stands, `missed`
-    # the steps of a press that did not land after an earlier one did,
-    # and `left` whether the step that stopped could not put back
-    # everything it wrote.
+    # set-up project a refused folder is inside, `inner` the one a refused
+    # folder holds, `withheld` the rows of a connection the plan refused
+    # while the setup itself stands, `missed` the steps of a press that did
+    # not land after an earlier one did, and `left` whether the step that
+    # stopped could not put back everything it wrote.
     why: str = ""
     parent: object | None = None
+    inner: object | None = None
     withheld: tuple = ()
     missed: tuple = ()
     left: bool = False
@@ -1005,6 +1017,16 @@ def _inside_mounted_state(exc) -> PageState:
     )
 
 
+def _holds_mounted_state(exc) -> PageState:
+    """A mount refused above a mounted project, the same way."""
+    return PageState(
+        CONFLICT, report.REFUSED, False,
+        lines=tuple(report.holds_mounted_report(exc.inner)),
+        message=report.holds_mounted_remedy(exc.inner),
+        why=WHY_HOLDS, inner=exc.inner,
+    )
+
+
 def compute_state(session: Session) -> PageState:
     """What this project looks like right now. Writes nothing."""
     root = session.root
@@ -1065,6 +1087,8 @@ def compute_state(session: Session) -> PageState:
         return _mount_conflict_state(exc)
     except mnt.InsideMountedProject as exc:
         return _inside_mounted_state(exc)
+    except mnt.HoldsMountedProject as exc:
+        return _holds_mounted_state(exc)
     except mnt.MountError as exc:
         return PageState(FAILED, report.ERROR, True, message=str(exc))
     return PageState(
@@ -1113,6 +1137,8 @@ def perform_mount(session: Session) -> PageState:
         return _mount_conflict_state(exc)
     except mnt.InsideMountedProject as exc:
         return _inside_mounted_state(exc)
+    except mnt.HoldsMountedProject as exc:
+        return _holds_mounted_state(exc)
     except (mnt.WriteStopped, cn.WriteStopped) as exc:
         # The writer put back what it could and its sentence says what
         # it could not: a partial press when something is left, a clean
@@ -1479,7 +1505,7 @@ def show_commands() -> str:
     )
 
 
-def result_line(tone: str, sentence: str, *, warning: str = "",
+def result_line(tone: str, sentence: str, *, warning: str = "", check: str = "",
                 changed=(), notes=(), more: str = "") -> str:
     """The one line a press answers with, at the top of the screen it was
     made on (PLAN-0027 phase 1 prescription 6).
@@ -1487,14 +1513,15 @@ def result_line(tone: str, sentence: str, *, warning: str = "",
     `tone` is `RESULT_DONE`, `RESULT_PARTLY` or `RESULT_FAILED`, and picks
     the mark. `sentence` is the line from `wording.md`. `warning` is the
     after-press sentence for a press that wrote the client's settings
-    while it was open. Details opens on `notes`, each a sentence, on
-    `more`, markup such as a line to copy, and on `changed`, each a path
-    or a `(path, tag)` pair such as `("docs/plan.md", "updated")`; with
-    none of them there is no Details.
+    while it was open, and `check` the markup of the press it names, the
+    manage page's Check again. Details opens on `notes`, each a sentence,
+    on `more`, markup such as a line to copy, and on `changed`, each a
+    path or a `(path, tag)` pair such as `("docs/plan.md", "updated")`;
+    with none of them there is no Details.
     """
     said = f"<p>{_esc(sentence)}</p>"
     if warning:
-        said += f'<p class="warn">{_esc(warning)}</p>'
+        said += f'<p class="warn">{_esc(warning)}</p>' + check
     items = "".join(f"<p>{_esc(note)}</p>" for note in notes) + more
     rows = []
     for item in changed:
@@ -2182,24 +2209,28 @@ def _blocker_rows(dispositions, resolve) -> str:
 
 
 def _conflict_body(session: Session, state: PageState, frame: Frame = PLAIN) -> str:
-    """A refused setup. Four refusals reach this state, and each says its
+    """A refused setup. Five refusals reach this state, and each says its
     own sentence: files in the way, a folder inside a set-up project, a
-    ticked skill's place taken, and the client's settings blocking a
-    ticked connection. Every one of them wrote nothing."""
+    folder that holds one, a ticked skill's place taken, and the client's
+    settings blocking a ticked connection. Every one of them wrote
+    nothing."""
     head = _setup_word(session)
-    if state.why == WHY_INSIDE:
-        parent = Path(state.parent)
-        word = _project_word(parent)
+    if state.why in (WHY_INSIDE, WHY_HOLDS):
+        inside = state.why == WHY_INSIDE
+        other = Path(state.parent if inside else state.inner)
+        word = _project_word(other)
+        why = (INSIDE_WHY.format(folder=_project_word(session.root)) if inside
+               else HOLDS_WHY.format(inner=word))
+        said = INSIDE_SAID.format(parent=word) if inside else HOLDS_SAID.format(inner=word)
         details = (
-            f"<p>{_esc(INSIDE_WHY.format(folder=_project_word(session.root)))}</p>"
-            f"<p>{_esc(INSIDE_WHERE.format(path=parent))}</p>"
+            f"<p>{_esc(why)}</p>"
+            f"<p>{_esc(INSIDE_WHERE.format(path=other))}</p>"
         )
         press = (
-            frame.opener(parent, OPEN_PROJECT.format(parent=word))
+            frame.opener(other, OPEN_PROJECT.format(parent=word))
             if frame.opener is not None else _check_again(session))
         return _card(
-            session, frame, head=head, said=INSIDE_SAID.format(parent=word),
-            details=details, press=press)
+            session, frame, head=head, said=said, details=details, press=press)
     if state.why == WHY_SKILL:
         said = SKILL_BLOCKED
         details = _blocker_rows(state.dispositions, mnt.reason_text)
@@ -2296,6 +2327,11 @@ class Said:
     more: str = ""
 
 
+def _git_item(line: str) -> str:
+    """What a press's records mean for git, as a paragraph of Details."""
+    return f"<p>{_esc(line)}</p>" if line else ""
+
+
 def setup_said(session: Session, state: PageState, *, switch: bool = True) -> Said:
     """What the Set up project press did, as one result line.
 
@@ -2346,6 +2382,7 @@ def setup_said(session: Session, state: PageState, *, switch: bool = True) -> Sa
         notes=_engine_notes(state, log=bool(state.missed)),
         changed=_changed(state.dispositions, state.skills, state.connect),
         more=(f"<p>{_esc(step)}</p>" + copy_line(validate)
+              + _git_item(report.mount_git_line(session.root))
               + _ran_items(ran_commands(session, state), switch=switch)),
     )
 
@@ -2394,7 +2431,8 @@ def added_said(session: Session, state: PageState, *, switch: bool = True) -> Sa
         tone, sentence,
         notes=_engine_notes(state, log=tone != RESULT_DONE),
         changed=_changed(state.skills, state.connect),
-        more=_ran_items(ran_commands(session, state), switch=switch),
+        more=(_git_item(report.connect_git_line(session.root) if state.connect else "")
+              + _ran_items(ran_commands(session, state), switch=switch)),
     )
 
 

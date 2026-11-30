@@ -33,6 +33,17 @@ pass, and says how a session opens when an index is already loaded, which
 memory lines bind, and that progress belongs in the plan, not the memory
 store. A fresh checker re-fetched every changed claim.
 
+Refreshed 2026-11-28 (PLAN-0028): all nine topics checked against research
+on current models, those released from 2026-07-09 on. Finders searched each
+topic's question without reading our rules, and comparers then set their
+findings against every rule. The owner decided each rule the evidence
+contradicted, changed or didn't speak to. 194 rules became 183: 103 changed
+(2 of them new), 13 folded into a neighbor or dropped. Each evidence file's
+"How these rules were checked (2026-11)" section says which rules still rest
+on older evidence or on this kit's own practice. Fresh checkers re-fetched
+the sources behind every new or changed claim, and one review round closed
+with every finding fixed.
+
 ## For agents
 
 Call `get_guidance`, or read [INDEX.md](INDEX.md) without the tools, and load the guidance a trigger matches; this file is for humans.

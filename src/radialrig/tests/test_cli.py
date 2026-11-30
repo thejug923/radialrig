@@ -26,7 +26,7 @@ from radialrig import report
 from radialrig import roster as ro
 from radialrig import skills as sk
 from radialrig import validate_docs
-from radialrig.tests.test_connect import run, unset
+from radialrig.tests.test_connect import STORE_VAR, run, unset
 from radialrig.tests.test_mount import (  # noqa: F401 - fixtures are used by name
     EXPECTED,
     MOUNT_DAY,
@@ -178,6 +178,48 @@ def test_a_folder_inside_a_mounted_project_refuses(project, capsys):
         assert "docs/decisions/website/" in out
         assert err == ""
         assert not FORBIDDEN_WORD.search(out)
+        assert tree(project) == before
+
+
+def test_a_folder_that_holds_a_mounted_project_refuses(
+    project, tmp_path, capsys, monkeypatch,
+):
+    # BUG-0024: the projects list names the part, and the part is mounted.
+    monkeypatch.setenv(STORE_VAR, str(tmp_path / "profile" / "store"))
+    part = project / "apps" / "website"
+    part.mkdir(parents=True)
+    assert run(capsys, "mount", str(part))[0] == report.OK
+    before = tree(project)
+    for extra in ((), ("--dry-run",)):
+        code, out, err = run(capsys, "mount", str(project), *extra)
+        assert code == report.REFUSED
+        assert out.splitlines()[0] == (
+            f"Refused: this folder holds the project mounted at {part.resolve()}. "
+            "Nothing was written.")
+        assert "radialrig unmount" in out
+        assert (report.DRY_RUN_TAIL in out) is bool(extra)
+        assert err == ""
+        assert not FORBIDDEN_WORD.search(out)
+        assert tree(project) == before
+    # Once the part is unmounted, the whole project mounts.
+    assert run(capsys, "unmount", str(part))[0] == report.OK
+    assert run(capsys, "mount", str(project))[0] == report.OK
+
+
+def test_an_adopt_inside_a_mounted_project_refuses(project, capsys):
+    # BUG-0024: adopt writes a mount record too, and never asked what
+    # stands above.
+    part = project / "apps" / "website"
+    part.mkdir(parents=True)
+    assert run(capsys, "mount", str(part))[0] == report.OK
+    (part / mnt.MANIFEST_REL).unlink()
+    assert run(capsys, "mount", str(project))[0] == report.OK
+    before = tree(project)
+    for extra in ((), ("--dry-run",)):
+        code, out, err = run(capsys, "adopt", str(part), *extra)
+        assert code == report.REFUSED
+        assert out.splitlines()[0] == report.inside_mounted_head(project.resolve())
+        assert err == ""
         assert tree(project) == before
 
 
@@ -880,6 +922,11 @@ def test_the_mount_names_a_validate_command_that_runs_here(
         assert code == report.OK
         assert said in out
         assert other not in out
+        # Issue #66: where there is git, what belongs in it is said too.
+        told = ("commit .radialrig/mount.json" in out
+                and "ignore .radialrig/connect.json" in out)
+        assert told is (root == tracked)
+        assert out.splitlines()[-2] == said
         _, command = report.next_step(root)
         assert command in said
         monkeypatch.setattr(sys, "argv", [*command.split(), "--root", str(root)])

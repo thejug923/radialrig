@@ -51,6 +51,7 @@ from radialrig.tests.test_manage_web import (  # noqa: F401 - helpers, by name
     HIDDEN,
     PREFIX,
     SKILL,
+    check_again,
     client_here,
     command,
     connections_of,
@@ -1258,6 +1259,16 @@ def test_a_setup_that_connected_while_claude_desktop_runs_carries_both_warnings(
     assert sentence.endswith(f"and connected {label}. Fully quit and reopen {label} "
                              "to use the connection.")
     assert warning == manage_web.RUNNING_AFTER_CONNECT.format(label=label)
+    # PLAN-0029 phase 1: the line's Check again opens the project's screen
+    # afresh, with no result line from before the reopen.
+    again = check_again(run_, landed)
+    assert again is not None and screen_kind(again) == "project"
+    assert result_of(again) is None
+    # A press that ends on Add a project itself has no Check again, so its
+    # line keeps the setup page's own sentence.
+    frame = manage_web._setup_frame(
+        run_.session, setup_web.Session(root, SCOPE, mnt.DEFAULT_OWNER))
+    assert frame.running_after == setup_web.RUNNING_AFTER_SETUP
 
     # No connection ticked: nothing written to the client, nothing said.
     other = _make_project(tmp_path / "lap-notes").resolve()
@@ -1650,6 +1661,30 @@ def test_a_folder_inside_a_set_up_project_names_it_and_opens_it_in_the_app(
     assert status == 200
     assert screen_kind(project) == "project"
     assert "<h1>team-radio</h1>" in main_of(project)
+    assert tree(parent) == before
+
+
+def test_a_folder_that_holds_a_set_up_project_names_it_and_opens_it_in_the_app(
+    tmp_path, env, capsys, manage,
+):
+    """BUG-0024: a folder above a set-up project names that project too,
+    and Open {inner} opens its screen."""
+    parent = _make_project(tmp_path / "team-radio").resolve()
+    nested = parent / "briefings"
+    nested.mkdir()
+    assert run(capsys, "mount", str(nested))[0] == report.OK
+    before = tree(parent)
+    run_ = manage()
+    card = opened(run_, parent)
+    said = text_of(card)
+    assert setup_web.HOLDS_SAID.format(inner="briefings") in said
+    assert setup_web.INSIDE_WHERE.format(path=nested) in said
+    assert 'value="mount"' not in main_of(card)
+    opens = [t for t in navigations(card, run_.session.token)
+             if f"view={manage_web.PROJECT}" in t]
+    assert len(opens) == 1
+    assert urllib.parse.urlencode({"root": str(nested)}) in opens[0]
+    assert '<button class="primary" type="submit">Open briefings</button>' in card
     assert tree(parent) == before
 
 
@@ -2504,6 +2539,54 @@ def test_clean_up_says_what_it_did_when_it_stops_or_finds_nothing(
     assert run_.running
 
 
+@pytest.mark.parametrize("origin", [manage_web.PROJECT, manage_web.ROSTER])
+def test_a_repair_that_ends_disconnected_never_says_to_press_repair(
+    tmp_path, monkeypatch, env, client_here, command, capsys, manage, fixed_day, origin,
+):
+    """The 0.1.26 review's F5: Claude Desktop writes an old entry back
+    between the repair's two steps. The record is gone by then, so the
+    project's way back is Connect, and the sentence says so; the warning
+    after it names the entries to look for and never Repair, which this
+    project no longer offers."""
+    label = cn.CLIENTS[CLIENT].label
+    root = connected_host(tmp_path, "pit-wall")
+    read_key, write_key = record_of(root)["entries"]
+    old = json.loads(client_here.read_text(encoding="utf-8"))
+    old["mcpServers"] = {read_key: {**old["mcpServers"][read_key], "args": ["old"]}}
+    drop_entry(client_here, read_key)
+    plant_lock(client_here)
+    run_ = manage()
+    real_unlink = Path.unlink
+
+    def written_back(self, *args, **kwargs):
+        done = real_unlink(self, *args, **kwargs)
+        if self == cn.record_path(root):
+            client_here.write_text(json.dumps(old, indent=2), encoding="utf-8")
+        return done
+
+    monkeypatch.setattr(Path, "unlink", written_back)
+    fields = ({**NOW} if origin == manage_web.PROJECT
+              else {"confirm": "yes", "from": manage_web.ROSTER})
+    done = pressed(run_, {"action": manage_web.REPAIR, "root": str(root), **fields})
+    assert not cn.is_connected(root)
+    tone, sentence, warning, _ = result_of(done)
+    assert tone == manage_web.RESULT_PARTLY
+    assert "still hold an older RadialRig entry for it" in sentence
+    # PLAN-0029 phase 1: the steps in the order a person takes them, the
+    # quit before the removal, and the look for the entries before Connect.
+    assert sentence.endswith(f"Check Details for the entry, then fully quit {label}, "
+                             "remove it, and press Connect" + (
+                                 "." if origin == manage_web.PROJECT else " on its screen."))
+    assert warning == (
+        f"{label} is running and may put back what this removed. Before you press "
+        f"Connect, fully quit and reopen it, then check its settings file for "
+        f"{read_key} and {write_key}. If they're back, fully quit it again and "
+        "remove them.")
+    # Its undo shows on no screen, so it names the entries and no Check again.
+    assert check_again(run_, done) is None
+    assert run_.running
+
+
 def test_clean_up_carries_the_running_warnings(
     tmp_path, env, client_here, command, capsys, manage, fixed_day,
 ):
@@ -2523,10 +2606,16 @@ def test_clean_up_carries_the_running_warnings(
                           "root": str(vanished), "confirm": "yes", "from": manage_web.ROSTER})
     tone, _, warning, details = result_of(done)
     assert warning == (f"{client.label} is running and may put the leftover entry back. Fully "
-                       "quit it and reopen it; if the entry is back on Projects, press Clean "
-                       "up again.")
+                       "quit and reopen it, then press Check again.")
     assert report.orphan_running_after(client) not in details
     assert text_of(done).count(f"{client.label} is running and may") == 1
+    # PLAN-0029 phase 1: Check again draws Projects afresh. Claude Desktop
+    # putting the entry back shows as the leftover row again, with Clean up.
+    gone_entries(client_here, vanished, f"{PREFIX}vanished")
+    again = check_again(run_, done)
+    assert screen_kind(again) == "projects"
+    assert result_of(again) is None
+    assert re.search(r'<li class="roster-row leftover-row">', main_of(again))
     assert run_.running
 
 
@@ -3314,26 +3403,45 @@ def test_a_press_while_the_client_is_open_carries_the_warning_before_and_after(
                           "client": CLIENT, **NOW})
     tone, sentence, warning, details = result_of(done)
     assert tone == manage_web.RESULT_DONE
+    # PLAN-0029 phase 1: whether the entries came back shows once Claude
+    # Desktop is reopened, and removing them holds only while it is quit.
     assert warning == (f"{label} is running and may put back what this removed. Fully quit "
-                       f"it, then remove {' and '.join(keys)} from its settings file if they're back.")
+                       f"and reopen it, then check its settings file for {' and '.join(keys)}. "
+                       "If they're back, fully quit it again, remove them, then reopen it.")
     assert report.unconnect_running_after(client, keys) not in details
     assert text_of(done).count(f"{label} is running and may") == 1
+    assert check_again(run_, done) is None
 
     done = pressed(run_, {"action": manage_web.CONNECT, "root": str(root),
                           "client": CLIENT, **NOW})
     tone, sentence, warning, details = result_of(done)
     assert cn.is_connected(root, CLIENT), "a warning, not a refusal"
-    assert warning == (f"{label} is running and may undo this change. Fully quit it and "
-                       "reopen it, then check this project: if its link shows as lost, press Repair.")
+    assert warning == (f"{label} is running and may undo this change. Fully quit and "
+                       "reopen it, then press Check again.")
     assert report.connect_running_after(client) not in details
+    # PLAN-0029 phase 1: the screen left open still reads connected after
+    # Claude Desktop undoes the connect; Check again draws it afresh, and
+    # the lost link shows with Repair and the before-press sentence on it.
+    drop_entry(client_here, record_of(root)["key"])
+    assert manage_web.LINK_LOST_STATE not in connections_of(done)
+    again = check_again(run_, done)
+    assert screen_kind(again) == "project"
+    assert f"<h1>{root.name}</h1>" in main_of(again)
+    assert result_of(again) is None
+    assert manage_web.LINK_LOST_STATE in connections_of(again)
+    assert f'<p class="warn">{html.escape(ahead, quote=False)}</p>' in main_of(again)
 
     done = pressed(run_, {"action": manage_web.REPAIR, "root": str(lost),
                           "confirm": "yes", "from": manage_web.ROSTER})
     tone, sentence, warning, details = result_of(done)
     assert cn.is_connected(lost, CLIENT)
-    assert warning == (f"{label} is running and may undo this change. Fully quit it and "
-                       "reopen it, then check brake-bias: if its link shows as lost, press Repair.")
+    assert warning == (f"{label} is running and may undo this change. Fully quit and "
+                       "reopen it, then press Check again.")
     assert text_of(done).count(f"{label} is running and may") == 1
+    # From a row of Projects, Check again draws Projects again.
+    again = check_again(run_, done)
+    assert screen_kind(again) == "projects"
+    assert result_of(again) is None
     assert run_.running
 
 
@@ -3451,7 +3559,8 @@ def test_a_press_that_stops_after_writing_while_the_client_is_open_still_warns(
         f"Removed this project from {label}'s settings, but couldn't delete its "
         "connection record. The link will show as lost. Check Details for the record.")
     assert warning == (f"{label} is running and may put back what this removed. Fully quit "
-                       f"it, then remove {' and '.join(keys)} from its settings file if they're back.")
+                       f"and reopen it, then check its settings file for {' and '.join(keys)}. "
+                       "If they're back, fully quit it again, remove them, then reopen it.")
 
     # Repair's removal rewrites the file for the entry still there, then
     # stops at the record.
@@ -3463,8 +3572,9 @@ def test_a_press_that_stops_after_writing_while_the_client_is_open_still_warns(
         manage_web.RESULT_PARTLY,
         f"Removed the old entry from {label}'s settings, but couldn't delete this "
         "project's connection record. The repair stopped. Check Details for the record.")
-    assert warning == (f"{label} is running and may undo this change. Fully quit it and "
-                       "reopen it, then check this project: if its link shows as lost, press Repair.")
+    assert warning == (f"{label} is running and may undo this change. Fully quit and "
+                       "reopen it, then press Check again.")
+    assert screen_kind(check_again(run_, done)) == "project"
 
     # A press that changed nothing warns of nothing, open or not.
     done = pressed(run_, {"action": manage_web.SKILL_ADD, "root": str(root),

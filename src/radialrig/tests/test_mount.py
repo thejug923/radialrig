@@ -22,6 +22,7 @@ import pytest
 
 import radialrig
 from radialrig import mount as mnt
+from radialrig import roster as ro
 from radialrig import validate_docs as vd
 from radialrig.paths import packaged_seed
 
@@ -513,6 +514,119 @@ def test_a_checkout_of_its_own_inside_a_mounted_project_may_mount(host):
             mnt.mount(part, today=MOUNT_DAY)
 
 
+def test_mount_refuses_a_folder_that_holds_a_listed_mounted_project(host):
+    # BUG-0024: the refusal above looks upward only, so mounting a part
+    # first and the whole project after it still made two rulebooks.
+    outermost = host / "apps"
+    for part in (host / "apps" / "website", outermost):
+        part.mkdir(parents=True, exist_ok=True)
+        mnt._write_all(part, {mnt.MANIFEST_REL: b"{}\n"})
+        ro.record_seen(part)
+    before = tree(host)
+    for verb in (mnt.mount_plan, mnt.mount):
+        with pytest.raises(mnt.HoldsMountedProject) as exc:
+            verb(host, today=MOUNT_DAY)
+        assert exc.value.root == host.resolve()
+        assert exc.value.inner == outermost.resolve()
+    assert tree(host) == before
+
+
+def test_the_projects_list_is_only_a_pointer_to_a_mounted_project_below(tmp_path):
+    # The list is never believed on its own (D-07): a project it names
+    # counts only while it stands mounted on disk, and one it doesn't
+    # name is not looked for.
+    root = _make_project(tmp_path / "proj")
+    unmounted = _make_project(root / "was-mounted")
+    mnt.mount(unmounted, today=MOUNT_DAY)
+    ro.record_seen(unmounted)
+    mnt.unmount(unmounted)
+    ro.record_seen(root / "gone")
+    unlisted = _make_project(root / "unlisted")
+    mnt.mount(unlisted, today=MOUNT_DAY)
+    beside = _make_project(tmp_path / "proj-2")
+    mnt.mount(beside, today=MOUNT_DAY)
+    ro.record_seen(beside)
+    above = tmp_path.resolve()
+    assert mnt.mounted_below(root.resolve()) is None
+    assert mnt.mounted_below(above) == beside.resolve()
+    mnt.mount(root, today=MOUNT_DAY)
+    assert mnt.is_mounted(root)
+
+
+def test_a_listed_path_that_now_links_out_of_the_folder_does_not_block_a_mount(tmp_path):
+    # The 0.1.27 fixes' review (GPT-6.2-Sol): a project moved elsewhere,
+    # with a link left where it was, is no longer inside the folder.
+    from radialrig.tests.test_doc_txn import make_junction
+
+    root = _make_project(tmp_path / "proj")
+    part = _make_project(root / "part")
+    mnt.mount(part, today=MOUNT_DAY)
+    ro.record_seen(part)
+    assert mnt.mounted_below(root.resolve()) == part.resolve()
+    moved = tmp_path / "moved"
+    part.rename(moved)
+    make_junction(part, moved)
+    assert mnt.is_mounted(part)
+    assert mnt.mounted_below(root.resolve()) is None
+    mnt.mount_plan(root, today=MOUNT_DAY)
+
+
+def test_a_listed_path_that_now_links_into_the_folder_blocks_a_mount(tmp_path):
+    # The read before the 0.1.27 pull request (GPT-6.2-Sol): the other
+    # order. A project moved into the folder, with a link left where the
+    # list still names it, is inside the folder now (PLAN-0029 phase 1).
+    from radialrig.tests.test_doc_txn import make_junction
+
+    root = _make_project(tmp_path / "proj")
+    listed = _make_project(tmp_path / "elsewhere")
+    mnt.mount(listed, today=MOUNT_DAY)
+    ro.record_seen(listed)
+    assert mnt.mounted_below(root.resolve()) is None
+    inside = root / "part"
+    listed.rename(inside)
+    make_junction(listed, inside)
+    assert mnt.mounted_below(root.resolve()) == inside.resolve()
+    with pytest.raises(mnt.HoldsMountedProject):
+        mnt.mount_plan(root, today=MOUNT_DAY)
+
+
+def test_a_mounted_checkout_below_does_not_block_a_mount(host):
+    # The upward walk stops at the top of a git checkout, so a worktree
+    # or a nested repository is a project of its own. Looking down keeps
+    # that: a folder of repositories may be mounted above mounted ones.
+    task = host / ".worktrees" / "task"
+    added = _git(host, "worktree", "add", "-q", "--detach", str(task))
+    assert added.returncode == 0, added.stderr
+    vendored = host / "vendor" / "lib"
+    vendored.mkdir(parents=True)
+    assert _git(vendored, "init", "-q").returncode == 0
+    part = vendored / "part"
+    part.mkdir()
+    for inner in (task, part):
+        mnt.mount(inner, today=MOUNT_DAY)
+        ro.record_seen(inner)
+    assert mnt.mounted_below(host.resolve()) is None
+    assert mnt.mounted_below(vendored.resolve()) == part.resolve()
+    mnt.mount(host, today=MOUNT_DAY)
+    assert mnt.is_mounted(host)
+
+
+def test_projects_already_nested_still_upgrade_and_unmount(host):
+    part = host / "apps"
+    part.mkdir()
+    mnt.mount(part, today=MOUNT_DAY)
+    mnt.mount(host, today=MOUNT_DAY)  # not listed yet, so not refused
+    for root in (part, host):
+        ro.record_seen(root)
+    for root in (host, part):
+        with pytest.raises(mnt.AlreadyMounted):
+            mnt.mount_plan(root, today=MOUNT_DAY)
+        mnt.upgrade(root)
+    for root in (host, part):
+        assert mnt.unmount(root).complete
+        assert not mnt.is_mounted(root)
+
+
 # --- 13-15: the manifest and the tokens -------------------------------
 
 def test_manifest_hashes_every_written_file(host):
@@ -722,6 +836,7 @@ def test_the_plan_template_asks_what_only_the_owner_can_do_and_what_backs_each_c
         "What this plan rests on",
         "What must stay true",
         "Phase 1 — NAME",
+        "Draft history",
         "Execution log",
     ]
     bodies = re.split(r"^## .+$", text, flags=re.M)[1:]
@@ -749,6 +864,14 @@ def test_the_plan_template_asks_what_only_the_owner_can_do_and_what_backs_each_c
 
     assert ("and what running that check takes: where it runs, any wait, "
             "and any step only a person can take.") in section["Phase 1 — NAME"]
+
+    # Issue #58: drafting and review before any phase ran once filled an
+    # unstarted plan's execution log. They get their own section, and the
+    # log says it holds only what a phase did when it ran.
+    assert ("before any phase ran: review results, the owner's rulings, and facts gathered"
+            in section["Draft history"])
+    assert "Only what each phase did when it ran" in section["Execution log"]
+    assert "Work before a phase starts goes under Draft history." in section["Execution log"]
 
 
 def test_route_map_section_stays_within_the_budget(host):
