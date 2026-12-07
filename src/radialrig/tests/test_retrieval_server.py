@@ -30,15 +30,18 @@ def record_text(
     status: str = "in-force",
     scope: str = "test scope",
     body: str = "Test body.",
+    depends_on: str = "none",
+    rtype: str = "decision",
+    replaced_by: str = "none",
 ) -> str:
     first = f"**Status: {status}.**"
     if status == "archived":
         first += " This is a record of a past position, not an instruction."
     return (
-        f"---\nid: {rid}\ntitle: {title}\ntype: decision\nstatus: {status}\n"
+        f"---\nid: {rid}\ntitle: {title}\ntype: {rtype}\nstatus: {status}\n"
         f"grade: decided\nowner: tester\nscope: {scope}\n"
         f"effective: 2026-08-01\nlast-verified: {FRESH}\n"
-        f"supersedes: none\nreplaced-by: none\ndepends-on: none\n---\n\n{first}\n\n{body}\n"
+        f"supersedes: none\nreplaced-by: {replaced_by}\ndepends-on: {depends_on}\n---\n\n{first}\n\n{body}\n"
     )
 
 
@@ -378,9 +381,8 @@ def test_search_history_centers_on_the_whole_phrase_where_the_file_holds_it(root
 
 
 def test_read_schema_stays_within_budget():
-    # SPEC-2: fixed schema cost for all five tools at or under 4,000
-    # bytes, counted fully loaded, the figure SPEC-2 states since
-    # 2026-11-13.
+    # SPEC-2: fixed schema cost for all six tools at or under 4,000
+    # bytes, counted fully loaded.
     import asyncio
 
     tools = asyncio.run(rs.build_server().list_tools())
@@ -422,14 +424,14 @@ def test_resolve_root_requires_the_manifest_file_not_the_bare_directory(
     assert rs.resolve_root(nested) == tmp_path.resolve()
 
 
-def test_build_server_registers_exactly_five_tools():
+def test_build_server_registers_exactly_six_tools():
     pytest.importorskip("mcp")
     import asyncio
 
     tools = asyncio.run(rs.build_server().list_tools())
     assert sorted(t.name for t in tools) == [
-        "check_docs", "get_guidance", "get_ruling", "list_rulings",
-        "search_history",
+        "check_docs", "get_dependencies", "get_guidance", "get_ruling",
+        "list_rulings", "search_history",
     ]
 
 
@@ -552,10 +554,10 @@ def read_tools():
 
 
 def test_every_read_tool_declares_itself_read_only():
-    """A client must be able to tell these five from the three write verbs
+    """A client must be able to tell these six from the three write verbs
     without reading the source."""
     tools = read_tools()
-    assert len(tools) == 5
+    assert len(tools) == 6
     for tool in tools:
         assert tool.annotations is not None, f"{tool.name} declares no annotations"
         assert tool.annotations.read_only_hint is True, tool.name
@@ -666,11 +668,11 @@ def test_the_read_instructions_keep_the_route_maps_archive_rule():
 
 def test_every_read_tool_asks_to_load_at_session_start():
     # PLAN-0026 phase 5 and SPEC-2: the mark rides on the wire, on all
-    # five tools.
+    # six tools.
     import asyncio
 
     tools = asyncio.run(rs.build_server().list_tools())
-    assert len(tools) == 5
+    assert len(tools) == 6
     for tool in tools:
         assert tool.model_dump(by_alias=True)["_meta"] == {
             "anthropic/alwaysLoad": True}, tool.name
@@ -685,3 +687,225 @@ def test_the_handshake_names_the_installed_engine():
     info = handshake(rs.build_server())
     assert info.name == "radialrig"
     assert info.version == mnt.installed_version()
+
+
+# --- get_dependencies (PLAN-0030, SPEC-2 s6) ----------------------------
+
+
+def test_get_dependencies_direct_transitive_diamond_and_frontmatter(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(root, "docs/decisions/D-01-base.md", record_text("D-01", "Base rule"))
+    write(
+        root, "docs/decisions/D-02-mid.md",
+        record_text("D-02", "Mid rule", depends_on="D-01"),
+    )
+    # Diamond: D-03 depends on D-01 both directly and through D-02.
+    write(
+        root, "docs/decisions/D-03-diamond.md",
+        record_text("D-03", "Diamond rule", depends_on="D-01, D-02"),
+    )
+    write(
+        root, "docs/decisions/D-04-leaf.md",
+        record_text("D-04", "Leaf rule", depends_on="D-02"),
+    )
+
+    out, _ = served("get_dependencies", id="D-01")
+    assert out["kind"] == "dependencies"
+    assert out["id"] == "D-01"
+    assert out["title"] == "Base rule"
+    assert out["status"] == "in-force"
+    assert out["path"] == "docs/decisions/D-01-base.md"
+    assert out["frontmatter"]["owner"] == "tester"
+    assert out["frontmatter"]["depends-on"] == "none"
+    assert out["depends_on"] == []
+    assert out["dependents"] == [
+        {"id": "D-02", "title": "Mid rule", "path": "docs/decisions/D-02-mid.md", "direct": True},
+        {"id": "D-03", "title": "Diamond rule", "path": "docs/decisions/D-03-diamond.md", "direct": True},
+        {"id": "D-04", "title": "Leaf rule", "path": "docs/decisions/D-04-leaf.md", "direct": False},
+    ]
+    assert out["next_archive_path"] == "docs/archive/D-01-history-2026-12.md"
+
+
+def test_get_dependencies_handles_cycles_and_excludes_self(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(root, "docs/decisions/D-01-a.md", record_text("D-01", "A", depends_on="D-02"))
+    write(root, "docs/decisions/D-02-b.md", record_text("D-02", "B", depends_on="D-01"))
+
+    out = rs.get_dependencies("D-01")
+    assert out["kind"] == "dependencies"
+    assert [d["id"] for d in out["dependents"]] == ["D-02"]
+    assert out["dependents"][0]["direct"] is True
+
+
+def test_get_dependencies_excludes_archive_and_draft_records(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(
+        root, "docs/archive/D-00-old.md",
+        record_text("D-00", "Archived secret title", status="archived"),
+    )
+    write(
+        root, "docs/decisions/D-05-draft.md",
+        record_text("D-05", "Draft secret", status="draft"),
+    )
+    write(
+        root, "docs/decisions/D-01-live.md",
+        record_text("D-01", "Live", depends_on="D-00, D-05, D-99"),
+    )
+    # Zombie archive file (mislabeled in-force under docs/archive/) must not appear.
+    write(
+        root, "docs/archive/D-02-zombie.md",
+        record_text("D-02", "Zombie", status="in-force", depends_on="D-01"),
+    )
+    write(
+        root, "docs/decisions/D-06-draft-dep.md",
+        record_text("D-06", "Draft dep", status="draft", depends_on="D-01"),
+    )
+    write(
+        root, "docs/plans/PLAN-0010-done.md",
+        record_text("PLAN-0010", "Done plan", status="completed", rtype="plan", depends_on="D-01"),
+    )
+
+    out = rs.get_dependencies("D-01")
+    assert out["kind"] == "dependencies"
+    assert out["depends_on"] == [
+        {"id": "D-00", "title": "", "path": "", "status": "missing"},
+        {"id": "D-05", "title": "", "path": "", "status": "missing"},
+        {"id": "D-99", "title": "", "path": "", "status": "missing"},
+    ]
+    assert out["dependents"] == []
+    assert rs.get_dependencies("D-00") == {"kind": "no_ruling", "query": "D-00"}
+    assert rs.get_dependencies("D-02") == {"kind": "no_ruling", "query": "D-02"}
+
+
+def test_get_dependencies_completed_plan_target_and_dependency(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(
+        root, "docs/plans/PLAN-0008-done.md",
+        record_text("PLAN-0008", "Closed plan", status="completed", rtype="plan"),
+    )
+    write(
+        root, "docs/decisions/D-39-live.md",
+        record_text("D-39", "Depends on closed plan", depends_on="PLAN-0008"),
+    )
+
+    plan_out = rs.get_dependencies("PLAN-0008")
+    assert plan_out["kind"] == "dependencies"
+    assert plan_out["status"] == "completed"
+    assert plan_out["next_archive_path"] == ""
+    assert [d["id"] for d in plan_out["dependents"]] == ["D-39"]
+
+    dec_out = rs.get_dependencies("D-39")
+    assert dec_out["depends_on"] == [
+        {
+            "id": "PLAN-0008",
+            "title": "Closed plan",
+            "path": "docs/plans/PLAN-0008-done.md",
+            "status": "completed",
+        }
+    ]
+
+
+def test_get_dependencies_normalizes_lowercase_id_query(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(root, "docs/decisions/D-01-base.md", record_text("D-01", "Base"))
+    write(root, "docs/decisions/D-02-dep.md", record_text("D-02", "Dep", depends_on="D-01"))
+
+    out = rs.get_dependencies("d-01")
+    assert out["kind"] == "dependencies"
+    assert out["id"] == "D-01"
+    assert [d["id"] for d in out["dependents"]] == ["D-02"]
+    assert out["next_archive_path"] == "docs/archive/D-01-history-2026-12.md"
+
+
+def test_get_dependencies_scope_disambiguates_target_but_keeps_dependents_unscoped(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(root, "docs/decisions/D-01-alpha.md", record_text("D-01", "Alpha", scope="alpha"))
+    write(root, "docs/decisions/D-01-beta.md", record_text("D-01", "Beta", scope="beta"))
+    write(
+        root, "docs/decisions/D-02-other.md",
+        record_text("D-02", "Other scope dep", scope="gamma", depends_on="D-01"),
+    )
+
+    conflict = rs.get_dependencies("D-01")
+    assert conflict["kind"] == "conflict"
+    assert "frontmatter" not in conflict
+    assert "dependents" not in conflict
+
+    scoped = rs.get_dependencies("D-01", scope="alpha")
+    assert scoped["kind"] == "dependencies"
+    assert scoped["path"] == "docs/decisions/D-01-alpha.md"
+    # Unscoped dependents keeps exact parity with amend_ruling.
+    assert [d["id"] for d in scoped["dependents"]] == ["D-02"]
+
+
+def test_get_dependencies_reports_conflicts_on_target_and_depends_on(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(root, "docs/decisions/D-10-a.md", record_text("D-10", "Dup A"))
+    write(root, "docs/decisions/D-10-b.md", record_text("D-10", "Dup B"))
+    write(root, "docs/decisions/D-11-bad.md", record_text("D-11", "Bad", replaced_by="D-12"))
+    write(
+        root, "docs/decisions/D-01-user.md",
+        record_text("D-01", "User", depends_on="D-10, D-11"),
+    )
+
+    assert rs.get_dependencies("D-10")["kind"] == "conflict"
+    assert rs.get_dependencies("D-11")["kind"] == "conflict"
+    out = rs.get_dependencies("D-01")
+    assert out["kind"] == "dependencies"
+    assert out["depends_on"] == [
+        {"id": "D-10", "title": "", "path": "", "status": "conflict"},
+        {"id": "D-11", "title": "", "path": "", "status": "conflict"},
+    ]
+
+
+def test_get_dependencies_next_archive_path_letters_and_exhaustion(root, monkeypatch):
+    monkeypatch.setattr(rs, "TODAY", dt.date(2026, 12, 3))
+    write(root, "docs/decisions/D-01-base.md", record_text("D-01", "Base"))
+
+    assert rs.get_dependencies("D-01")["next_archive_path"] == "docs/archive/D-01-history-2026-12.md"
+
+    write(root, "docs/archive/D-01-history-2026-12.md", "taken\n")
+    assert rs.get_dependencies("D-01")["next_archive_path"] == "docs/archive/D-01-history-2026-12-b.md"
+
+    write(root, "docs/archive/D-01-history-2026-12-b.md", "taken\n")
+    assert rs.get_dependencies("D-01")["next_archive_path"] == "docs/archive/D-01-history-2026-12-c.md"
+
+    for ch in "cdefghijklmnopqrstuvwxyz":
+        write(root, f"docs/archive/D-01-history-2026-12-{ch}.md", "taken\n")
+    assert rs.get_dependencies("D-01")["next_archive_path"] == ""
+
+
+def test_get_dependencies_rejects_whitespace_and_never_guesses_substring(root):
+    write(root, "docs/decisions/D-01-base.md", record_text("D-01", "Unique phrase"))
+
+    assert rs.get_dependencies("   ")["kind"] == "error"
+    assert rs.get_dependencies("Unique phrase") == {"kind": "no_ruling", "query": "Unique phrase"}
+
+
+def test_get_dependencies_matches_amend_ruling_chain_on_live_corpus(monkeypatch):
+    from radialrig import authoring_server as asrv
+
+    repo_root = Path(__file__).resolve().parents[3]
+    monkeypatch.setattr(rs, "ROOT", repo_root)
+    monkeypatch.setattr(asrv, "ROOT", repo_root)
+    monkeypatch.setattr(rs, "_snapshot_key", None)
+
+    for rid in ("D-13", "D-18", "SPEC-2"):
+        out = rs.get_dependencies(rid)
+        assert out["kind"] == "dependencies"
+        expected = sorted(asrv._dependents(rid) - {out["path"]})
+        actual = [d["path"] for d in out["dependents"]]
+        assert actual == expected, rid
+
+    # Live corpus diamond: D-26 depends on D-13 both directly and through SPEC-2.
+    d13 = rs.get_dependencies("D-13")
+    d26 = next(d for d in d13["dependents"] if d["id"] == "D-26")
+    assert d26["direct"] is True
+
+    # Live corpus completed plan dependency: D-39 depends on completed PLAN-0008.
+    # The public export carries no plans, so there the same key is missing
+    # (found by the 0.1.28 practice export).
+    d39 = rs.get_dependencies("D-39")
+    plan8 = next(d for d in d39["depends_on"] if d["id"] == "PLAN-0008")
+    has_plans = (repo_root / "docs" / "plans").is_dir()
+    assert plan8["status"] == ("completed" if has_plans else "missing")

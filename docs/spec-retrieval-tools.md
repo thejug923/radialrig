@@ -6,11 +6,11 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-11-13
-last-verified: 2026-11-13
+effective: 2026-12-03
+last-verified: 2026-12-03
 supersedes: none
 replaced-by: none
-depends-on: D-04, D-05, D-07, D-09, D-10, D-13, D-16, D-26, D-31, D-32
+depends-on: D-04, D-05, D-07, D-09, D-10, D-13, D-16, D-26, D-28, D-31, D-32
 ---
 
 **Status: in-force.** This is the interface contract for the retrieval
@@ -18,12 +18,12 @@ server ruled in [D-13](decisions/D-13-retrieval-interface.md).
 
 # SPEC-2: Retrieval tool interface
 
-The server exposes exactly five tools over the shared core in
+The server exposes exactly six tools over the shared core in
 `src/radialrig/doc_core.py` ([D-13](decisions/D-13-retrieval-interface.md)
 constraint 4). It is read-only (constraint 5). Every response is a JSON
 object with a `kind` discriminator; a caller can branch on `kind` alone.
 
-Fixed schema cost for all five tools together must stay at or under
+Fixed schema cost for all six tools together must stay at or under
 4,000 bytes, counted fully loaded (PLAN-0002 plan invariant 6). Tool
 descriptions stay terse for that reason. *(Amended 2026-09-05: the
 owner raised the bound from 2,500 bytes together with
@@ -33,7 +33,7 @@ owner raised the bound from 2,500 bytes together with
 
 Every read tool carries `_meta` `{"anthropic/alwaysLoad": true}`, so
 Claude Code loads it at session start without a tool search, and the
-bound counts the marks. Every session then carries these five
+bound counts the marks. Every session then carries these six
 descriptions, which is what the bound limits. No write tool carries the
 mark.
 
@@ -129,10 +129,12 @@ compact). Bodies, paths, and scopes come from `get_ruling` per record.
 
 ## 3. `search_history`
 
-The only tool that reads `docs/archive/**`
+The only tool that reads archived content under `docs/archive/**`
 ([D-13](decisions/D-13-retrieval-interface.md) constraint 3). Calling it
 is the explicit history access [D-04](decisions/D-04-archive-exclusion.md)
-requires.
+requires. `get_dependencies` checks only whether candidate filenames
+exist under `docs/archive/` to compute `next_archive_path` and never
+reads or returns archived content, titles, or existing archive paths.
 
 **Input:** `{ "query": string }`. A file matches when every word of the
 query, split on white space, appears in its text, in any case and any
@@ -197,12 +199,54 @@ Guidance files are ungoverned evidence under
 making them governed, and a guidance result is never an authoritative
 ruling.
 
-## 6. Error shape
+## 6. `get_dependencies`
 
-A call the tool schema refuses, a missing or empty `query`, gets the
-protocol layer's validation error and never reaches the tool. A
-malformed call that does reach it, an unknown `type` value, or a query
-or `section` of only whitespace, returns `kind: "error"` with
-`message`. The server
-never substitutes a default query and never converts an error into a
-guess.
+Answers what a record depends on, every active record that depends on it
+(directly or transitively), its parsed frontmatter, and the next unused
+archive filename for amending it.
+
+**Input:** `{ "id": string, "scope"?: string }`, required `id` non-empty.
+
+**Resolution rules**, applied through the shared exact-key helper in
+`src/radialrig/doc_core.py` over `in-force` and `completed` records
+outside `docs/archive/**`, scope-filtered first when `scope` is given:
+
+1. Case-insensitive exact key match on `id` selects that key; no match
+   returns `no_ruling` (`{ "kind": "no_ruling", "query": id }`).
+2. One key held by several records, or a record whose `replaced-by` is
+   set, returns `conflict` (`{ "kind": "conflict", "key", "paths",
+   "reason" }`), content withheld ([D-09](decisions/D-09-conflict-stop-rule.md)).
+
+**Result:** `kind: "dependencies"` with:
+
+- `id` (the resolved canonical `record.id`), `title`, `status`, `path`,
+  and `frontmatter` (the record's parsed key/value map).
+- `depends_on`: `[]` when `depends-on` is `none`
+  ([D-28](decisions/D-28-depends-on-required.md)); otherwise one entry
+  per declared key resolved by exact key via the same shared helper
+  (over `in-force` and `completed` records outside `docs/archive/**`,
+  scope-filtered when `scope` is given): `{ id, title, path, status }`
+  when resolved, `{ id, title: "", path: "", status: "conflict" }` on a
+  D-09 conflict, and `{ id, title: "", path: "", status: "missing" }`
+  when absent, `draft`, or `archived` (never returning archived titles
+  or paths).
+- `dependents`: every `in-force` record outside `docs/archive/**` across
+  all scopes that depends on the resolved canonical `record.id` directly
+  or transitively, excluding the record itself, sorted by `path`, walked
+  by the same shared helper `amend_ruling` uses. Each entry is
+  `{ id, title, path, direct }`, where `direct` is `true` iff the
+  resolved canonical `record.id` appears in that dependent's own
+  `depends-on`.
+- `next_archive_path`: `""` when the target record has status
+  `completed` ([SPEC-1](spec.md) section 8.7); otherwise the next unused
+  `docs/archive/<canonical_id>-history-YYYY-MM[-letter].md` path on disk
+  for the current month (`""` if `-b` through `-z` are all taken).
+
+## 7. Error shape
+
+A call the tool schema refuses, a missing or empty `query` or `id`, gets
+the protocol layer's validation error and never reaches the tool. A
+malformed call that does reach it, an unknown `type` value, or a
+`query`, `id`, or `section` of only whitespace, returns `kind: "error"`
+with `message`. The server never substitutes a default query and never
+converts an error into a guess.

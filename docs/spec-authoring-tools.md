@@ -6,11 +6,11 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-11-13
-last-verified: 2026-11-13
+effective: 2026-12-03
+last-verified: 2026-12-03
 supersedes: none
 replaced-by: none
-depends-on: D-06, D-09, D-18, D-19, D-21, D-22, D-23, D-35
+depends-on: D-06, D-09, D-18, D-19, D-21, D-22, D-23, D-35, SPEC-2
 ---
 
 **Status: in-force.** This is the interface contract for the authoring
@@ -26,7 +26,7 @@ share `src/radialrig/doc_core.py` (constraint 7).
 Every response is a JSON object with a `kind` discriminator, as SPEC-2
 does. Fixed schema cost for all three verbs together stays at or under
 4,000 bytes, counted fully loaded (PLAN-0003 invariant 7) — the same
-bound [SPEC-2](spec-retrieval-tools.md) sets for the five read tools.
+bound [SPEC-2](spec-retrieval-tools.md) sets for the six read tools.
 *(Amended 2026-09-05: the owner raised the bound from 2,500 bytes when
 the required `summary` input put the three verbs at 2,720 — smarter
 models read larger documents fine, and the ~55 extra tokens each
