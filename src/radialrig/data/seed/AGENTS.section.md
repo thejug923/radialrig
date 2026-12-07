@@ -27,11 +27,13 @@ directly, Claude Code through the `@AGENTS.md` import in `CLAUDE.md`.
 5. A canonical decision lives in a governed record, never in agent
    memory. Memory may hold a pointer to a record key, never the ruling.
 6. Prefer the retrieval tools when the harness provides them:
-   `get_ruling` answers "what rule applies now", `search_history` is the
-   explicit history access, `check_docs` runs the mechanical checks,
-   `get_guidance` serves the research guidance. Query by record key when
-   you know it. The files under Paths remain the fallback, and rules 1–3
-   apply to them unchanged.
+   `get_ruling` answers "what rule applies now", `get_dependencies` shows
+   a record's dependencies, dependents, frontmatter, and next archive path
+   before amending, `search_history` is the explicit history access,
+   `check_docs` runs the mechanical checks, `get_guidance` serves the
+   research guidance. Query by record key when you know it. The files
+   under Paths remain the fallback, and rules 1–3 apply to them
+   unchanged.
 7. Change a governed record through the authoring verbs when the harness
    provides them (`propose_record`, `amend_ruling`, `retire_ruling`); a
    direct edit under SPEC-1 section 8 is the fallback. Either way the

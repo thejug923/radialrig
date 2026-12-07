@@ -18,11 +18,12 @@ The rulebook is [docs/spec.md](docs/spec.md).
 5. A canonical decision lives in a governed record, never in agent memory.
    Memory may hold a pointer to a record key, never the ruling (D-30).
 6. Prefer the retrieval tools when the harness provides them: `get_ruling`
-   answers "what rule applies now", `search_history` is the explicit
-   history access, `check_docs` runs the mechanical checks,
-   `get_guidance` serves the research guidance. Query by record key when
-   you know it. The files under Paths remain the fallback, and rules 1–3
-   apply to them unchanged (D-13, SPEC-2).
+   answers "what rule applies now", `get_dependencies` shows a record's
+   dependencies, dependents, frontmatter, and next archive path before
+   amending, `search_history` is the explicit history access, `check_docs`
+   runs the mechanical checks, `get_guidance` serves the research guidance.
+   Query by record key when you know it. The files under Paths remain the
+   fallback, and rules 1–3 apply to them unchanged (D-13, SPEC-2).
 7. Change a governed record through the authoring verbs when the harness
    provides them — `amend_ruling`, `retire_ruling`, `propose_record`
    (SPEC-3); a direct edit under SPEC-1 section 8 is the fallback. **The

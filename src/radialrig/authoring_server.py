@@ -33,7 +33,6 @@ from __future__ import annotations
 import datetime as dt
 import os
 import re
-import string
 import subprocess
 from dataclasses import asdict
 from typing import Annotated, Literal
@@ -43,9 +42,13 @@ from pydantic import Field
 from radialrig import activity_log as al
 from radialrig import doc_txn as txn
 from radialrig.doc_core import (
+    ARCHIVE_DIR,
+    ARCHIVE_ENTRY_RE,
     NOT_UTF8,
     default_visible,
+    dependent_chain,
     load_records,
+    next_archive_suffix,
     parse_frontmatter,
     read_governed,
 )
@@ -54,12 +57,6 @@ from radialrig.mount import installed_version
 # Re-exported so existing callers keep reaching the resolver here.
 from radialrig.paths import resolve_root
 from radialrig.validate_docs import git_head_frontmatter, under_git
-
-ARCHIVE_DIR = "docs/archive"
-
-# SPEC-1 8.1 names an archive entry for the record and the month, with an
-# optional letter when the month already holds one.
-ARCHIVE_ENTRY_RE = re.compile(r"^(?P<stem>.+-history-\d{4}-\d{2})(?:-[a-z])?\.md$")
 
 # An empty path, id or record text is a malformed call, not a change.
 # Stating it in the schema refuses it before the verb runs; the in-body
@@ -148,10 +145,9 @@ def _archive_taken(rel: str) -> str:
     )
     m = ARCHIVE_ENTRY_RE.match(rel)
     if m:
-        for letter in string.ascii_lowercase[1:]:
-            candidate = f"{m.group('stem')}-{letter}.md"
-            if not (ROOT / candidate).exists():
-                return f"{taken} The next free path is '{candidate}'."
+        candidate = next_archive_suffix(ROOT, m.group("stem"))
+        if candidate is not None:
+            return f"{taken} The next free path is '{candidate}'."
     return f"{taken} Choose a path no file holds."
 
 
@@ -246,34 +242,16 @@ def _section(body_lines: list[str], heading: str) -> list[str] | None:
     return out
 
 
-def _dep_ids(record) -> list[str]:
-    """The ids a record names in `depends-on`. Absent means none."""
-    raw = record.fm.get("depends-on", "")
-    return [part.strip() for part in raw.split(",") if part.strip() not in ("", "none")]
-
-
 def _dependents(rid: str) -> set[str]:
     """Every in-force record that must be read when `rid` changes.
 
-    SPEC-1 8.5 reads the whole chain, direct and transitive (gap G7). This
-    walks it from the declarations the dependents themselves carry, so the
-    verb identifies the set rather than trusting the caller to.
+    Delegates to `doc_core.dependent_chain` so the read and write servers
+    always walk the exact same SPEC-1 8.5 chain.
     """
-    visible = [r for r in load_records(ROOT) if default_visible(r)]
-    by_dep: dict[str, list] = {}
-    for record in visible:
-        for dep in _dep_ids(record):
-            by_dep.setdefault(dep, []).append(record)
-
-    out: set[str] = set()
-    seen, queue = {rid}, [rid]
-    while queue:
-        for record in by_dep.get(queue.pop(), []):
-            out.add(record.rel)
-            if record.id not in seen:
-                seen.add(record.id)
-                queue.append(record.id)
-    return out
+    return {
+        record.rel
+        for record, _ in dependent_chain(load_records(ROOT, include_archive=False), rid)
+    }
 
 
 def _missing_propagation(
@@ -785,6 +763,8 @@ TARGETS = {"propose_record": "path", "amend_ruling": "id", "retire_ruling": "id"
 INSTRUCTIONS = (
     "Change a governed record through propose_record, amend_ruling or "
     "retire_ruling; a direct edit under SPEC-1 section 8 is the fallback. "
+    "Call get_dependencies before amending or retiring a record to get its "
+    "dependents, frontmatter, and next archive path. "
     "Every verb stops at the working tree and touches no git, and each "
     "returns the ruling as one plain sentence: show it to the person, read "
     "the diff, and commit nothing until the person says yes."

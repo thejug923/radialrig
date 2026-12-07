@@ -12,7 +12,9 @@ silent winner. Selection never ranks and never returns a best guess
 
 from __future__ import annotations
 
+import datetime as dt
 import re
+import string
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -208,6 +210,11 @@ class NoRuling:
 SelectionResult = Ruling | Ambiguous | Conflict | NoRuling
 
 ARCHIVE_SEGMENT = "docs/archive/"
+ARCHIVE_DIR = "docs/archive"
+
+# SPEC-1 8.1 names an archive entry for the record and the month, with an
+# optional letter when the month already holds one.
+ARCHIVE_ENTRY_RE = re.compile(r"^(?P<stem>.+-history-\d{4}-\d{2})(?:-[a-z])?\.md$")
 
 
 def default_visible(record: Record) -> bool:
@@ -215,6 +222,64 @@ def default_visible(record: Record) -> bool:
     outside docs/archive/. The path test holds even when frontmatter is
     wrong, so a mislabeled archive file cannot leak (D-13 constraint 3)."""
     return record.status == "in-force" and ARCHIVE_SEGMENT not in record.rel
+
+
+def dep_ids(record: Record) -> list[str]:
+    """The ids a record names in `depends-on`. Absent or `none` means empty."""
+    raw = record.fm.get("depends-on", "")
+    return [part.strip() for part in raw.split(",") if part.strip() not in NONE_VALUES]
+
+
+def dependent_chain(
+    records: list[Record], rid: str, exclude_rel: str | None = None
+) -> list[tuple[Record, bool]]:
+    """Every in-force non-archive record that depends on `rid`, directly or
+    transitively, across all scopes.
+
+    Returns `(record, direct)` pairs sorted by `record.rel`, excluding
+    `exclude_rel` when given. `direct` is order-independent (`rid` appears
+    in the dependent's own `depends-on`). Shared by authoring_server and
+    retrieval_server so both see the exact same SPEC-1 8.5 chain.
+    """
+    visible = [r for r in records if default_visible(r)]
+    by_dep: dict[str, list[Record]] = {}
+    for record in visible:
+        for dep in dep_ids(record):
+            by_dep.setdefault(dep, []).append(record)
+
+    found: dict[str, Record] = {}
+    seen, queue = {rid}, [rid]
+    while queue:
+        for record in by_dep.get(queue.pop(), []):
+            if exclude_rel is None or record.rel != exclude_rel:
+                found[record.rel] = record
+            if record.id not in seen:
+                seen.add(record.id)
+                queue.append(record.id)
+    return [
+        (found[rel], rid in dep_ids(found[rel]))
+        for rel in sorted(found)
+    ]
+
+
+def next_archive_suffix(root: Path, stem: str) -> str | None:
+    """First unused lettered archive path `<stem>-<letter>.md` (`-b`..`-z`),
+    or None when every letter is taken. Probes filename existence only."""
+    for letter in string.ascii_lowercase[1:]:
+        candidate = f"{stem}-{letter}.md"
+        if not (root / candidate).exists():
+            return candidate
+    return None
+
+
+def next_archive_path(root: Path, rid: str, today: dt.date) -> str:
+    """Next unused SPEC-1 8.1 archive path for `rid` in `today`'s month,
+    or `""` when base and `-b`..`-z` are all taken. Probes existence only."""
+    stem = f"{ARCHIVE_DIR}/{rid}-history-{today:%Y-%m}"
+    base = f"{stem}.md"
+    if not (root / base).exists():
+        return base
+    return next_archive_suffix(root, stem) or ""
 
 
 # --- Guidance catalog (D-32) -------------------------------------------
@@ -330,6 +395,58 @@ def load_guidance(root: Path) -> tuple[list[Guidance], list[GuidanceRefusal]]:
     return entries, refused
 
 
+def _finalize_selection(matched: list[Record]) -> Ruling | Conflict:
+    """Apply D-09 conflict checks to the records holding one selected key."""
+    key = matched[0].id
+    if len(matched) > 1:
+        scopes = {r.scope for r in matched}
+        reason = (
+            f"{len(matched)} governing records for '{key}' across scopes "
+            f"{sorted(scopes)}; pass a scope to disambiguate"
+            if len(scopes) > 1
+            else f"{len(matched)} governing records for '{key}' in one scope (D-01 defect)"
+        )
+        return Conflict(key=key, records=matched, reason=reason)
+
+    record = matched[0]
+    if record.replaced_by not in NONE_VALUES:
+        return Conflict(
+            key=key,
+            records=[record],
+            reason=(
+                f"{record.status} record '{key}' names successor "
+                f"'{record.replaced_by}'; contradictory state (D-09: stop)"
+            ),
+        )
+    return Ruling(record=record)
+
+
+def select_exact_key(
+    records: list[Record], query: str, scope: str | None = None
+) -> Ruling | Conflict | NoRuling:
+    """Resolve an exact record key (case-insensitive) over `in-force` and
+    `completed` records outside `docs/archive/`, applying D-09 conflict checks.
+
+    Shared by `select_ruling` and `get_dependencies` so exact-key truth
+    selection has one implementation (D-13 constraint 4).
+    """
+    q = query.strip().lower()
+    if not q:
+        raise ValueError("query must be non-empty")
+    in_force = [r for r in records if default_visible(r)]
+    completed = [
+        r for r in records
+        if r.status == "completed" and ARCHIVE_SEGMENT not in r.rel
+    ]
+    if scope is not None:
+        in_force = [r for r in in_force if r.scope == scope]
+        completed = [r for r in completed if r.scope == scope]
+    matched = [r for r in in_force + completed if r.id.lower() == q]
+    if not matched:
+        return NoRuling(query=query)
+    return _finalize_selection(matched)
+
+
 def select_ruling(
     records: list[Record], query: str, scope: str | None = None
 ) -> SelectionResult:
@@ -358,62 +475,33 @@ def select_ruling(
 
     Raises ValueError on an empty or whitespace query.
     """
+    exact = select_exact_key(records, query, scope=scope)
+    if not isinstance(exact, NoRuling):
+        return exact
+
     q = query.strip().lower()
-    if not q:
-        raise ValueError("query must be non-empty")
     in_force = [r for r in records if default_visible(r)]
-    completed = [
-        r for r in records
-        if r.status == "completed" and ARCHIVE_SEGMENT not in r.rel
-    ]
     if scope is not None:
         in_force = [r for r in in_force if r.scope == scope]
-        completed = [r for r in completed if r.scope == scope]
 
     def candidate_pairs(hits: list[Record]) -> list[tuple[str, str]]:
         return sorted({(r.id, r.title) for r in hits})
 
-    # Exact key reaches completed summaries too (D-26); text rules below
-    # stay in-force-only, so a dead plan never answers a live question.
-    matched = [r for r in in_force + completed if r.id.lower() == q]
-    if not matched:
-        hits = [r for r in in_force if q in r.id.lower() or q in r.title.lower()]
-        keys = sorted({r.id for r in hits})
-        if len(keys) > 1:
-            return Ambiguous(query=query, candidates=candidate_pairs(hits))
-        if not keys:
-            words = [w for w in re.findall(r"[a-z0-9-]+", q) if len(w) >= 4]
-            if words:
-                # Build each record's haystack once, not once per word.
-                assisted = []
-                for r in in_force:
-                    hay = f"{r.id}\n{r.title}\n{r.body}".lower()
-                    if all(w in hay for w in words):
-                        assisted.append(r)
-                if assisted:
-                    return Ambiguous(query=query, candidates=candidate_pairs(assisted))
-            return NoRuling(query=query)
-        matched = [r for r in in_force if r.id == keys[0]]
-
-    key = matched[0].id
-    if len(matched) > 1:
-        scopes = {r.scope for r in matched}
-        reason = (
-            f"{len(matched)} governing records for '{key}' across scopes "
-            f"{sorted(scopes)}; pass a scope to disambiguate"
-            if len(scopes) > 1
-            else f"{len(matched)} governing records for '{key}' in one scope (D-01 defect)"
-        )
-        return Conflict(key=key, records=matched, reason=reason)
-
-    record = matched[0]
-    if record.replaced_by not in NONE_VALUES:
-        return Conflict(
-            key=key,
-            records=[record],
-            reason=(
-                f"{record.status} record '{key}' names successor "
-                f"'{record.replaced_by}'; contradictory state (D-09: stop)"
-            ),
-        )
-    return Ruling(record=record)
+    hits = [r for r in in_force if q in r.id.lower() or q in r.title.lower()]
+    keys = sorted({r.id for r in hits})
+    if len(keys) > 1:
+        return Ambiguous(query=query, candidates=candidate_pairs(hits))
+    if not keys:
+        words = [w for w in re.findall(r"[a-z0-9-]+", q) if len(w) >= 4]
+        if words:
+            # Build each record's haystack once, not once per word.
+            assisted = []
+            for r in in_force:
+                hay = f"{r.id}\n{r.title}\n{r.body}".lower()
+                if all(w in hay for w in words):
+                    assisted.append(r)
+            if assisted:
+                return Ambiguous(query=query, candidates=candidate_pairs(assisted))
+        return NoRuling(query=query)
+    matched = [r for r in in_force if r.id == keys[0]]
+    return _finalize_selection(matched)
