@@ -1,13 +1,12 @@
 """Shared parsing, status, and authority logic for governed documentation.
 
-Two consumers import this module: validate_docs.py (mechanical
-checks) and the PLAN-0002 retrieval server. One implementation of truth
+The validator, both servers, the catalog generator, the mount and the
+record writer all import this one module. One implementation of truth
 selection, per D-13 constraint 4 — two implementations is a drift defect.
 
 Authority order (D-09, SPEC-1 s7): correct scope, then status in-force,
 then replaced-by links. A remaining tie is a typed conflict, never a
-silent winner. Selection never ranks and never returns a best guess
-(PLAN-0002 invariant 3).
+silent winner. Selection never ranks and never returns a best guess.
 """
 
 from __future__ import annotations
@@ -65,7 +64,7 @@ def strip_code(text: str) -> str:
 
     A link inside a fence or a code span is an example, not a link. C4 and
     the transaction's link scan both read this text, so one illustrative
-    link cannot pass the validator and stop every verb (docs-engine-02).
+    link cannot pass the validator and stop every verb.
     """
     return _SPAN_RE.sub("", _FENCE_RE.sub("", text))
 
@@ -97,18 +96,32 @@ def governed_files(root: Path, include_archive: bool = True) -> list[Path]:
     return files
 
 
+def frontmatter_end(lines: list[str]) -> int | None:
+    """Where a file's frontmatter ends, in its lines, kept or split.
+
+    None when the first line is no `---` fence. Otherwise the closing
+    fence's index, or `len(lines)` when no fence closes it, so the
+    frontmatter is `lines[1:end]` either way.
+    """
+    if not lines or lines[0].strip() != "---":
+        return None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            return i
+    return len(lines)
+
+
 def parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
     lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
+    end = frontmatter_end(lines)
+    if end is None or end == len(lines):
         return None, text
     fm: dict[str, str] = {}
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            return fm, "\n".join(lines[i + 1:])
+    for line in lines[1:end]:
         m = re.match(r"^([A-Za-z][A-Za-z0-9-]*):\s*(.*)$", line)
         if m:
             fm[m.group(1)] = m.group(2).strip().strip('"')
-    return None, text
+    return fm, "\n".join(lines[end + 1:])
 
 
 def first_body_line(body: str) -> str:
@@ -124,7 +137,7 @@ def first_body_paragraph(body: str) -> str:
     The head-of-file sentence wraps in practice — SPEC-1 sections 5 and 6
     print it wrapped — so a phrase or pointer test must read the paragraph
     rather than the line. Whether the status prefix opens the block stays
-    a line test (PLAN-0003 Phase 1, gap G8).
+    a line test.
     """
     block: list[str] = []
     for line in body.splitlines():
@@ -380,8 +393,8 @@ def load_guidance(root: Path) -> tuple[list[Guidance], list[GuidanceRefusal]]:
                 pass  # points outside the corpus; keep the raw value
             # The installation ships guidance.md alone (sync_package_data
             # copies nothing else), so a pointer the packaged base cannot
-            # resolve is served as "" rather than as a path no host holds
-            # (packaged-data-01). A live tree keeps its pointer as written.
+            # resolve is served as "" rather than as a path no host holds.
+            # A live tree keeps its pointer as written.
             if packaged and not target.is_file():
                 evidence = ""
         else:
@@ -452,7 +465,7 @@ def select_ruling(
 ) -> SelectionResult:
     """Resolve a query to exactly one in-force record, or a typed result.
 
-    Resolution rules (PLAN-0002 Phase 1):
+    Resolution rules:
       1. Only default-visible records take part: status in-force and a
          path outside docs/archive/; scope filters first when given.
          One exception (D-26, SPEC-2 s1): rule 2's exact-key test also

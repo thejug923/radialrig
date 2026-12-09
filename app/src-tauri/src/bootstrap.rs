@@ -1,22 +1,22 @@
-//! D13 `bootstrap.rs`: what the first run would change, and the state
+//! `bootstrap.rs`: what the first run would change, and the state
 //! the window is in while it changes it.
 //!
-//! Four things live here. The discovery pass D2 and D4 put in front of
+//! Four things live here. The discovery pass in front of
 //! the gate — is there a uv at the one documented location, does it
 //! answer a version probe, is the engine already installed. The steps
-//! themselves: D1's archive over https with its digest taken over the
-//! bytes in memory and its two members read out of that same buffer, D2's
-//! one Path entry, and D4's `uv tool install`, which downloads the
+//! themselves: the uv archive over https with its digest taken over the
+//! bytes in memory and its two members read out of that same buffer, the
+//! one Path entry, and the engine's `uv tool install`, which downloads the
 //! pinned wheel on the same terms and proves it against the pinned
-//! digest before uv is given it, together with the engine swap PLAN-0021
-//! adds, which replaces an engine older than this app needs with no press.
-//! The one-shot state machine
-//! D12 pins, with the two commands that drive it. And the journey that
-//! runs the named steps in order and hands the window to `attach`.
+//! digest before uv is given it, together with the engine swap, which
+//! replaces an engine older than this app needs with no press.
+//! The one-shot state machine, with the two commands that drive it. And
+//! the journey that runs the named steps in order and hands the window to
+//! `attach`.
 //!
 //! Two promises run through all of it. Nothing is named at the gate that
-//! will not run, and nothing runs that was not named (R6). And no byte
-//! this app did not write is ever written over (constraint 5) — which is
+//! will not run, and nothing runs that was not named. And no byte
+//! this app did not write is ever written over — which is
 //! why the archive's members are only ever created, never replaced, why
 //! `--force` is never passed to uv, and why a `radialrig.exe` with no uv
 //! entry behind it stops the run where it stands, unless this app's own
@@ -40,7 +40,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 /// The one event that carries the whole of what the screen shows.
 ///
 /// One event rather than several: the page draws itself from a single
-/// picture, so a reload, a retry, and the return navigation D7 makes all
+/// picture, so a reload, a retry, and the return navigation all
 /// land on the same rendering path instead of three that can disagree.
 pub const STATE_EVENT: &str = "shell-state";
 
@@ -53,7 +53,7 @@ pub const PHASE_DONE: &str = "done";
 /// The window this shell draws, by the label the config gives it.
 pub const MAIN_WINDOW: &str = "main";
 
-/// Where D2 looks for a uv, and the only place it looks. A generic PATH
+/// Where discovery looks for a uv, and the only place it looks. A generic PATH
 /// search could turn up a stranger's copy from any directory a user can
 /// write to. The same directory on both platforms, spelled with each
 /// one's own separator.
@@ -84,7 +84,7 @@ const ZIP_MEMBERS: [&str; 2] = [ZIP_UV, ZIP_UVX];
 /// The Linux archive's shape: one directory, two programs nested under
 /// it, and no third program at all — `uvw.exe` is Windows only. These
 /// are the tar's own spellings, fixed, read off the pinned archive
-/// itself on 2026-08-23.
+/// itself.
 #[cfg_attr(windows, allow(dead_code))]
 const TAR_DIR: &str = "uv-x86_64-unknown-linux-gnu";
 #[cfg_attr(windows, allow(dead_code))]
@@ -109,8 +109,9 @@ pub const PLATFORM: &str = if cfg!(windows) { "windows" } else { "linux" };
 /// is what `uv tool uninstall` acts on and what `uv tool list` prints.
 pub const ENGINE_TOOL: &str = "radialrig";
 
-/// D2's record: the file that says what this app put on the user's Path,
-/// written into the app's own data directory before the value is written.
+/// The Path entry's record: the file that says what this app put on the
+/// user's Path, written into the app's own data directory before the
+/// value is written.
 pub const PATH_RECORD: &str = "path-entry.json";
 
 /// The record that says this app was part way through installing the
@@ -134,8 +135,9 @@ const ARCHIVE_CAP: u64 = 128 * 1024 * 1024;
 /// hop to their own storage; the bound is what closes a loop.
 const ARCHIVE_HOPS: usize = 10;
 
-/// The scheme D1 accepts, and the only one. A redirect that leaves it
-/// puts the bytes this app runs on the wire for anyone to answer.
+/// The scheme the archive download accepts, and the only one. A redirect
+/// that leaves it puts the bytes this app runs on the wire for anyone to
+/// answer.
 const HTTPS_SCHEME: &str = "https";
 
 /// Where the pinned wheel is put down while uv reads it: a directory of
@@ -175,10 +177,10 @@ pub struct View {
     pub platform: &'static str,
     /// The oldest engine this build drives, so the old-engine stop can
     /// name it. It belongs to the build, as the platform does, and not
-    /// to any one stop, which keeps a stop at one value (BUG-0017).
+    /// to any one stop, which keeps a stop at one value.
     pub engine_needed: &'static str,
     /// The gate blocks, in the order they are named, for the steps that
-    /// will actually run (R6).
+    /// will actually run.
     pub blocks: Vec<&'static str>,
     /// The absolute path of a uv this machine already carries, when
     /// discovery found one there.
@@ -188,7 +190,7 @@ pub struct View {
     /// The debug switch's notice, when it is in force.
     pub notice: Option<Slot>,
     /// What the PATH read found, on the platform where that step is a
-    /// report rather than a write (PLAN-0009 phase 3 prescription 3).
+    /// report rather than a write.
     pub path_report: Option<Slot>,
     /// The step that is running.
     pub progress: Option<&'static str>,
@@ -196,7 +198,7 @@ pub struct View {
     pub failure: Option<Slot>,
     /// The one sentence an engine swap that gave up adds under its stop:
     /// the programs that still hold the engine, or that none was found
-    /// running from its folders (PLAN-0021 phase 2, prescription 4).
+    /// running from its folders.
     pub held: Option<Slot>,
     pub retry: bool,
 }
@@ -332,7 +334,7 @@ pub fn path_env_has(value: &str, dir: &str) -> bool {
 }
 
 /// What the PATH read found, said as the one sentence the report step
-/// puts on screen (PLAN-0009 phase 3 prescription 3).
+/// puts on screen.
 #[cfg_attr(windows, allow(dead_code))]
 pub fn path_report_of(dir: &Path, on_path: bool) -> Slot {
     let key = if on_path {
@@ -363,7 +365,7 @@ pub fn tool_bin_dir(uv: &Path) -> Result<PathBuf, Slot> {
 /// beside the question above. The engine's environment is the
 /// `radialrig` folder inside it, and that folder, with the launchers in
 /// the directory above, is where the programs that hold the engine run
-/// from (PLAN-0021 phase 2, prescription 3). The engine swap asks it once,
+/// from. The engine swap asks it once,
 /// as it begins.
 pub fn tool_dir(uv: &Path) -> Result<PathBuf, Slot> {
     named_dir(run(uv, &["tool", "dir"]))
@@ -387,14 +389,14 @@ fn named_dir(said: Result<String, String>) -> Result<PathBuf, Slot> {
 
 /// One command, run to completion, its output read as text.
 ///
-/// On Windows the child joins D9's Job object before it is waited on,
+/// On Windows the child joins the app's Job object before it is waited on,
 /// so a shell that dies mid-install leaves no installer running behind
 /// it — which is why this spawns and waits rather than calling
 /// `output`, which gives back no child to put in the job. Linux has no
 /// app-lifetime job: a shell that dies mid-install leaves the installer
 /// to finish or strand on its own, and the install-intent record is
 /// what lets the next launch tell that leaving apart and recover from
-/// it (X2).
+/// it.
 pub fn run(exe: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = Command::new(exe);
     command
@@ -472,7 +474,7 @@ pub fn owner(present: bool, listed: bool, intent: bool) -> Owner {
     Owner::Foreign
 }
 
-/// The whole pass, in the order X1 pins: the location, then the version
+/// The whole pass, in this order: the location, then the version
 /// probe of a uv, then what uv itself keeps, and only then the engine.
 ///
 /// The order is the point. A `radialrig.exe` standing in the documented
@@ -489,7 +491,7 @@ pub fn discover(pins: &config::Pins, data: Option<&Path>) -> Discovery {
 /// engine's launchers as they stood when the swap began.
 ///
 /// The swap's knowledge is the one thing that lets a retry read its own
-/// remains as its own (PLAN-0021 phase 2, prescription 4). A failed
+/// remains as its own. A failed
 /// uninstall can take uv's entry and leave the old launcher in place, and
 /// that launcher was written long before any install record this app
 /// keeps, so the record cannot speak for it. The swap can: a launcher at
@@ -586,10 +588,10 @@ pub fn discover_with(
 /// The gate's block set: one block per step that will actually run.
 ///
 /// Nothing is named that will not run, and nothing runs that was not
-/// named, which is the whole of R6. An engine uv keeps an entry for and
-/// that answers an old version is not named here: the opening look sends
-/// it to the engine swap, which replaces it with no press (PLAN-0021
-/// Decided 7), so the gate never names a step that takes anything out.
+/// named, which is the gate's whole promise. An engine uv keeps an entry
+/// for and that answers an old version is not named here: the opening
+/// look sends it to the engine swap, which replaces it with no press, so
+/// the gate never names a step that takes anything out.
 pub fn plan(found: &Discovery) -> Vec<&'static str> {
     let mut blocks = Vec::new();
     if found.uv.is_none() {
@@ -601,7 +603,7 @@ pub fn plan(found: &Discovery) -> Vec<&'static str> {
     }
     // The Path write exists on Windows alone. On Linux the step is a
     // report and writes nothing, so there is no machine change for the
-    // gate to name (PLAN-0009 phase 3 prescription 3).
+    // gate to name.
     #[cfg(windows)]
     if !blocks.is_empty() && !found.on_path {
         blocks.push(strings::GATE_PATH);
@@ -609,12 +611,12 @@ pub fn plan(found: &Discovery) -> Vec<&'static str> {
     blocks
 }
 
-/// D6's stop for an engine older than this shell drives, naming the
-/// version the engine answered with. An engine that answered none gets
-/// the sentence that says so. The version this app needs is not the
-/// stop's to carry: it rides on every picture (BUG-0017).
+/// The version check's stop for an engine older than this shell drives,
+/// naming the version the engine answered with. An engine that answered
+/// none gets the sentence that says so. The version this app needs is not
+/// the stop's to carry: it rides on every picture.
 ///
-/// The opening look no longer reaches this stop: it replaces an old
+/// The opening look does not reach this stop: it replaces an old
 /// engine instead. What still reaches it is the version check after an
 /// install, when the engine just installed is itself too old, and its
 /// press runs the engine swap.
@@ -647,8 +649,8 @@ pub enum Opening {
 
 /// The opening look's one decision, apart from the window it draws on.
 ///
-/// An old engine leads to the swap, not to a stop (PLAN-0021 phase 2,
-/// prescription 4). Replacing it needs no press, as Decided 7 rules; the
+/// An old engine leads to the swap, not to a stop. Replacing it needs no
+/// press; the
 /// screen says what the swap does while it runs. The other first-run
 /// steps keep the consent they had: an old engine is only ever found
 /// where uv already keeps one, so the gate would name nothing there.
@@ -665,7 +667,7 @@ pub fn opening(found: &Discovery, blocks: &[&'static str]) -> Opening {
     Opening::Gate
 }
 
-// --- D1: the archive, its digest, and its two members ------------------
+// --- the uv archive, its digest, and its two members ------------------
 
 /// Which of the two members a zip entry is, if it is one of them.
 ///
@@ -839,7 +841,7 @@ pub fn extract(bytes: &[u8], into: &Path) -> Result<PathBuf, Slot> {
 /// A member whose name is already a file there is left exactly as it is.
 /// Discovery proved there was no `uv.exe`, so that only ever happens to
 /// `uvx.exe`, and a `uvx.exe` this app did not write is not a byte this
-/// app writes over (constraint 5).
+/// app writes over.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn extract_zip(bytes: &[u8], into: &Path) -> Result<PathBuf, Slot> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
@@ -1003,7 +1005,7 @@ pub fn provide_uv(
     extract(&bytes, &into)
 }
 
-// --- D2: the one Path entry --------------------------------------------
+// --- the one Path entry ------------------------------------------------
 
 /// What this app put on the user's Path, kept so the removal flow can
 /// tell its own entry from someone else's.
@@ -1025,10 +1027,9 @@ pub fn record_text(record: &PathRecord) -> String {
 
 /// The record as it is read back. Anything that is not one is nothing.
 ///
-/// The reader of this is the removal flow, which is prescription 4's
-/// unit. It is written and proved here because the writer and the reader
-/// have to agree on one shape, and the shape is settled by whichever of
-/// them lands first.
+/// The reader of this is the removal flow in `removal.rs`. It is written
+/// and proved here, beside the writer, because the writer and the reader
+/// have to agree on one shape.
 pub fn parse_record(text: &str) -> Option<PathRecord> {
     serde_json::from_str(text).ok()
 }
@@ -1049,7 +1050,7 @@ pub fn segments(value: &str) -> Vec<&str> {
 /// written says they are different places and puts a second copy of the
 /// same directory on the Path every run. So each existing segment is
 /// resolved here, and here only: what gets written back is the value as
-/// the user wrote it, references and registry type intact (D2).
+/// the user wrote it, references and registry type intact.
 #[cfg(windows)]
 pub fn expanded(said: &str) -> String {
     use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
@@ -1133,10 +1134,9 @@ pub fn path_change(kind: u32, value: &str, dir: &str) -> Option<PathRecord> {
     })
 }
 
-/// D2's step: read unexpanded, decide, re-read, record, write, announce.
+/// The Path step: read unexpanded, decide, re-read, record, write, announce.
 /// Windows only, because it is the one platform where the step writes:
-/// on Linux the step is a report and this function does not exist
-/// (PLAN-0009 phase 3 prescription 3).
+/// on Linux the step is a report and this function does not exist.
 #[cfg(windows)]
 pub fn provide_path(
     uv: &Path,
@@ -1154,7 +1154,7 @@ pub fn provide_path(
     // Read again immediately before the write, so what is written is
     // built on the value that is there now rather than the one that was
     // there when the gate was drawn. The residual race with an installer
-    // writing between this read and the write is named in D2 as accepted;
+    // writing between this read and the write is accepted;
     // the record below is what bounds it to a refusal later, never a
     // silent overwrite.
     let (kind, value) = read_user_path()?;
@@ -1324,16 +1324,17 @@ pub(crate) fn write_user_path(_kind: u32, _value: &str) -> Result<(), Slot> {
 #[cfg(not(windows))]
 pub(crate) fn announce() {}
 
-// --- X2: the install-intent record -------------------------------------
+// --- the install-intent record -----------------------------------------
 
 /// What this app was part way through doing, kept in its own data
 /// directory for exactly as long as the doing takes.
 ///
 /// The reading this record carries, recorded: a `radialrig.exe` with no
-/// uv entry behind it is refused, and that refusal is what constraint 5
-/// asks for. But this app's own install step can leave exactly that state
-/// behind — uv writes the command before it writes its entry, and a close
-/// or a crash in between strands the file. Without a record the app's own
+/// uv entry behind it is refused, and that refusal is what never writing
+/// over a byte this app did not write asks for. But this app's own
+/// install step can leave exactly that state behind — uv writes the
+/// command before it writes its entry, and a close or a crash in between
+/// strands the file. Without a record the app's own
 /// leftover is indistinguishable from a stranger's file, so the app would
 /// refuse itself for good. The record makes the two distinguishable, and
 /// only the one this app's own step created is ever removed.
@@ -1434,7 +1435,7 @@ pub fn clear_intent(data: Option<&Path>) {
     }
 }
 
-// --- D4: the wheel, its digest, and the install ------------------------
+// --- the wheel, its digest, and the install ----------------------------
 
 /// The wheel's own file name, off the end of the pinned address.
 ///
@@ -1533,8 +1534,8 @@ pub fn install_args<'a>(python_pin: &'a str, source: &'a str) -> Vec<&'a str> {
     vec!["tool", "install", "--python", python_pin, source]
 }
 
-/// The command that takes the engine back out, for the recovery D4
-/// allows and for the engine swap that replaces an old engine.
+/// The command that takes the engine back out, for the recovery press
+/// and for the engine swap that replaces an old engine.
 pub fn uninstall_args() -> Vec<&'static str> {
     vec!["tool", "uninstall", ENGINE_TOOL]
 }
@@ -1603,7 +1604,7 @@ pub struct Standing {
 /// The engine's command, whether it was already installed or is installed
 /// by the step the gate named.
 ///
-/// The recovery D4 pins is a press: the engine uv already owns is taken
+/// The recovery is a press: the engine uv already owns is taken
 /// back out and installed again from a clean state. `guard_engine` has
 /// already run, so the refusal it carries is never traded for that
 /// removal. The one replacement that happens on its own is the engine
@@ -1681,13 +1682,13 @@ fn change_engine(
     // The recovery's sentence is about taking the engine out, and it is
     // chosen only once the uninstall below has run; a recovery press on
     // a machine where uv keeps no entry takes nothing out, and its
-    // failure is the install's own (app-bootstrap-03).
+    // failure is the install's own.
     let mut failed = strings::FAIL_ENGINE_INSTALL;
 
     // The one uninstall this shell runs. An ordinary first pass takes
     // nothing back out. It runs on the recovery press, which the reader
     // chose, and on the engine swap, which replaces an engine older than
-    // this app needs with no press (PLAN-0021 Decided 7).
+    // this app needs with no press.
     if standing.recovering && standing.listed {
         failed = strings::FAIL_RECOVERY;
         run(uv, &uninstall_args()).map_err(|why| Slot::of(failed, why))?;
@@ -1695,7 +1696,7 @@ fn change_engine(
     if !standing.listed {
         // A swap's own remains: the launchers of the engine it began
         // replacing, still byte for byte what it read, with no uv entry
-        // left to take them out. Read on uv 0.12.5 (phase 2 review): once
+        // left to take them out. Read on uv 0.12.5: once
         // uv's own record of the engine is gone too, it refuses an install
         // while any of them stands, and while that record survives it
         // writes over them. The swap takes them out itself either way, and
@@ -1707,10 +1708,10 @@ fn change_engine(
     if standing.leftover && exe.is_file() {
         // The command this app's own install step created and never got a
         // uv entry written for. Taking it back out is taking back this
-        // app's own leftover, which is the one file constraint 5 leaves
-        // this app free to remove. A command that neither the record nor
-        // a running swap accounts for never reaches this line: the refusal
-        // stands in front of it.
+        // app's own leftover, which is the one file this app is free to
+        // remove, because this app wrote it. A command that neither the
+        // record nor a running swap accounts for never reaches this line:
+        // the refusal stands in front of it.
         std::fs::remove_file(&exe).map_err(|why| Slot::of(failed, why.to_string()))?;
     }
 
@@ -1761,7 +1762,7 @@ fn resolve_engine(uv: &Path, step: &dyn Fn(&'static str)) -> Result<PathBuf, Slo
     Ok(exe)
 }
 
-// --- PLAN-0021 phase 2, prescription 4: the engine swap -----------------
+// --- the engine swap ---------------------------------------------------
 
 /// How many times the swap tries to replace the engine before it gives
 /// up: the first attempt and two more.
@@ -1770,13 +1771,12 @@ pub const SWAP_ATTEMPTS: usize = 3;
 /// The old engine's launchers as they stood when a swap began: each one's
 /// full path and the digest of its bytes.
 ///
-/// This is how a retry knows the engine's remains as its own (the first
-/// outcome prescription 4 asks for). It is read once, at the start of a
-/// swap over an engine uv keeps an entry for, and it lives only as long
-/// as that swap: nothing of it is written anywhere, so a swap that gives
-/// up, or a close in the middle of one, leaves no record that could claim
-/// a file later (the second outcome). It claims a file only at a path it
-/// read, and only while that file is still byte for byte what it read.
+/// This is how a retry knows the engine's remains as its own. It is read
+/// once, at the start of a swap over an engine uv keeps an entry for, and
+/// it lives only as long as that swap: nothing of it is written anywhere,
+/// so a swap that gives up, or a close in the middle of one, leaves no
+/// record that could claim a file later. It claims a file only at a path
+/// it read, and only while that file is still byte for byte what it read.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Remains {
     launchers: Vec<(PathBuf, String)>,
@@ -1839,8 +1839,7 @@ pub fn swap_engine(
 }
 
 /// The engine swap: an engine older than this app needs is replaced with
-/// no press, while programs that use RadialRig are running it (PLAN-0021
-/// phase 2, prescription 4; Decided 7).
+/// no press, while programs that use RadialRig are running it.
 ///
 /// The screen says first, in plain words, that those programs lose
 /// RadialRig for a moment and may need to reconnect. The wheel is fetched
@@ -1974,22 +1973,22 @@ pub struct Shell {
     view: Mutex<View>,
     /// The block set the gate rendered, kept exactly as the reader saw
     /// it. The run executes this set — not a set computed again later —
-    /// so a step can only run because it was named (R6).
+    /// so a step can only run because it was named.
     consented: Mutex<Vec<&'static str>>,
-    /// The local screen's own address, kept so the return navigation D7
-    /// pins has somewhere to go once the window has left it.
+    /// The local screen's own address, kept so the return navigation
+    /// has somewhere to go once the window has left it.
     home: Mutex<Option<String>>,
     /// Whether the consent press has been accepted this launch.
     started: AtomicBool,
     /// Whether a run is in flight.
     busy: AtomicBool,
     /// Whether the next press takes the engine back out before installing
-    /// it. D4's recovery is a press, not a thing that happens on its own:
+    /// it. The recovery is a press, not a thing that happens on its own:
     /// the reader is told what failed and chooses to run it.
     recover: AtomicBool,
     /// Whether the next pass is the engine swap. The opening look sets it
     /// when it finds an engine older than this app needs and starts the
-    /// pass itself, with no press (PLAN-0021 Decided 7). A swap that gave
+    /// pass itself, with no press. A swap that gave
     /// up, or a version check that found the engine too old, sets it for
     /// the press its stop pairs with.
     swap: AtomicBool,
@@ -2038,8 +2037,7 @@ impl Shell {
     }
 
     /// Whether an engine step is running: a pass over the named steps,
-    /// the engine swap among them. The update reads it before it asks
-    /// (PLAN-0021 phase 3, prescription 3).
+    /// the engine swap among them. The update reads it before it asks.
     pub fn step_running(&self) -> bool {
         self.busy.load(Ordering::SeqCst)
     }
@@ -2047,8 +2045,7 @@ impl Shell {
     /// Take the flag a pass takes when it starts, for an update about to
     /// close the app. One exchange, as `launch` takes it: it fails while
     /// a pass runs, and while it is held no pass starts, so the app never
-    /// closes in the middle of an engine step (PLAN-0021 phase 3,
-    /// prescription 3).
+    /// closes in the middle of an engine step.
     pub fn hold(&self) -> bool {
         self.busy
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -2145,7 +2142,7 @@ fn stopped_picture(mut view: View, stop: Stop) -> View {
 /// already carries everything the gate would name goes straight to the
 /// engine. Nothing installs on that path unless the engine there is older
 /// than this app needs: then the run is the engine swap, which replaces
-/// it with no press (PLAN-0021 phase 2, prescription 4).
+/// it with no press.
 pub fn open(app: &AppHandle) {
     let pins = config::pins();
     let chosen = config::source(pins);
@@ -2164,7 +2161,7 @@ pub fn open(app: &AppHandle) {
         .map(|dir| dir.to_string_lossy().to_string());
     // The PATH report, read before the gate is drawn, so what the step
     // will say is already on the screen where consent happens. The step
-    // itself reads again when it runs (PLAN-0009 phase 3 prescription 3).
+    // itself reads again when it runs.
     #[cfg(not(windows))]
     if let Some(dir) = found.bin_dir.clone().or_else(documented_dir) {
         view.path_report = Some(path_report_of(&dir, found.on_path));
@@ -2183,13 +2180,12 @@ pub fn open(app: &AppHandle) {
             shell.show(app, view);
             shell.stop(app, stop);
             // A stop is where the engine step ends on this launch, so the
-            // app may ask about an update now (PLAN-0021 phase 3,
-            // prescription 3).
+            // app may ask about an update now.
             crate::update::finished(app);
         }
         // An engine uv keeps an entry for that answers a version older
         // than this shell drives. It is replaced with no press, and the
-        // screen says what that does while it runs (Decided 7).
+        // screen says what that does while it runs.
         Opening::Swap => {
             shell.swap.store(true, Ordering::SeqCst);
             view.phase = PHASE_RUNNING;
@@ -2252,7 +2248,7 @@ fn launch(app: AppHandle) {
         }
         shell.busy.store(false, Ordering::SeqCst);
         // Reported once the flag is down, so the update reads no pass as
-        // running (PLAN-0021 phase 3, prescription 3).
+        // running.
         if finished {
             crate::update::finished(&app);
         }
@@ -2370,9 +2366,8 @@ fn work(app: &AppHandle, recovering: bool, swapping: bool) -> Result<Outcome, St
     }
     // On Linux the same step reads and reports instead of writing: it
     // runs on every pass because a read is an asking step, not a machine
-    // change the gate would have to name (PLAN-0009 phase 3
-    // prescription 3). The report lands on the view, where the gate
-    // already showed the opening read.
+    // change the gate would have to name. The report lands on the view,
+    // where the gate already showed the opening read.
     #[cfg(not(windows))]
     {
         step(strings::PROGRESS_PATH);
@@ -2410,13 +2405,13 @@ fn work(app: &AppHandle, recovering: bool, swapping: bool) -> Result<Outcome, St
         exe
     };
 
-    // D6's launch check. Too old is its own named state, reached now only
-    // when the engine just installed is itself too old, and the press it
-    // pairs with runs the engine swap.
+    // The version check before the start. Too old is its own named state,
+    // reached only when the engine just installed is itself too old, and
+    // the press it pairs with runs the engine swap.
     step(strings::PROGRESS_VERSION);
     let installed = attach::engine_version(&engine).map_err(|stop| {
         // An engine that was just installed and cannot say its own version
-        // is the half-installed state D4 names. The next press takes it
+        // is the half-installed state. The next press takes it
         // back out and installs it again from nothing.
         arm();
         stop
@@ -2444,7 +2439,7 @@ fn work(app: &AppHandle, recovering: bool, swapping: bool) -> Result<Outcome, St
         .map(|()| Outcome::Ran)
 }
 
-/// D12: accepted once per launch. A second press answers the state the
+/// Accepted once per launch. A second press answers the state the
 /// first press put the window in.
 #[tauri::command]
 pub fn bootstrap_proceed(app: AppHandle, shell: State<'_, Shell>) -> View {
@@ -2454,8 +2449,8 @@ pub fn bootstrap_proceed(app: AppHandle, shell: State<'_, Shell>) -> View {
     shell.snapshot()
 }
 
-/// D12: from a named failure state only, which includes the stopped state
-/// the return navigation D7 lands on. From anywhere else it answers the
+/// From a named failure state only, which includes the stopped state
+/// the return navigation lands on. From anywhere else it answers the
 /// state the window is already in and changes nothing.
 #[tauri::command]
 pub fn bootstrap_retry(app: AppHandle, shell: State<'_, Shell>) -> View {
@@ -2467,7 +2462,7 @@ pub fn bootstrap_retry(app: AppHandle, shell: State<'_, Shell>) -> View {
 }
 
 /// The picture the page should draw, asked for by the page itself the
-/// moment it finishes loading — the launch, a retry's return, and D7's
+/// moment it finishes loading — the launch, a retry's return, and the
 /// return navigation all arrive here.
 pub fn redraw(app: &AppHandle) {
     let shell = app.state::<Shell>();
@@ -2483,7 +2478,7 @@ pub fn redraw(app: &AppHandle) {
     });
 }
 
-/// The stopped state D7's return navigation lands on.
+/// The stopped state the return navigation lands on.
 pub fn stopped(app: &AppHandle, detail: String) {
     let shell = app.state::<Shell>();
     shell.stop(app, Slot::of(strings::FAIL_ENGINE_STOPPED, detail));
@@ -2565,7 +2560,7 @@ mod tests {
         assert_eq!(first_line(""), "");
     }
 
-    // --- PLAN-0021 phase 2, prescription 3: uv's two folders -----------
+    // --- uv's two folders ---------------------------------------------
     //
     // The uv these tests ask is a stand-in script written into a scratch
     // folder of the test's own, never a uv on this machine: the folders a
@@ -2637,7 +2632,7 @@ mod tests {
         }
     }
 
-    // --- PLAN-0021 phase 2, prescription 4: the engine swap ---------------
+    // --- the engine swap ----------------------------------------------
     //
     // Every swap here runs against a stand-in uv script in a scratch folder
     // of the test's own. Its tool folder and its launcher folder are inside
@@ -2661,7 +2656,7 @@ mod tests {
     /// refuses while any of the five launchers is already there. That last
     /// rule is stricter than uv 0.12.5, which refuses only once its own
     /// record of the engine is gone and writes over the launchers while
-    /// the record survives (phase 2 review), so a swap that left its
+    /// the record survives, so a swap that left its
     /// remains standing fails here even where uv would let it through.
     #[cfg(windows)]
     struct Rig {
@@ -2869,7 +2864,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn a_retry_reads_the_old_launcher_a_failed_uninstall_left_as_the_apps_own() {
-        // The state BUG-0010 met: the uninstall failed after uv's entry
+        // The state where the uninstall failed after uv's entry
         // went, and the old engine's launchers are still in place. Read
         // with no knowledge of the swap, the launcher is another program's;
         // read with the old engine's launchers as the swap found them, it
@@ -3086,7 +3081,7 @@ mod tests {
         // Real programs, started from copies in the scratch folder: one
         // inside the engine's folder and one running as a launcher, which
         // an uninstall cannot take out from under them, and a bystander
-        // in a sibling folder sharing the prefix (Invariant 3).
+        // in a sibling folder sharing the prefix.
         let mut rig = Rig::new("holders");
         rig.old_engine();
         let inside = rig.start("tools\\radialrig\\Scripts\\python.exe");
@@ -3292,7 +3287,7 @@ mod tests {
 
     #[test]
     fn an_old_engine_stop_names_the_version_the_engine_gave() {
-        // BUG-0017. The installed version is the stop's one value; the
+        // The installed version is the stop's one value; the
         // version this app needs rides on every picture instead.
         let named = engine_old(Some("0.1.14"));
         assert_eq!(named.key, strings::FAIL_ENGINE_OLD);
@@ -3327,9 +3322,9 @@ mod tests {
 
     #[test]
     fn a_stale_engine_now_leads_to_the_swap_not_a_stop() {
-        // PLAN-0021 phase 2, prescription 4 (Decided 7): replacing an old
-        // engine needs no press. An engine uv keeps that answers an older
-        // version, or none, is replaced; nothing stops in front of it.
+        // Replacing an old engine needs no press. An engine uv keeps that
+        // answers an older version, or none, is replaced; nothing stops in
+        // front of it.
         let old = Discovery {
             uv: Some(PathBuf::from("C:\\u\\uv.exe")),
             engine: Some(PathBuf::from("C:\\u\\radialrig.exe")),
@@ -3375,7 +3370,7 @@ mod tests {
         assert_eq!(provide_uv(&has_uv, &pins, &nothing).unwrap(), carried);
     }
 
-    // --- D1: the two members, and the digest that gates them -----------
+    // --- the two members, and the digest that gates them --------------
 
     #[test]
     fn exactly_two_members_are_taken_and_the_third_is_left_where_it_is() {
@@ -3457,8 +3452,9 @@ mod tests {
         assert!(verify(b"", &empty[..63]).is_err());
     }
 
-    /// An archive shaped like the one D1 downloads: the three programs at
-    /// the top, deflated, which is how the pinned archive stores them.
+    /// An archive shaped like the uv archive the first run downloads: the
+    /// three programs at the top, deflated, which is how the pinned archive
+    /// stores them.
     fn an_archive(members: &[(&str, &[u8])]) -> Vec<u8> {
         use zip::write::SimpleFileOptions;
         use std::io::Write;
@@ -3502,7 +3498,7 @@ mod tests {
             .collect();
         assert_eq!(landed.len(), 2, "{landed:?}");
 
-        // Constraint 5: a file that is already there is a file this app
+        // A file that is already there is a file this app
         // did not write, and a second pass leaves its bytes exactly as
         // they were rather than replacing them.
         std::fs::write(into.join("uvx.exe"), b"someone else's uvx").unwrap();
@@ -3621,8 +3617,8 @@ mod tests {
             }
         }
 
-        // Constraint 5: a file that is already there is left exactly as
-        // it is on a second pass.
+        // A file that is already there, which this app did not write, is
+        // left exactly as it is on a second pass.
         std::fs::write(into.join("uvx"), b"someone else's uvx").unwrap();
         std::fs::remove_file(&uv).unwrap();
         let uv = extract_tar(&archive, &into).expect("the two members again");
@@ -3687,7 +3683,7 @@ mod tests {
         assert_eq!(sha, sha.to_ascii_lowercase());
     }
 
-    // --- D2: the Path segment and its record ---------------------------
+    // --- the Path segment and its record ------------------------------
 
     #[test]
     fn a_segment_already_on_the_value_is_recognised_however_it_is_spelled() {
@@ -3781,7 +3777,7 @@ mod tests {
         assert_eq!(read.value.strip_prefix(&format!("{dir};")), Some(value));
     }
 
-    // --- D4: the install command and the stop in front of it -----------
+    // --- the install command and the stop in front of it --------------
 
     #[test]
     fn the_install_command_never_forces_and_never_names_a_bare_package() {
@@ -4048,12 +4044,11 @@ mod tests {
 
     #[test]
     fn a_command_older_than_the_record_is_not_the_one_the_record_stands_for() {
-        // app-bootstrap-01. The first install fails and its record stays
+        // The first install fails and its record stays
         // down; the user then installs the engine some other way, which
         // puts a command at the very path the record names. That command
         // was written before the record was, so it cannot be what the
-        // record's install wrote, and the refusal fires where the removal
-        // used to.
+        // record's install wrote, and the refusal fires, not the removal.
         let mut root = std::env::temp_dir();
         root.push(format!("radialrig-older-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -4106,7 +4101,7 @@ mod tests {
 
     #[test]
     fn a_record_naming_another_path_does_not_speak_for_this_one() {
-        // app-bootstrap-01. A record is read against the path the app is
+        // A record is read against the path the app is
         // about to decide about, and one that names some other path counts
         // as absent there: the command is refused, not removed.
         let mut root = std::env::temp_dir();
@@ -4144,7 +4139,7 @@ mod tests {
 
     #[test]
     fn a_failed_install_that_left_no_command_leaves_no_record_either() {
-        // app-bootstrap-01, prescription 1. The record goes down before
+        // The record goes down before
         // the install runs; when the install fails and nothing stands at
         // the recorded path, the record has nothing to stand for and goes
         // with it, so it cannot later claim a command someone else puts
@@ -4208,7 +4203,7 @@ mod tests {
 
     #[test]
     fn a_recovery_press_with_no_uv_entry_fails_under_the_install_key() {
-        // app-bootstrap-03. The recovery sentence says the engine was
+        // The recovery sentence says the engine was
         // taken out and put back, and the uninstall it describes runs
         // only when uv keeps an entry. A retry after a first install
         // that failed is a recovery press against a machine with no
@@ -4290,7 +4285,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // --- X4: the Path oracle both halves consult -----------------------
+    // --- the Path oracle both halves consult --------------------------
 
     #[test]
     fn a_segment_written_with_a_variable_is_the_directory_it_resolves_to() {
@@ -4351,7 +4346,7 @@ mod tests {
         }
     }
 
-    // --- X5: the digest inside the host loop ---------------------------
+    // --- the digest inside the host loop ------------------------------
 
     #[test]
     fn a_first_host_with_the_wrong_bytes_falls_through_to_the_second() {
@@ -4420,7 +4415,7 @@ mod tests {
     }
 }
 
-/// The PLAN-0009 phase 3 continuous-integration proof, run only when
+/// The continuous-integration proof of the first run, run only when
 /// asked for by name: `cargo test -- --ignored`, on the gate's container
 /// leg. It reaches the network, downloads a Python through uv, and
 /// writes under a scratch directory of its own, which is nothing a unit
@@ -4429,7 +4424,7 @@ mod tests {
 mod proof {
     use super::*;
 
-    /// The whole headless half of the phase 3 done-condition, in the
+    /// The whole headless half of the first run, in the
     /// order the steps run behind the window: the archive over https,
     /// the digest against the pin, the two programs out of their nested
     /// directory with their execute bits, `uv tool install`, the spawn,

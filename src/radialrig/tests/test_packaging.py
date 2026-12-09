@@ -44,6 +44,7 @@ EXPECTED_SKILL_SOURCES = {
     "memory-keeper/scripts/audit.py",
     "plan-review/SKILL.md",
     "promotion-gate/SKILL.md",
+    "record-checkup/SKILL.md",
     "session-handoff/SKILL.md",
     "session-handoff/scripts/handoff.py",
     "toolkit-standards/SKILL.md",

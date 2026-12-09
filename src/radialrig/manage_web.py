@@ -1,6 +1,6 @@
 r"""`radialrig manage`: the standing page for this machine's projects.
 
-PLAN-0008 Phase 4. `radialrig setup` walks one project onto the engine
+`radialrig setup` walks one project onto the engine
 and stops. This is the surface that comes after it: one local page that
 lists every project the roster names, opens any of them, and reverses
 what was done — through the same engine calls the command line makes,
@@ -13,16 +13,15 @@ What this module is, exactly:
   tokens, the origin guards, the headers, the close beacon and the error
   boundary are that class's, inherited rather than restated;
 - one stdout line a program can parse — `manage: <url>` — printed first
-  and in ASCII bytes with one LF, because Phase 5's app spawns this
+  and in ASCII bytes with one LF, because the desktop app spawns this
   command and reads that line off a pipe;
 - a page that stands rather than ends: every state renders with
   `terminal=False`, the recorded outcome is pinned at 0, and the process
   stops when the page closes or on Ctrl-C. An action's outcome rides in
   the page's own sentences, never in the exit code. A reload is not the
   page closing, so every document carries the render id its session
-  issued for it and a close from a document already replaced is dropped
-  (D8); a peer that simply hangs up is absorbed rather than reported
-  (D10).
+  issued for it and a close from a document already replaced is dropped;
+  a peer that simply hangs up is absorbed rather than reported.
 
 The listing is `radialrig projects` — the same projects, their state
 said through one fixed mapping of the command line's words. What the
@@ -46,11 +45,12 @@ app's uninstaller — because a page cannot remove the process serving it,
 and it says exactly what is still standing when everything it can run
 has run.
 
-Every consequential press runs in two steps. The first answers the engine's
-own `*_plan` call — the rows `--dry-run` prints, and nothing written. The
-second runs the verb itself and answers the engine's own report lines. Both
-carry the command from `COMMANDS`, which is this module's parity claim in
-code: a press with no row there has no command a reader could run instead.
+A small change runs on its one press and answers on the screen it was
+made on. A big change asks once first: the engine's own `*_plan` call, the
+rows `--dry-run` prints with nothing written, drawn as Confirm a big change,
+whose button runs the verbs. Every press carries the command from
+`COMMANDS`, which is this module's parity claim in code: a press with no row
+there has no command a reader could run instead.
 """
 
 from __future__ import annotations
@@ -78,13 +78,12 @@ from radialrig import skills as sk
 from radialrig import update
 
 MANAGE_PATH = "/manage"
-# The masthead and the browser tab: the product's name, as the redesign's
-# wording gives the masthead (PLAN-0027). The shared document builder
-# writes this into both, so the name a reader reads on the page is the
-# name the tab carries.
+# The masthead and the browser tab: the product's name. The shared
+# document builder writes this into both, so the name a reader reads on
+# the page is the name the tab carries.
 TITLE = "RadialRig"
 
-# The one line Phase 5's app parses. It is a prefix rather than a whole
+# The one line the desktop app parses. It is a prefix rather than a whole
 # sentence because everything after it is the URL and nothing else.
 URL_PREFIX = "manage: "
 
@@ -96,23 +95,13 @@ URL_PREFIX = "manage: "
 SURFACE = "radialrig manage"
 PAGE_NAME = "manage"
 
-# --- the render id (D8) -----------------------------------------------
-# A reload is not the page closing, and the id every document carries is
-# what tells the two apart. The apparatus was this page's first
-# (PLAN-0008 phase 5); since PLAN-0017 phase 4 it is the setup server's,
-# which both surfaces inherit — the session issues the ids, the handler
-# stamps them and drops a stale close — so it is named here for the
-# tests that read it and defined there.
-RENDER_ATTR = setup_web.RENDER_ATTR
-RENDER_FIELD = setup_web.RENDER_FIELD
-
-# --- the loopback hang-up (D10) ---------------------------------------
+# --- the loopback hang-up ---------------------------------------------
 # The three ways a peer on this loopback drops a connection. A browser
 # abandoning its close beacon does it, and so does a probe that closes
 # early; neither is a fault of the page, and the default handler would
 # print a traceback for something no reader did and nothing failed at.
 #
-# D10 named two, which are the two Windows raises for a peer that went
+# Two of them are the two Windows raises for a peer that went
 # away mid-request. The third is the same fault's other spelling: a write
 # to a socket the peer already closed raises `BrokenPipeError` on POSIX
 # where it raises `ConnectionAbortedError` here, and this page is served
@@ -122,8 +111,7 @@ HANGUPS = (BrokenPipeError, ConnectionAbortedError, ConnectionResetError)
 # --- the views --------------------------------------------------------
 # One route, four views, chosen by the `view` field a navigation form
 # carries. A view this build does not answer falls back to the roster,
-# which is what makes a control for a view a later task builds inert
-# rather than broken.
+# which is what makes a control for such a view inert rather than broken.
 
 ROSTER = "roster"
 PROJECT = "project"
@@ -149,15 +137,13 @@ REVERSED = "reversal-done"
 # state its own single press answers with.
 REHEARSAL = "reversal-plan"
 
-# The repair's two answers (PLAN-0014 phase 3), on the same footing again:
+# The repair's two answers, on the same footing again:
 # the registration's removal and a fresh registration, rehearsed as two
-# plan states and run as two reports. Their own kinds rather than the
-# reversal's, because the page they land on leads back to the project
-# and not to the reversals, and its heading says which sequence ran.
+# plan states and run as two reports.
 REPAIR_PLAN = "repair-plan"
 REPAIRED = "repair-done"
 
-# The two update presses (PLAN-0021 phase 1): one project's update, and
+# The two update presses: one project's update, and
 # every listed project's, rehearsed and run. Their own kinds for the
 # reversal's reason: an update's report is several blocks — the seed's
 # rows, then each agent's skills under that agent's own head — and each
@@ -183,7 +169,7 @@ SKILL_REMOVE = "skill-remove"
 CONNECT = "connect"
 UNCONNECT = "unconnect"
 ORPHAN = "orphan"
-# The two update presses (PLAN-0021 phase 1 prescription 4): one project's
+# The two update presses: one project's
 # RadialRig files and the skills it already has, and every listed
 # project's. The second names no slot: the listing is the command's own
 # argument, as it is for `radialrig upgrade --all`.
@@ -203,7 +189,7 @@ COMMANDS: dict[str, str] = {
 }
 
 # The skill verbs act on every agent bare and on one agent narrowed, the
-# way the command line reads `--harness` (D-36 as amended for PLAN-0015).
+# way the command line reads `--harness` (D-36).
 # A press drawn in one agent's list names that agent, so its command
 # carries this suffix and its runner narrows to that agent; a press that
 # names none is the bare verb, which is what the reversal runs and what
@@ -224,7 +210,7 @@ WALK_ACTIONS = ("mount", "skills", "survey")
 # above, and the view names every one of them beside the button.
 REVERSAL = "reversal"
 
-# The repair press (PLAN-0014 phase 3), the same shape once more: two
+# The repair press, the same shape once more: two
 # verbs the table above already carries — the registration's removal,
 # then a fresh registration — run in that order by one press, and the
 # view names both beside the button. No new engine rides under it.
@@ -232,7 +218,7 @@ REPAIR = "repair"
 
 
 # One slot of a command line, ready to paste into a shell. The setup
-# page's own, since PLAN-0015 phase 3: its finished page prints the
+# page's own: its finished page prints the
 # skill lines this page's command table composes, and one quoting rule
 # is what keeps the two surfaces printing the same line for the same
 # press.
@@ -254,7 +240,7 @@ class Action:
     client: str = ""
     key: str = ""
     # The harness map's key for the one agent a skill press acts on, or
-    # "" for every agent (PLAN-0015 phase 2). Never a label: the label is
+    # "" for every agent. Never a label: the label is
     # read off the map where the press is drawn.
     harness: str = ""
 
@@ -269,9 +255,8 @@ class Action:
 
         A slot no quoting rule makes safe in both shells — a folder or a
         client key carrying `&`, `$`, a quote — has no line: offering one
-        would offer something else to run (PLAN-0017 phase 4,
-        setup-web-04). The empty string is what a hole renders as too,
-        and every frame reads it the same way: no block.
+        would offer something else to run. The empty string is what a
+        hole renders as too, and every frame reads it the same way: no block.
         """
         try:
             line = COMMANDS[self.name].format(
@@ -318,10 +303,10 @@ class Action:
 
 
 # --- page copy --------------------------------------------------------
-# The sentences the pages this module still draws in the engine's voice
-# say: the plan and result pages and the removal page, which stay until
-# PLAN-0027 phases 2 and 3 rebuild them. Projects and one project take
-# their words from the block further down.
+# Projects' and one project's heads, folder field and row facts, Remove
+# RadialRig's steps and the machine's removals, and the answers for a
+# press that did not run or a folder that is not there. The rest of the
+# screens' words are in the block further down.
 
 ROSTER_HEAD = "Projects"
 
@@ -337,7 +322,7 @@ ADD_HEAD = "Add a project"
 ADD_ID = "add"
 ADD_FIELD_LABEL = "Project folder"
 # The field a reader types or pastes a path into and the desktop shell's
-# own picker writes into (D11). The placeholder is what it reads before
+# own picker writes into. The placeholder is what it reads before
 # either has happened. The button beside it is the shell's picker said on
 # the page: it ships hidden, because a browser cannot open a folder, and
 # the shell reveals it after the page loads inside its window. A press
@@ -354,9 +339,8 @@ ADD_LABEL = "Continue"
 # The project screen's two section heads. Not one of this module's lines
 # names a skill or a client: a skill's name arrives from the catalog and
 # a client's label from the client table, and every label with one in it
-# is a template with a slot (PLAN-0014 constraint 5). The grid's head is
+# is a template with a slot. The grid's head is
 # the setup page's, since Add a project draws the same grid.
-SKILLS_HEAD = setup_web.SKILLS_HEAD
 CONNECTIONS_HEAD = "Connections"
 
 # A connection row's state. The row leads with the client's label, so
@@ -372,44 +356,17 @@ SKILLS_NONE = "No skill is listed for this project."
 CONNECT_LABEL = "Connect {label}"
 UNCONNECT_LABEL = "Disconnect {label}"
 
-# The repair's plan and result pages (PLAN-0014 phase 3): the
-# registration's removal, then a fresh registration. The sentence for a
-# rehearsal that finds nothing left to repair is the one the record and
-# the settings agreeing leaves.
-REPAIR_PLAN_HEAD = "What repairing this connection would change."
-REPAIRED_HEAD = "That connection is repaired."
-NOTHING_TO_REPAIR = (
-    "This project's record and the client's settings agree, so there is "
-    "nothing to repair."
-)
-# A rehearsal writes nothing, so the registration's dry run reads the
-# settings file as it stands, before the removal has taken the earlier
-# entry out; where the file still holds one, the engine refuses that dry
-# run with its own sentence — run the removal first, then this command —
-# which is the order the press runs them in. That answer is the
-# rehearsal reading a disk the removal has not changed yet, not a
-# refusal the run would meet, so the page does not draw it as one: the
-# step stands under this heading, with this sentence and its command,
-# and the press follows.
-REPAIR_AFTER_HEAD = "The registration, after the removal has run."
-REPAIR_ORDER_NOTE = (
-    "The registration cannot be rehearsed until the removal has taken the "
-    "earlier entry out, so its rows are not shown here. The press below runs "
-    "the removal first, then the registration."
-)
-
 # A Copy button's accessible name, naming the command it copies: the
 # visible text stays the one word, and page.js swaps only that.
 COPY_NAME = setup_web.COPY_NAME
 
-# Remove RadialRig (wording.md, Screen 6; PLAN-0027 phase 3 prescription
-# 3): numbered steps. Each project comes out through its own Remove, which
-# leads to Confirm a big change; then the engine's removal commands, which
-# this page names and never runs, because a page cannot remove the process
-# serving it; then, where this system has one, the app's own uninstall.
-# The app's step is last (prescription 4): its uninstaller takes the folder
-# that holds uv off the user Path, and step 2's uv commands need it in any
-# terminal opened after that.
+# Remove RadialRig: numbered steps. Each project comes out through its
+# own Remove, which leads to Confirm a big change; then the engine's
+# removal commands, which this page names and never runs, because a page
+# cannot remove the process serving it; then, where this system has one,
+# the app's own uninstall. The app's step is last: its uninstaller takes
+# the folder that holds uv off the user Path, and step 2's uv commands
+# need it in any terminal opened after that.
 REMOVAL_HEAD = "Remove RadialRig"
 STEP_PROJECTS = "Take RadialRig out of your projects"
 STEP_PROJECTS_NONE = "No projects are listed."
@@ -419,7 +376,7 @@ STEP_RECORD_LEFT = (
     "Only its connection record is left. Open the project to repair the link, "
     "then remove it.")
 # The same where Repair is withheld, so the project's screen can't clear
-# it: What stays afterward holds the filled disconnect (review R5).
+# it: What stays afterward holds the filled disconnect.
 STEP_RECORD_RUN = (
     "Only its connection record is left. What stays afterward has the command "
     "that takes it out.")
@@ -482,8 +439,7 @@ UV_WHAT = "Remove uv itself, once nothing above still needs it to run."
 # system has one. The app recorded the exact value it wrote, and its own
 # removal flow is the only thing that should take that entry back out —
 # a line typed over a Path value is one keystroke from taking everything
-# else on it too. In wording.md's words (Screen 6, step 3), since PLAN-0027
-# phase 3: the uninstaller checks the whole Path value, not the entry
+# else on it too. The uninstaller checks the whole Path value, not the entry
 # alone (`removal.rs`), and step 3 says this after its lead.
 PATH_WHAT = (
     "It also takes RadialRig's entry off your user Path, unless something "
@@ -491,29 +447,18 @@ PATH_WHAT = (
     "is and tells you which entry to remove."
 )
 
-# The same slot on Linux, stated rather than left implied (PLAN-0009
-# phase 3 prescription 5): the app's first run on Linux reads PATH and
-# writes nothing, so this view says there is nothing to take back out
-# instead of silently dropping the row. In wording.md's words since
-# PLAN-0027 phase 3, first in What stays afterward.
+# The same slot on Linux, stated rather than left implied: the app's first
+# run on Linux reads PATH and writes nothing, so this view says there is
+# nothing to take back out instead of silently dropping the row. It stands
+# first in What stays afterward.
 LINUX_PATH_WHAT = (
     "RadialRig didn't change your PATH on this computer, so there's nothing to "
     "take off it."
 )
 
-# The remains line for the same entry, sitting here beside the line it
-# pairs with because the `MACHINES` rows below carry both. Remove
-# RadialRig no longer draws it (PLAN-0027 phase 3): step 3 says what the
-# uninstall does with the entry, and What stays afterward lists only what
-# no step takes out. The row keeps it, since the rows stay as they are.
-REMAINS_PATH = (
-    "One entry on your user Path, until the app's own removal flow takes it "
-    "out. No command here removes it."
-)
-
 
 # What this operating system calls the machine-level pieces. Per-OS
-# knowledge lives in rows, on PLAN-0009 constraint 3's rule, the way
+# knowledge lives in rows, the way
 # `roster.STORES` and `connect.CLIENTS` carry theirs. The two programs
 # are named by their real paths rather than by the variable that spells
 # them: every command line on the removal view is one a reader copies
@@ -532,7 +477,6 @@ class Machine:
     uv_delete: str                 # the delete line; {uv} and {uvx} filled at render
     app_place: str                 # where the app comes out; "" when this OS has no row
     path_what: str                 # what stands on the Path here, stated either way
-    path_remains: str              # the remains line for it; "" when nothing stands
 
 
 MACHINES: tuple[Machine, ...] = (
@@ -549,13 +493,9 @@ MACHINES: tuple[Machine, ...] = (
         uv_delete='del "{uv}","{uvx}"',
         app_place="the app's row in Windows Settings, Apps",
         path_what=PATH_WHAT,
-        path_remains=REMAINS_PATH,
     ),
-    # PLAN-0009 Phase 2 prescription 4. No app row: the Linux bundle's
-    # removal is phase 4's business and this view claims nothing before
-    # it ships. The Path row states that nothing was written (PLAN-0009
-    # phase 3 prescription 5), and nothing stands afterward, so the
-    # remains line is empty.
+    # No app row: Remove RadialRig names the app's uninstall on Windows
+    # alone. The Path row states that nothing was written.
     Machine(
         platform="linux",
         uv_cache="~/.cache/uv",
@@ -564,7 +504,6 @@ MACHINES: tuple[Machine, ...] = (
         uv_delete='rm "{uv}" "{uvx}"',
         app_place="",
         path_what=LINUX_PATH_WHAT,
-        path_remains="",
     ),
 )
 
@@ -582,14 +521,7 @@ def machine() -> Machine | None:
     return None
 
 
-# The two-step press. The plan state is the engine's rehearsal and the
-# confirm button is the one press that writes, which is why the amber is
-# there and nowhere else on that screen.
-PLAN_CAPTION = "What this would change"
-DONE_CAPTION = "What changed"
-REFUSED_CAPTION = "What stopped it"
-CONFIRM_LABEL = "Run this change"
-PROJECT_BACK_LABEL = "Back to this project"
+# The page a press that did not run answers with, and its way back.
 ROSTER_BACK_LABEL = "Back to the projects"
 ACTION_FAILED_HEAD = "That press did not run. Nothing was written."
 
@@ -600,9 +532,9 @@ ACTION_FAILED_HEAD = "That press did not run. Nothing was written."
 # The command line's sentence beneath it says which path.
 MISSING_HEAD = "That folder is not on this disk."
 
-# Add a project for a folder that is not there (wording.md, Screen 4,
-# "Folder not found"): the card's heading, its sentence, and the press
-# beside the folder field, which is the one Projects' own field carries.
+# Add a project for a folder that is not there: the card's heading, its
+# sentence, and the press beside the folder field, which is the one
+# Projects' own field carries.
 # A path that names no folder at all, such as one pasted in quotes, comes
 # back to Projects with the last of these as its result line.
 NOT_FOUND_HEAD = "Folder not found"
@@ -621,35 +553,31 @@ PATH_UNUSABLE = (
 # tells a reader nothing.
 NO_DIRECTORY = "no such directory: {path}"
 
-# Section 2's ruling: the page names a project list file this build
+# The page names a project list file this build
 # cannot read, and the command line goes on reading it as empty with no
 # remark. The path, what the list does about it, that the file is not
-# overwritten (constraint 5), and what moving it aside buys.
+# overwritten, and what moving it aside buys.
 UNREADABLE_NOTICE = (
     "Couldn't read the project list at {path}, so this list starts empty. "
     "RadialRig left that file untouched. Move or delete it to start a fresh "
     "list."
 )
 
-# --- the redesigned screens' words (PLAN-0027 phase 1) ----------------
-# Projects and one project say these and nothing else of their own: each
-# is a line of `reports/ui-redesign-2026-11/wording.md`, where a change
-# to a word is made first. A client's label, an agent's label and a
-# skill's name still arrive from their tables, so every line that names
-# one is a template with a slot (PLAN-0014 constraint 5).
+# --- the screens' words -----------------------------------------------
+# What Projects and one project say. A client's label, an agent's label
+# and a skill's name still arrive from their tables, so every line that
+# names one is a template with a slot.
 
 # The glyphs and the shared words are the setup page's own: Add a project
 # is drawn there with the same look, so each is defined once.
 GLYPH_CHECK = setup_web.GLYPH_CHECK
 GLYPH_MINUS = setup_web.GLYPH_MINUS
 GLYPH_UP = setup_web.GLYPH_UP
-GLYPH_STOP = setup_web.GLYPH_STOP
 GLYPH_BACK = setup_web.GLYPH_BACK
 MIDDOT = setup_web.MIDDOT
 
 DETAILS_LABEL = setup_web.DETAILS_LABEL
 COPY_LABEL = setup_web.COPY_LABEL
-SHOW_COMMANDS = setup_web.SHOW_COMMANDS
 
 # A project's status. The four a project can be in, in the order the
 # list sorts them, and a fifth for a listed folder that is gone.
@@ -659,10 +587,6 @@ NOT_SET_UP = setup_web.NOT_SET_UP
 WORKING = setup_web.WORKING
 GONE = setup_web.GONE
 STATUS_ORDER = (NEEDS_REPAIR, UPDATE_READY, NOT_SET_UP, WORKING)
-
-# Each status's mark: its glyph, and the outline the stylesheet draws
-# round it. Shape tells them apart; no status has a color of its own.
-MARKS = setup_web.MARKS
 
 # On a row of Projects: the status as a word.
 STATUS_WORDS = {
@@ -706,10 +630,10 @@ UPDATE_ALL_BUTTON = "Update all"
 EMPTY_HEAD = "No projects yet"
 EMPTY_LEDE = "Choose a folder to set up your first project."
 
-# Entries a client still holds for a project that is gone (PLAN-0027
-# phase 3 prescription 5). A gone folder's entries are one row of the
-# list, with Clean up: a connected folder leaves one entry per server,
-# two today, so the row's facts are mostly plural. Entries that name no
+# Entries a client still holds for a project that is gone. A gone
+# folder's entries are one row of the list, with Clean up: a connected
+# folder leaves one entry per server, two today, so the row's facts are
+# mostly plural. Entries that name no
 # project folder can't be a row, and stand behind one line under the
 # list with the engine's sentence and no press.
 LEFTOVER_FACT_ONE = "Folder gone, {label} entry left"
@@ -783,18 +707,16 @@ VERSION_ITEM = "{skill} " + MIDDOT + " {version}"
 VERSION_AGENT = ", {agent} has {version}"
 REMOVE_PROJECT_LABEL = "Remove RadialRig from this project"
 
-# The result line's three tones, and the mark each takes.
+# The result line's three tones.
 RESULT_DONE = setup_web.RESULT_DONE
 RESULT_PARTLY = setup_web.RESULT_PARTLY
 RESULT_FAILED = setup_web.RESULT_FAILED
-RESULT_MARKS = setup_web.RESULT_MARKS
 
-# The result lines a one-press change answers with (PLAN-0027 phase 1,
-# prescriptions 6 to 8). Each is a line of `wording.md`'s "Result lines"
-# sections. A line saying nothing was changed stands only where the
-# engine refused, or failed and put back everything it had written
-# (`_untouched`); a press that changed something and then stopped, or
-# changed less than asked, takes one of the lines that say what it did.
+# The result lines a one-press change answers with. A line saying
+# nothing was changed stands only where the engine refused, or failed
+# and put back everything it had written (`_untouched`); a press that
+# changed something and then stopped, or changed less than asked, takes
+# one of the lines that say what it did.
 SKILL_ADDED = "Added {skill} for {agent}. Start a new agent session to pick it up."
 SKILL_UPDATED = "Updated {skill} for {agent}. Start a new agent session to pick it up."
 SKILL_REMOVED = (
@@ -914,7 +836,7 @@ ROSTER_REPAIR_WITHHELD = (
 ROSTER_NOTHING_TO_REPAIR = (
     "{project}'s {label} link no longer needs repair. Nothing was changed.")
 
-# The after-press warnings (BUG-0018, Windows), for a press that wrote the
+# The after-press warnings (Windows), for a press that wrote the
 # client's settings while it was open. The engine's own after-run line
 # names a command to run again; on these screens the way back is a
 # button, so these say which. When the client writes its old settings back
@@ -922,12 +844,12 @@ ROSTER_NOTHING_TO_REPAIR = (
 # with it quit: a press made while it is open can be undone the same way.
 #
 # A screen left open shows what it read when it was drawn, so a check
-# made on it after the client is reopened reads the old result
-# (PLAN-0029 phase 1). Where the screen can show an undo, the warning
-# carries Check again, which draws the screen it is on afresh; an undo
-# then shows as a lost link or a leftover row with its own press, and
-# that press carries the before-press sentence. A disconnect's undo shows
-# on no screen, so its warning names the entries to look for instead.
+# made on it after the client is reopened reads the old result. Where
+# the screen can show an undo, the warning carries Check again, which
+# draws the screen it is on afresh; an undo then shows as a lost link or
+# a leftover row with its own press, and that press carries the
+# before-press sentence. A disconnect's undo shows on no screen, so its
+# warning names the entries to look for instead.
 CHECK_AGAIN = setup_web.CHECK_AGAIN_LABEL
 RUNNING_AFTER_CONNECT = (
     "{label} is running and may undo this change. Fully quit and reopen it, "
@@ -948,11 +870,11 @@ RUNNING_AFTER_CLEAN_UP = (
     "{label} is running and may put the leftover entry back. Fully quit and "
     "reopen it, then press Check again.")
 
-# --- Confirm a big change (PLAN-0027 phase 3) --------------------------
+# --- Confirm a big change ---------------------------------------------
 # One card for Update, Update all and Remove from this project: the
 # question, one sentence of counts, only the rows that need attention, a
 # button naming the action, and Cancel; every file and every command in
-# order behind Details. Each line is `wording.md`'s, Screen 5.
+# order behind Details.
 
 CANCEL_LABEL = setup_web.CANCEL_LABEL
 
@@ -980,7 +902,7 @@ UPDATE_NOT_SET_UP = (
 UPDATE_NOTHING = "This project is already up to date."
 # Nothing to write, but the engine still leaves something for review (an
 # edited file kept, an unreadable skill record): the rows say what, so the
-# card never calls the project up to date (phase 3 review R1).
+# card never calls the project up to date.
 UPDATE_KEPT_ONLY = "Nothing will be updated. RadialRig leaves what's listed below as it is."
 UPDATE_ALL_NOTHING = "Every project is already up to date."
 UPDATE_ALL_OTHERS = "Every other project is already up to date."
@@ -1008,7 +930,7 @@ TAG_WILL_UPDATE = "will update"
 TAG_KEEPING = "keeping your edits"
 TAG_WILL_ADD = "will add"
 TAG_KEPT_AS_IS = "kept as it is"
-TAG_ALREADY_GONE = "already gone"         # a path a removal plan finds absent (review R9)
+TAG_ALREADY_GONE = "already gone"         # a path a removal plan finds absent
 
 REMOVE_HEAD = "Remove RadialRig from {project}?"
 REMOVE_LABEL = "Remove from this project"
@@ -1025,14 +947,14 @@ REMOVES_UNMOUNTED_BOTH = (
     "Removes {skills} and the {label} connection. Your own files stay in place.")
 REMOVES_UNMOUNTED_SKILLS = "Removes {skills}. Your own files stay in place."
 REMOVES_UNMOUNTED_CONNECTION = "Removes the {label} connection."
-# A lost link has no disconnect step, as today's removal has none: the
+# A lost link has no disconnect step: the
 # removal leaves the client's settings and the project's own record.
 REMOVES_LOST_TAIL = (
     "{label} already lost its link to this project, so this leaves its "
     "settings alone and keeps this project's connection record. To take the "
     "record out too, repair the link first, then remove.")
 # The same where Repair is withheld: the filled disconnect is behind
-# Details (phase 3 review R5).
+# Details.
 REMOVES_LOST_RUN = (
     "{label} already lost its link to this project, so this leaves its "
     "settings alone and keeps this project's connection record. RadialRig "
@@ -1066,7 +988,7 @@ SKILLS_FOR_EVERY = "{skills} for every agent"
 SKILLS_FOR = "{skills} for {agent}"
 SKILLS_ALSO = "{count} for {agent}"
 
-# The results these presses answer with (wording.md, Screens 2, 3 and 6).
+# The results these presses answer with.
 # A slot `{this}` reads "this project" on its own screen and the project's
 # name elsewhere, `{this_s}` the same with "'s", and `{from_project}` is
 # empty on the project's screen and " from {project}" elsewhere.
@@ -1163,8 +1085,7 @@ LOST_NO_REMEDY = (
     "RadialRig can't repair the link from here, so the record stays. Details "
     "names it.")
 # Where Repair is withheld and the record names a client this build knows,
-# the filled disconnect takes the record out, as the old removal page's
-# mismatch note gave it; Details holds it (phase 3 review R5).
+# the filled disconnect takes the record out; Details holds it.
 LOST_RUN_REMEDY = (
     "RadialRig can't repair the link from here. To take the record out, run the "
     "command in Details.")
@@ -1175,7 +1096,7 @@ HELD_MANY = (
     "{count} {label} settings files still hold {this_s} entry. Check Details to "
     "see which ones.")
 # A disconnect that took the entry out of no settings file dropped only the
-# project's record, so the connection isn't said to be removed (review R6).
+# project's record, so the connection isn't said to be removed.
 HELD_RECORD_ONE = (
     "RadialRig removed {this_s} connection record but left its entry in one "
     "{label} settings file. Check Details to see which one.")
@@ -1234,8 +1155,6 @@ CLEAN_GONE = "{project}'s leftover {label} entries are already gone. Nothing was
 # A changed path's tag in a result line's Details, by what the engine did
 # to it. A row that changed nothing (already as wanted, already gone) is
 # not listed.
-TAG_ADDED = setup_web.TAG_ADDED
-TAG_REMOVED = setup_web.TAG_REMOVED
 TAG_UPDATED = setup_web.TAG_UPDATED
 TAG_KEPT = setup_web.TAG_KEPT
 TAGS = setup_web.TAGS
@@ -1273,7 +1192,7 @@ class ManageSession(setup_web.Session):
         # a threading server are not, so they queue here.
         self.actions = threading.Lock()
         # One embedded walkthrough per project root, keyed by
-        # `os.path.normcase` of the resolved root (Phase 4 task 4).
+        # `os.path.normcase` of the resolved root.
         self.setups: dict[str, setup_web.Session] = {}
 
     def record(self, outcome: int, *, consequential: bool = False) -> None:
@@ -1283,7 +1202,7 @@ class ManageSession(setup_web.Session):
         it ran, because that walkthrough was the whole command. This page
         is a standing surface: a refused action is something the reader
         reads and answers, not a verdict on the session, and an exit code
-        that changed with the last thing pressed would tell Phase 5's app
+        that changed with the last thing pressed would tell the desktop app
         that the page failed. The states say what happened.
         """
         self.outcome = report.OK
@@ -1332,8 +1251,7 @@ def _tails(rows) -> tuple[str, ...]:
 
     It prints only where it applies: where there is no row. The report's
     other tail, the two-verb remedy with its placeholders, stays on the
-    command line: since PLAN-0014 phase 3 the listing row's chip and
-    sentence say which client and what to do, and the project's page
+    command line: the listing row names the client, and the project's page
     writes the remedy out with the client and the path filled in.
     """
     if not rows:
@@ -1373,7 +1291,7 @@ def roster_state(session: ManageSession | None = None) -> setup_web.PageState:
 
 def _with_behind(states) -> tuple[ro.ProjectState, ...]:
     """The same states, each knowing whether its update would write
-    something (PLAN-0021 phase 1, Decided 6).
+    something.
 
     Asked of the projects standing on this disk and mounted; the rest
     are not behind, because the upgrade does nothing there. The answer
@@ -1449,7 +1367,7 @@ class _Project:
     this project is not registered with — off the root alone. Handing it
     this rather than restating the question keeps one gate for both pages,
     so no press that writes to a client is offered on either where that
-    client is not detected (PLAN-0014 constraint 7).
+    client is not detected.
     """
 
     root: Path
@@ -1466,7 +1384,7 @@ def _repair_client(facts: ro.ProjectState):
     machine, and the read server's command can be located — and answers
     None where any fails. A client the record names but this machine
     does not carry is still named in the sentence about the record; it
-    is offered no press (constraint 7, narrowed by phase 3). A profile
+    is offered no press. A profile
     directory that cannot be read fails the second question, as it does
     for the connect offer.
     """
@@ -1508,18 +1426,20 @@ def project_state(session: ManageSession, root: str) -> setup_web.PageState:
     target = _resolved(root)
     if target is None:
         return _missing(root)
-    (facts,) = _with_behind((ro.verify(target),))
+    facts = ro.verify(target)
     try:
         # Every skill for every agent, agent by agent in map order: the
         # two lists are drawn from this, one per agent, with the catalog's
-        # skills first and then any name that agent's record still lists
-        # (PLAN-0015 phase 2). The setup page's groups of boxes read the
-        # same states (phase 3); the fold that showed one state per skill
-        # across agents is gone.
+        # skills first and then any name that agent's record still lists.
+        # The setup page's groups of boxes read the same states.
         catalog = sk.states_all(target)
     except sk.SkillError as exc:
         # The same wall `radialrig skill list` hits on this project.
         return setup_web.PageState(FAILED, report.ERROR, False, message=str(exc))
+    # Whether its update would write, from the states just read rather
+    # than a second read of every skill (`_with_behind` reads them).
+    if facts.exists and facts.mounted:
+        facts = dataclasses.replace(facts, behind=update.behind(target, catalog))
     if _needs_repair(facts):
         client = _repair_client(facts)
     else:
@@ -1550,7 +1470,7 @@ def reversal_steps(facts) -> tuple[Action, ...]:
     record and the client's own copies agreeing, so a mismatch has no
     registration step here. Confirm a big change says what that leaves,
     the project's own connection record, and that repairing the link
-    first takes it out too (PLAN-0027 phase 3 prescription 2).
+    first takes it out too.
     """
     root = facts.root
     out: list[Action] = []
@@ -1628,22 +1548,13 @@ def _walk_state(session: ManageSession, root: str):
     target = _resolved(root)
     if target is None:
         return _not_found(session, root), None
-    if _set_up(target):
+    if setup_web._is_set_up(target):
         # A folder already set up opens its own project screen, whatever
-        # it still lacks: that screen offers the rest (PLAN-0027 phase 2
-        # prescription 3), and no walkthrough is opened on it.
+        # it still lacks: that screen offers the rest, and no walkthrough
+        # is opened on it.
         return project_state(session, str(target)), None
     sub = walkthrough(session, target)
     return setup_web.compute_state(sub), sub
-
-
-def _set_up(target: Path) -> bool:
-    """Whether the folder carries its setup record, as `radialrig setup`
-    asks before it draws anything."""
-    try:
-        return mnt.is_mounted(target)
-    except OSError:
-        return False
 
 
 # Add a project's own answer for a folder that is not there.
@@ -1701,20 +1612,20 @@ _SET_UP_STATES = (setup_web.MOUNTED, setup_web.SKILLED, setup_web.CONNECTED,
 
 
 def setup_now(session: ManageSession, sub: setup_web.Session, fields) -> setup_web.PageState:
-    """One press on Add a project, inside the app (PLAN-0027 phase 2).
+    """One press on Add a project, inside the app.
 
     The press is the setup page's own (`perform_walkthrough`), unchanged,
     so what it writes is what `radialrig setup` writes for the same press.
     Where it leaves the folder set up, the app lands on the new project's
-    screen with the press's one result line (prescription 3): the
+    screen with the press's one result line: the
     setup's, or a set-up project's own press's, which say what landed and
-    what didn't (prescription 4). A folder the press found set up already
+    what didn't. A folder the press found set up already
     opens its screen with no line. A refusal, or a setup that stopped
     before the folder was set up, stays on Add a project's card.
 
     The client's settings are read before the press, so the line carries
     the after-press warning where the press changed them while the client
-    was open (prescription 5), asked as phase 1's presses ask it.
+    was open, asked as `perform_now` asks it.
     """
     client = cn.client_for(cn.DEFAULT_CLIENT)
     before = _contents(_settings_files(client))
@@ -1770,15 +1681,14 @@ def _drawn(line: str, dispositions) -> bool:
     page compose differently — a skill report renders its rows through
     the mount kit's reasons with one width per agent block, and the
     page draws them through its own resolver at one width — and a match
-    on the whole text failed on every skill press, so every path printed
-    once in the table and once beneath it (PLAN-0015 constraint 4). A
+    on the whole text would fail on every skill press, so every path would
+    print once in the table and once beneath it. A
     path that merely begins with a shorter path does not match it: the
     character after the shorter one is then part of the longer, never a
     space.
     """
     for d in dispositions:
-        # The path as the report writes it, record text escaped
-        # (PLAN-0022 phase 3).
+        # The path as the report writes it, record text escaped.
         head = f"{d.verb:<9} {mnt.one_line(d.path)}"
         if line.startswith(head) and (len(line) == len(head) or line[len(head)] == " "):
             return True
@@ -1810,7 +1720,7 @@ def _stopped(act: Action, exc: Exception) -> setup_web.PageState:
     """A press a file error stopped, under the setup page's rule: a
     partial press, headed as one, when the writer's sentence names paths
     not put back; the plain failure otherwise. The skills kit's error
-    carries that sentence and its cause (PLAN-0017 phase 2)."""
+    carries that sentence and its cause."""
     if setup_web.stopped_outcome(exc) == report.PARTIAL:
         return setup_web.PageState(
             FAILED, report.PARTIAL, False, result=act,
@@ -1943,7 +1853,7 @@ def _skill_add(act: Action, *, dry_run: bool) -> setup_web.PageState:
 
 def _skill_add_all(act: Action, *, dry_run: bool) -> setup_web.PageState:
     """Every packaged skill this project lacks, for the agent the press
-    names: `radialrig skill add --all` narrowed (PLAN-0015 phase 2).
+    names: `radialrig skill add --all` narrowed.
     One head line for the agent, not one per skill: the page has one
     heading, and it speaks for the whole press."""
     return _skill_added(
@@ -2023,7 +1933,7 @@ def _update_rows(plan) -> list[mnt.Disposition]:
 
 
 def _update(act: Action, *, dry_run: bool) -> setup_web.PageState:
-    """One project's update (PLAN-0021 phase 1): `radialrig upgrade
+    """One project's update: `radialrig upgrade
     <folder>`, through the same combined step, answered in the report's
     own words and under the command line's own outcome. The state
     carries the plan, so the body draws each block of the report under
@@ -2096,7 +2006,7 @@ def _sequence(root: str, kind: str, steps_of, *, dry_run: bool) -> setup_web.Pag
 
     A step that refused or failed stops the sequence. On a run the steps
     before it have written, and the one that stopped may have too where
-    its writer could not put everything back (PLAN-0027 phase 1's trace),
+    its writer could not put everything back,
     so the answer carries every step and the page says what went and what
     is still here; the steps after it would be acting past a refusal the
     reader has not read yet. On a rehearsal the sequence would stop in the
@@ -2162,15 +2072,11 @@ def perform_repair(root: str) -> setup_web.PageState:
     return _sequence(root, REPAIRED, repair_steps, dry_run=False)
 
 
-# The two sequence presses the handler dispatches beside the single ones:
-# the plan press and the confirm press of each, told apart by the
-# `confirm` field the way a single press's two halves are. Neither key is
-# in `COMMANDS`, because neither is one verb: the view names every verb a
-# sequence runs beside its button, each with its own row in that table.
-SEQUENCES = {
-    REVERSAL: (plan_reversal, perform_reversal),
-    REPAIR: (plan_repair, perform_repair),
-}
+# The two sequence presses the handler dispatches beside the single ones.
+# Neither key is in `COMMANDS`, because neither is one verb: the view names
+# every verb a sequence runs beside its button, each with its own row in
+# that table.
+SEQUENCES = (REVERSAL, REPAIR)
 
 
 # --- rendering --------------------------------------------------------
@@ -2184,18 +2090,12 @@ _attr = setup_web._attr
 def _command(text: str) -> str:
     """The shared command frame, with the Copy button named for its line.
 
-    Every Copy button on this surface says which command it copies
-    (PLAN-0014 phase 2 prescription 4): a page with several presses has
-    several such buttons, and a reader by name needs each to differ. The
-    frame's bytes are the setup page's own; only the name is added.
+    Every Copy button on this surface says which command it copies: a
+    page with several presses has several such buttons, and a reader by
+    name needs each to differ. The frame's bytes are the setup page's
+    own; only the name is added.
     """
     return setup_web._command(text, name=COPY_NAME.format(command=text))
-
-# The stamp is the setup server's since PLAN-0017 phase 4, and every
-# document either surface serves goes out through it; the names stand
-# here for the tests that read them.
-_ROOT_TAG = setup_web._ROOT_TAG
-_stamped = setup_web._stamped
 
 
 def _command_of(act) -> str:
@@ -2209,7 +2109,7 @@ def _command_of(act) -> str:
     the reader happens to be. So a press with a hole in it names no
     command, and the page says what it did without offering a line that
     would do something else. A slot no quoting rule makes safe renders
-    the same way (setup-web-04): `command` is "" for it, and "" is no
+    the same way: `command` is "" for it, and "" is no
     block.
     """
     if act is None or not act.named:
@@ -2218,40 +2118,6 @@ def _command_of(act) -> str:
     if not line:
         return ""
     return _command(line)
-
-
-# The columns a press's rows are drawn under on a plan or result page:
-# the three-column shape the setup page draws.
-ACTION_COLUMNS = ("Change", "Path", "What it does")
-
-
-def _table(rows, caption: str, resolve) -> str:
-    """One row per line: what it is, what it names, what it means.
-
-    The same three columns the setup page's plan table draws, read
-    through the resolver the rows' own kit owns — the orphan kit's table
-    first and the mount kit's beneath — so the page prints the sentence
-    the command line prints for the same row. A press's rows take the
-    setup page's own chip rule with them, because there a row is a path
-    and `current` means a file already standing.
-    """
-    if not rows:
-        return ""
-    body = "".join(
-        "<tr>"
-        f'<td class="verb">{setup_web._chip(d.verb)}</td>'
-        f'<td class="path">{_esc(mnt.one_line(d.path))}</td>'
-        f'<td class="why">{_esc(mnt.one_line(resolve(d) or ""))}</td>'
-        "</tr>"
-        for d in rows
-    )
-    heads = "".join(f'<th scope="col">{_esc(name)}</th>' for name in ACTION_COLUMNS)
-    return (
-        '<div class="plan-wrap"><table class="plan">'
-        f"<caption>{_esc(caption)}</caption>"
-        f"<thead><tr>{heads}</tr></thead>"
-        f"<tbody>{body}</tbody></table></div>"
-    )
 
 
 def _hidden(fields) -> str:
@@ -2263,49 +2129,10 @@ def _hidden(fields) -> str:
     )
 
 
-def _nav(session: ManageSession, view: str, label: str, *,
-         extra=(), inner: str = "", cls: str = "ghost",
-         framed: bool = False, fragment: str = "") -> str:
-    """One navigation, as a form rather than a link.
-
-    Every navigation on this page is a submission, because `page.js`
-    sends the close beacon on any departure that is not one: a bare
-    anchor would stop the server the moment a reader changed view. The
-    session token rides in the query the same way it rides in the address
-    bar, so a reload of the new view works.
-
-    A fragment on the action lands the submission on that element of the
-    view it opens: a browser keeps the fragment on the address it builds
-    from a GET form and never sends it (PLAN-0014 phase 2, the probe in
-    the plan's Graded claims). The way back from a project's page names
-    the listing row it left, so the reader lands on it.
-    """
-    hidden = _hidden((("s", session.token), ("view", view), *extra))
-    button = f'<button class="{cls}" type="submit">{_esc(label)}</button>'
-    if framed:
-        # A press that stands under something — a field, a paragraph —
-        # takes the page's own action row, which is what puts air between
-        # the two. A press that is the whole control needs none.
-        button = f'<div class="actions">{button}</div>'
-    action = session.page_path + (f"#{fragment}" if fragment else "")
-    return (
-        f'<form class="nav" method="get" action="{_attr(action)}">'
-        + hidden + inner + button
-        + "</form>"
-    )
-
-
-def _notice(state: setup_web.PageState) -> str:
-    if not state.message:
-        return ""
-    return f'<p class="note">{_esc(state.message)}</p>'
-
-
-# --- the redesigned screens (PLAN-0027 phase 1) -----------------------
+# --- the screens ------------------------------------------------------
 # Projects and one project, drawn for a person: one status per project
 # as a mark and a word, one button only where something needs doing, and
-# every command one switch away. The words are the lines of
-# `reports/ui-redesign-2026-11/wording.md`. The command line's rows are
+# every command one switch away. The command line's rows are
 # not redrawn here: `radialrig projects` keeps its sentences and its
 # order, and only this page sorts.
 
@@ -2314,7 +2141,7 @@ def _row_id(root: str) -> str:
 
     Derived from the resolved root rather than from the row's position,
     so the project page's way back can name the row it left and land on
-    it (phase 2 prescription 2) whatever order the listing sorts into.
+    it whatever order the listing sorts into.
     One helper for both surfaces, so the id the row carries and the one
     the fragment names cannot drift. `normcase` folds the one spelling
     difference a Windows path can carry; twelve hex digits of the digest
@@ -2381,22 +2208,20 @@ def _button(label: str, *, cls: str = "", name: str = "", glyph: str = "",
     return f'<button{attrs} type="submit">{lead}{_esc(label)}</button>'
 
 
-def _press(session: ManageSession, fields, button: str, *, origin: str = "") -> str:
+def _press(session: ManageSession, fields, button: str, *, origin: str) -> str:
     """One press as the form that names it.
 
-    With `origin`, the press is one of the small changes that run at once
-    (PLAN-0027 phase 1 prescription 6): the form carries `confirm`, and
-    `from` names the screen it was made on, the roster or the project, so
-    the answer can come back to that screen. Without it the form is
-    today's plan press and reaches today's plan page.
+    Every press is one of the small changes that run at once: the form
+    carries `confirm`, and `from` names
+    the screen it was made on, the roster or the project, so the answer
+    can come back to that screen.
     """
-    if origin:
-        fields = (*fields, ("confirm", "yes"), ("from", origin))
+    fields = (*fields, ("confirm", "yes"), ("from", origin))
     return setup_web._form(session, _hidden(fields) + button)
 
 
 def _ask(session: ManageSession, fields, button: str, *, origin: str) -> str:
-    """A big change's first press (PLAN-0027 phase 3): the form names the
+    """A big change's first press: the form names the
     screen it was made on (`from`) and carries no `confirm`, so it answers
     with the engine's dry run drawn as Confirm a big change and writes
     nothing. The card's own button is the press that writes."""
@@ -2405,8 +2230,19 @@ def _ask(session: ManageSession, fields, button: str, *, origin: str) -> str:
 
 def _go(session: ManageSession, view: str, button: str, *,
         extra=(), inner: str = "", fragment: str = "") -> str:
-    """`_nav` for a button drawn by `_button`: the same form, so a change
-    of view is a submission and the server goes on standing."""
+    """One navigation, as a form rather than a link.
+
+    Every navigation on this page is a submission, because `page.js`
+    sends the close beacon on any departure that is not one: a bare
+    anchor would stop the server the moment a reader changed view. The
+    session token rides in the query the same way it rides in the address
+    bar, so a reload of the new view works.
+
+    A fragment on the action lands the submission on that element of the
+    view it opens: a browser keeps the fragment on the address it builds
+    from a GET form and never sends it. The way back from a project's
+    page names the listing row it left, so the reader lands on it.
+    """
     action = session.page_path + (f"#{fragment}" if fragment else "")
     return (
         f'<form class="nav" method="get" action="{_attr(action)}">'
@@ -2442,26 +2278,33 @@ _show_commands = setup_web.show_commands
 result_line = setup_web.result_line
 
 
-# --- when Claude Desktop is open (BUG-0018) ---------------------------
+# --- when Claude Desktop is open --------------------------------------
 
-def _running(client, paths=None) -> bool:
-    """Whether a press that writes this client's settings would find the
-    client open: the question the setup page's connect box asks, of the
-    settings files this machine holds for it, or of the ones given."""
-    try:
-        if paths is None:
-            paths = [copy.path for copy in cn.detect(client)]
-    except OSError:
-        return False
-    return cn.is_running(client, paths)
+def _clients_of(entries) -> list:
+    """The clients these entries belong to, once each, in order."""
+    return list(dict.fromkeys(
+        client for client in (cn.CLIENTS.get(entry.client) for entry in entries)
+        if client is not None))
+
+
+def _row_said(d) -> str:
+    """A row a press stopped at, as one sentence: its path, then why."""
+    return f"{mnt.one_line(d.path)}: {mnt.one_line(_reason(d) or '')}"
 
 
 def _running_warning(client, paths=None) -> str:
     """The before-press sentence, beside a press that writes the client's
-    settings, while the client is open; nothing otherwise."""
-    if client is None or not _running(client, paths):
+    settings, while the client is open; nothing otherwise. The client is
+    asked of the settings files this machine holds for it, or of the ones
+    given, as the setup page's connect box asks."""
+    if client is None:
         return ""
-    return f'<p class="warn">{_esc(report.client_running_before(client))}</p>'
+    try:
+        if paths is None:
+            paths = [copy.path for copy in cn.detect(client)]
+    except OSError:
+        return ""
+    return setup_web._running_before(client, paths)
 
 
 # --- Repair, offered or withheld --------------------------------------
@@ -2486,9 +2329,7 @@ def _blockers(steps) -> tuple[str, ...]:
     for step in steps:
         if step.kind not in (REFUSED, FAILED) or _cleared_by_removal(step):
             continue
-        rows = [
-            f"{mnt.one_line(d.path)}: {mnt.one_line(_reason(d) or '')}"
-            for d in step.dispositions]
+        rows = [_row_said(d) for d in step.dispositions]
         if rows:
             out.extend(rows)
         elif step.message:
@@ -2501,8 +2342,8 @@ def _blockers(steps) -> tuple[str, ...]:
 def _repair_guard(facts: ro.ProjectState) -> _Repair:
     """Repair's guard, asked when a screen is drawn.
 
-    The button shows only where today's repair plan would offer its
-    press (PLAN-0027 phase 1 prescription 7): the client the record
+    The button shows only where the repair's rehearsal would let it
+    run: the client the record
     names is on this machine and the read server's command is found
     (`_repair_client`), and the two steps rehearse the way
     `_repair_offered` asks. The rehearsal is the engine's own dry run and
@@ -2568,7 +2409,7 @@ def _about(state: ro.ProjectState, here) -> str:
 
     The count is the skills either agent has; the project's own screen
     shows them agent by agent. A client is named only where one is on
-    this machine (`here`), as the listing has always held, and the label
+    this machine (`here`), and the label
     is the client table's.
     """
     skills = _skills_said(len(state.skills))
@@ -2648,8 +2489,8 @@ def _add_project(session: ManageSession, *, amber: bool = False) -> str:
     """Add a project: the button, and behind it the folder field.
 
     One field, and the picker's button beside it. The field is the one
-    the desktop shell's picker writes into (D11) and the one a typed or
-    pasted path has always reached, so it stays writable: this page is
+    the desktop shell's picker writes into and the one a typed or
+    pasted path reaches, so it stays writable: this page is
     served to a plain browser as readily as to that shell. The picker's
     button ships hidden and the shell reveals it.
 
@@ -2657,14 +2498,9 @@ def _add_project(session: ManageSession, *, amber: bool = False) -> str:
     empty and enables it on the field's `input` event, which the shell's
     picker dispatches after writing the path. It finds the press by its
     `primary` class. Without the script a bare submit answers with the
-    list, as the server has always answered it.
+    list.
     """
-    field = (
-        f'<label class="sr" for="root">{_esc(ADD_FIELD_LABEL)}</label>'
-        '<input id="root" name="root" value="" autocomplete="off" '
-        f'spellcheck="false" placeholder="{_attr(ADD_FIELD_PLACEHOLDER)}">'
-        f'<button type="button" id="browse" hidden>{_esc(BROWSE_LABEL)}</button>'
-    )
+    field = _folder_field()
     cls = "button primary" if amber else "button"
     return (
         f'<details class="add" id="{ADD_ID}">'
@@ -2732,7 +2568,7 @@ def _leftover_row(session: ManageSession, left: _Leftover, *, amber: bool) -> st
     """A gone folder's leftover entries, as one row of Projects: the
     folder's name over its parent, Needs repair, the facts, and Clean up,
     which takes out every entry of that folder on one press, one command
-    each, in the order Show commands lists them (prescription 5). There
+    each, in the order Show commands lists them. There
     is no project screen to open, so the name is words, not a press."""
     name, parent = _name_parts(left.root)
     above = f'<span class="parent">{_esc(parent)}</span>' if parent else ""
@@ -2762,11 +2598,7 @@ def _leftover(session: ManageSession, loose) -> str:
     and no press, since nothing shows such an entry is a leftover."""
     if not loose:
         return ""
-    labels = []
-    for entry in loose:
-        client = cn.CLIENTS.get(entry.client)
-        if client is not None and client not in labels:
-            labels.append(client)
+    labels = _clients_of(loose)
     said = (LEFTOVER_LOOSE_ONE if len(loose) == 1 else LEFTOVER_LOOSE_MANY).format(
         label=cn.label_phrase(labels or None), count=len(loose))
     rows = "".join(
@@ -2806,12 +2638,11 @@ def _roster_body(session: ManageSession, state: setup_web.PageState,
     `result` is a drawn result line (`result_line`) for a press made on
     this screen, placed above the list; empty when the screen is opened
     plain. A gone folder's leftover entries are a row of their own among
-    the rows that need repair, first (PLAN-0027 phase 3 prescription 5),
+    the rows that need repair, first,
     and take the place of that folder's gone row where it has one. The
     screen's one amber goes to the first press of a row that needs
     repair, Clean up or Repair, else to Update all, else to the first
-    Set up, as mockups 02-updates-done and 02-projects-repaired draw it
-    (PLAN-0027 phase 5), else, on an empty list, to Add a project.
+    Set up, else, on an empty list, to Add a project.
     """
     states, found = state.result
     here = cn.installed()
@@ -2858,30 +2689,11 @@ def _roster_body(session: ManageSession, state: setup_web.PageState,
     )
 
 
-def _act_form(session: ManageSession, act: Action, label: str, *,
-              confirm: bool = False) -> str:
-    """One press, as the form that names it again.
-
-    The amber is on the confirm button and on no other press: an offer
-    leads to the engine's rehearsal and writes nothing, and the button
-    under that rehearsal is the one that writes.
-    """
-    fields = act.fields + ((("confirm", "yes"),) if confirm else ())
-    cls = "primary" if confirm else "ghost"
-    return setup_web._form(
-        session,
-        _hidden(fields)
-        + '<div class="actions">'
-        + f'<button class="{cls}" type="submit">{_esc(label)}</button>'
-        + "</div>",
-    )
-
-
 # --- one project ------------------------------------------------------
 # The way back, the name and the folder; the status as a sentence with
 # its fix beside it; the skill grid; the connections; and, quiet at the
 # foot, Details and the removal. It fits the app's window with Details
-# closed (PLAN-0027 phase 1 prescription 5).
+# closed.
 
 def _status_band(session: ManageSession, facts: ro.ProjectState, guard) -> str:
     """The status: one sentence for each state that holds, the most
@@ -3003,12 +2815,8 @@ def _skill_grid(session: ManageSession, state: setup_web.PageState) -> str:
     facts = state.result
     harnesses = tuple(sk.HARNESSES.values())
     by = {(s.harness.name, s.name): s for s in state.catalog}
-    shipped: list[str] = []
-    retired: list[str] = []
-    for s in state.catalog:
-        into = shipped if s.packaged is not None else retired
-        if s.name not in into:
-            into.append(s.name)
+    shipped = list(dict.fromkeys(s.name for s in state.catalog if s.packaged is not None))
+    retired = list(dict.fromkeys(s.name for s in state.catalog if s.packaged is None))
     summaries = {s.name: s.packaged.summary for s in state.catalog
                  if s.packaged is not None}
 
@@ -3061,7 +2869,7 @@ def _skill_grid(session: ManageSession, state: setup_web.PageState) -> str:
 
 def _connections(session: ManageSession, state: setup_web.PageState) -> str:
     """Connections: one row per client in the client table, its state as
-    a mark and a word, and Connect or Disconnect where today's gates
+    a mark and a word, and Connect or Disconnect where the gates
     offer one.
 
     Connect stands only where the client is on this machine and this
@@ -3108,10 +2916,7 @@ def _versions(state: setup_web.PageState) -> str:
     retired skill shows the version its record holds."""
     harnesses = tuple(sk.HARNESSES.values())
     by = {(s.harness.name, s.name): s for s in state.catalog}
-    names: list[str] = []
-    for s in state.catalog:
-        if s.name not in names:
-            names.append(s.name)
+    names = list(dict.fromkeys(s.name for s in state.catalog))
     items = ""
     for name in names:
         copies = [by[(h.name, name)] for h in harnesses if (h.name, name) in by]
@@ -3179,8 +2984,7 @@ def _project_body(session: ManageSession, state: setup_web.PageState,
     guard = _repair_guard(facts) if _needs_repair(facts) else None
     back = _go(
         session, ROSTER,
-        f'<button class="link back" type="submit"><span aria-hidden="true">'
-        f"{GLYPH_BACK}</span>{_esc(ROSTER_HEAD)}</button>",
+        _button(ROSTER_HEAD, cls="link back", glyph=GLYPH_BACK),
         fragment=_row_id(facts.root))
     return (
         '<div class="screen project">'
@@ -3196,19 +3000,19 @@ def _project_body(session: ManageSession, state: setup_web.PageState,
     )
 
 
-# --- one press, one result line (PLAN-0027 phase 1) -------------------
+# --- one press, one result line ---------------------------------------
 # A small change runs on its one press and brings back the screen it was
-# made on, with one line at the top saying what happened (prescription
-# 6). The press runs the runner its command line twin runs, unchanged, in
-# the one-write queue, so the engine writes what the command writes and
-# the activity log keeps the runner's own answer. What this adds is the
-# sentence, picked from the press, how it ended and the rows it reported.
+# made on, with one line at the top saying what happened. The press runs
+# the runner its command line twin runs, unchanged, in the one-write
+# queue, so the engine writes what the command writes and the activity
+# log keeps the runner's own answer. What this adds is the sentence,
+# picked from the press, how it ended and the rows it reported.
 
 # The presses that run at once when their form names the screen they were
 # made on. Repair is the sequence that does the same.
 ONE_PRESS = (SKILL_ADD, SKILL_ADD_ALL, SKILL_REMOVE, CONNECT, UNCONNECT)
-# The screens a press can come from and come back to. Remove RadialRig
-# joins them in phase 3: a project's Remove there comes back there.
+# The screens a press can come from and come back to. A project's Remove
+# on Remove RadialRig comes back there.
 ORIGINS = (ROSTER, PROJECT, REMOVAL)
 
 # The state such a press answers with: the screen, drawn fresh, carrying
@@ -3253,8 +3057,6 @@ def _check_again(session: ManageSession, origin: str, root: str) -> str:
     button = _button(CHECK_AGAIN)
     if origin == PROJECT and root:
         return _go(session, PROJECT, button, extra=(("root", root),))
-    if origin == REMOVAL:
-        return _go(session, REMOVAL, button)
     return _go(session, ROSTER, button, fragment=_row_id(root) if root else "")
 
 
@@ -3271,7 +3073,7 @@ def _untouched(state: setup_web.PageState) -> bool:
     """Whether a press's answer shows the project and the client's settings
     as they were: a refusal, which writes nothing, or a failure whose
     writer put back everything it had written. Only these take a line
-    saying nothing was changed (`wording.md`'s rule)."""
+    saying nothing was changed."""
     return state.kind == REFUSED or (
         state.kind == FAILED and state.outcome != report.PARTIAL)
 
@@ -3316,9 +3118,7 @@ def _engine_said(states, client=None) -> tuple[str, ...]:
             line for line in state.lines
             if line and not (client is not None and report.is_running_after(line, client)))
         if state.kind == REFUSED:
-            out.extend(
-                f"{mnt.one_line(d.path)}: {mnt.one_line(_reason(d) or '')}"
-                for d in state.dispositions)
+            out.extend(_row_said(d) for d in state.dispositions)
         if state.message:
             out.append(state.message)
     if any(state.kind == FAILED for state in states):
@@ -3501,12 +3301,13 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
     """One small change, run on its one press, answered on the screen it
     was made on.
 
-    The press runs the same runner the two-step press's confirm runs, so
+    The press runs its verb's runner, unchanged, so
     what the engine writes is what `COMMANDS` names. Two things are read
     before it, for the sentence alone: whether the agent's record lists
     the skill (an add over a listed skill is the grid's Update), and the
     keys a disconnect takes out, which the after-press warning names. A
-    press naming no folder this page can act on answers as it always has.
+    press naming no folder this page can act on answers with its runner's
+    own answer.
     """
     target = _root_of(act)
     if target is None:
@@ -3521,11 +3322,9 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
     elif client is not None:
         plan = None
         if act.name == UNCONNECT:
-            try:
-                plan = cn.unconnect_plan(target, client.name)
+            plan = _unconnect_plan(target, client)
+            if plan is not None:
                 keys = plan.keys or ((plan.key,) if plan.key else ())
-            except (cn.ConnectError, OSError):
-                plan = None
         before = _contents(_settings_files(client, plan))
     press = RUNNERS[act.name](act, dry_run=False)
     warning = check = ""
@@ -3582,13 +3381,12 @@ def _repair_said(origin: str, root: str, steps, label: str) -> tuple[str, str]:
 
 def perform_repair_now(session: ManageSession, root: str, origin: str) -> setup_web.PageState:
     """Repair on its one press, from the project's screen or a row of
-    Projects (prescriptions 6 and 7).
+    Projects.
 
     The guard is asked again here, inside the queue, because the screen
     the press came from was drawn earlier: where it withholds Repair now,
     nothing runs and the line says why in the words the status uses.
-    Where it offers it, the two verbs run as today's confirm press runs
-    them (`perform_repair`).
+    Where it offers it, the two verbs run in order (`perform_repair`).
     """
     target = _resolved(root)
     if target is None:
@@ -3614,10 +3412,7 @@ def perform_repair_now(session: ManageSession, root: str, origin: str) -> setup_
         else:
             line = result_line(RESULT_FAILED, guard.why, notes=guard.blockers)
         return _answered(session, origin, root, press, line)
-    try:
-        plan = cn.unconnect_plan(target, guard.client.name)
-    except (cn.ConnectError, OSError):
-        plan = None
+    plan = _unconnect_plan(target, guard.client)
     before = _contents(_settings_files(guard.client, plan))
     press = perform_repair(root)
     _, steps = press.result
@@ -3643,23 +3438,40 @@ def perform_repair_now(session: ManageSession, root: str, origin: str) -> setup_
     return _answered(session, origin, root, press, line)
 
 
-# --- Add a project, inside the app (PLAN-0027 phase 2) -----------------
+# --- Add a project, inside the app ------------------------------------
 # The screen is the setup page's own, drawn by its builders over this
 # folder's own session, so the app and `radialrig setup` show one screen.
 # What this page adds is what only it has: the way back to Projects, the
 # press that opens another project's screen, and a server that goes on
 # standing once a setup is done.
 
-def _setup_frame(session: ManageSession, sub: setup_web.Session) -> setup_web.Frame:
-    """What this page adds to Add a project: the way back to Projects,
-    landing on the folder's own row where it has one, and the press that
-    opens a project's screen."""
-    action = f"{session.page_path}#{_row_id(str(sub.root))}"
-    leave = (
+def _folder_field(value: str = "") -> str:
+    """Add a project's folder field, holding `value`, with the Choose a
+    folder button the app reveals."""
+    return (
+        f'<label class="sr" for="root">{_esc(ADD_FIELD_LABEL)}</label>'
+        f'<input id="root" name="root" value="{_attr(value)}" autocomplete="off" '
+        f'spellcheck="false" placeholder="{_attr(ADD_FIELD_PLACEHOLDER)}">'
+        f'<button type="button" id="browse" hidden>{_esc(BROWSE_LABEL)}</button>'
+    )
+
+
+def _leave(session: ManageSession, fragment: str = "") -> str:
+    """The form Add a project's way back submits: Projects, landing on
+    the row the fragment names where it names one."""
+    action = session.page_path + (f"#{fragment}" if fragment else "")
+    return (
         f'<form class="nav" id="{setup_web.LEAVE_ID}" method="get" '
         f'action="{_attr(action)}">'
         + _hidden((("s", session.token), ("view", ROSTER))) + "</form>"
     )
+
+
+def _setup_frame(session: ManageSession, sub: setup_web.Session) -> setup_web.Frame:
+    """What this page adds to Add a project: the way back to Projects,
+    landing on the folder's own row where it has one, and the press that
+    opens a project's screen."""
+    leave = _leave(session, _row_id(str(sub.root)))
 
     def opener(folder: Path, label: str) -> str:
         return _go(session, PROJECT, _button(label, cls="primary"),
@@ -3678,8 +3490,7 @@ def _setup_body(session: ManageSession, sub: setup_web.Session,
 
 
 def _setup_missing_body(session: ManageSession, state: setup_web.PageState) -> str:
-    """Add a project, for a folder that is not there (wording.md, Screen
-    4, "Folder not found").
+    """Add a project, for a folder that is not there.
 
     The card's next step is the folder field itself, holding the path
     that was not found, so a slip in a typed path is mended where it
@@ -3689,19 +3500,9 @@ def _setup_missing_body(session: ManageSession, state: setup_web.PageState) -> s
     project on the folder the field names.
     """
     root = state.message
-    action = session.page_path
-    leave = (
-        f'<form class="nav" id="{setup_web.LEAVE_ID}" method="get" '
-        f'action="{_attr(action)}">'
-        + _hidden((("s", session.token), ("view", ROSTER))) + "</form>"
-    )
+    leave = _leave(session)
     frame = setup_web.Frame(leave=leave, stands=True)
-    field = (
-        f'<label class="sr" for="root">{_esc(ADD_FIELD_LABEL)}</label>'
-        f'<input id="root" name="root" value="{_attr(root)}" autocomplete="off" '
-        f'spellcheck="false" placeholder="{_attr(ADD_FIELD_PLACEHOLDER)}">'
-        f'<button type="button" id="browse" hidden>{_esc(BROWSE_LABEL)}</button>'
-    )
+    field = _folder_field(root)
     press = (
         '<div class="add">'
         + _go(session, SETUP, _button(ADD_LABEL, cls="primary"), inner=field)
@@ -3711,18 +3512,10 @@ def _setup_missing_body(session: ManageSession, state: setup_web.PageState) -> s
         frame, head=NOT_FOUND_HEAD, path=root, said=NOT_FOUND_SAID, press=press)
 
 
-CAPTIONS = {
-    PLAN: PLAN_CAPTION,
-    DONE: DONE_CAPTION,
-    REFUSED: REFUSED_CAPTION,
-}
-
-
-def _back(session: ManageSession, act) -> str:
-    """Where a press leads back to. Forms, so the server stands."""
-    if act is not None and _root_of(act) is not None:
-        return _project_backs(session, act.root)
-    return _nav(session, ROSTER, ROSTER_BACK_LABEL)
+def _back(session: ManageSession) -> str:
+    """The way back from a press that did not run: the listing. A form,
+    so the server stands."""
+    return _go(session, ROSTER, _button(ROSTER_BACK_LABEL, cls="ghost"))
 
 
 def _said(state: setup_web.PageState) -> str:
@@ -3735,71 +3528,26 @@ def _said(state: setup_web.PageState) -> str:
 
 
 def _log_said(state: setup_web.PageState) -> str:
-    """Where to look after a press that did not run (PLAN-0018 phase 2):
+    """Where to look after a press that did not run:
     the setup page's own log line, on the failed state and no other."""
     return setup_web.log_said() if state.kind == FAILED else ""
 
 
-def _action_table(state: setup_web.PageState) -> str:
-    """A press's rows, under the caption its own kind carries."""
-    return _table(state.dispositions, CAPTIONS.get(state.kind, DONE_CAPTION),
-                  _reason)
-
-
 def _action_body(session: ManageSession, state: setup_web.PageState) -> str:
-    """One press, in the command line's own words.
-
-    The report's row block is drawn as a table and every other line of it
-    is printed as the command line wrote it, so what the page says about
-    the press is what the terminal would have said. A refusal carries no
-    control that could force past it, because the command line has none.
+    """A press that did not run, in the command line's own words: its
+    folder is gone, or the engine could not be asked. Every line of the
+    report is printed as the command line wrote it, then the command, so
+    what the page says is what the terminal would have said.
     """
-    act = state.result
     lines = list(state.lines)
     head = lines[0] if lines else ACTION_FAILED_HEAD
-    said = _said(state) + _log_said(state)
-    table = _action_table(state)
-    command = _command_of(act)
-    if state.kind == REFUSED:
-        body = (
-            '<div class="refusal" role="status" aria-live="polite">'
-            f'<h1 class="head">{_esc(head)}</h1>'
-            + table + "</div>" + said
-        )
-    else:
-        body = f"<h1>{_esc(head)}</h1>" + table + said
-    if state.kind == PLAN:
-        body += command + _act_form(session, act, CONFIRM_LABEL, confirm=True)
-    else:
-        body += command
-    return body + _back(session, act)
+    return (
+        f"<h1>{_esc(head)}</h1>" + _said(state) + _log_said(state)
+        + _command_of(state.result) + _back(session)
+    )
 
 
 # --- the sequences' presses and the machine's removals -----------------
-
-def _sequence_form(session: ManageSession, action: str, root: str, label: str,
-                   *, confirm: bool = False) -> str:
-    """The two presses a sequence runs on, drawn by the one builder.
-
-    `_act_form`'s rule, kept here because this press is that press
-    several times over: the offer leads to the engine's own rehearsal and
-    writes nothing, and the button under that rehearsal is the one that
-    writes, so the amber is on the second and on neither of the first.
-    `action` is the sequence's key — the reversal's or the repair's —
-    which is what the handler dispatches on.
-    """
-    fields = (("action", action), ("root", root))
-    if confirm:
-        fields += (("confirm", "yes"),)
-    cls = "primary" if confirm else "ghost"
-    return setup_web._form(
-        session,
-        _hidden(fields)
-        + '<div class="actions">'
-        + f'<button class="{cls}" type="submit">{_esc(label)}</button>'
-        + "</div>",
-    )
-
 
 def _python_pin() -> str:
     """The Python this engine is running on, spelled the way uv names one.
@@ -3817,7 +3565,7 @@ def uv_paths(row: Machine) -> tuple[str, str]:
 
     The row names the directory under the home directory and the two
     filenames; the home directory is the one this process is running
-    under rather than the variable's name (D2).
+    under rather than the variable's name.
     """
     bin_dir = Path.home().joinpath(*row.uv_bin)
     first, second = row.uv_programs
@@ -3845,10 +3593,9 @@ def machine_removals() -> tuple[tuple[str, str], ...]:
     they name comes out. What varies by operating system comes from the
     `MACHINES` row. A row with no place for the app contributes no line
     saying so, but the Path slot is stated either way: on the platform
-    where nothing was written, saying so is the statement (PLAN-0009
-    phase 3 prescription 5), because a reader reversing everything
-    should read that from the page rather than infer it from a row that
-    is not there.
+    where nothing was written, saying so is the statement, because a
+    reader reversing everything should read that from the page rather
+    than infer it from a row that is not there.
     """
     row = machine()
     rows: list[tuple[str, str]] = [(ENGINE_WHAT, ENGINE_REMOVAL)]
@@ -3861,45 +3608,6 @@ def machine_removals() -> tuple[tuple[str, str], ...]:
         if row.path_what:
             rows.append((row.path_what, ""))
     return tuple(rows)
-
-
-def _step_report(state: setup_web.PageState) -> str:
-    """One step of a reversal, answered the way the single press answers.
-
-    A heading below the page's own, because the sequence is the answer
-    here and each verb is a part of it; everything else is the report the
-    command line printed for that verb.
-    """
-    act = state.result
-    lines = list(state.lines)
-    head = lines[0] if lines else ACTION_FAILED_HEAD
-    body = _action_table(state) + _said(state) + _log_said(state)
-    command = _command_of(act)
-    if state.kind == REFUSED:
-        return (
-            '<div class="refusal" role="status" aria-live="polite">'
-            f'<h2 class="head">{_esc(head)}</h2>'
-            + body + "</div>" + command
-        )
-    return f"<h2>{_esc(head)}</h2>" + body + command
-
-
-def _sequence_head(head: str, root: str) -> str:
-    """A sequence page's heading, over the project it is about."""
-    return (
-        f"<h1>{_esc(head)}</h1>"
-        '<div class="root"><span class="label">Project</span>'
-        f"<code>{_esc(root)}</code></div>"
-    )
-
-
-def _project_backs(session: ManageSession, root: str) -> str:
-    """The two ways back from a page about one project: to it, and to the
-    listing. Forms, so the server stands."""
-    return (
-        _nav(session, PROJECT, PROJECT_BACK_LABEL, extra=(("root", root),))
-        + _nav(session, ROSTER, ROSTER_BACK_LABEL)
-    )
 
 
 def _cleared_by_removal(step: setup_web.PageState) -> bool:
@@ -3936,97 +3644,17 @@ def _repair_offered(steps) -> bool:
     return all(step.kind == PLAN or _cleared_by_removal(step) for step in steps[1:])
 
 
-def _repair_plan_body(session: ManageSession, state: setup_web.PageState) -> str:
-    """The repair's rehearsal (PLAN-0014 phase 3): the removal's plan and
-    the fresh registration's, each with its command in full, and the
-    confirm press under them, leading back to the project.
-
-    Where the registration's dry run was refused by the entry the removal
-    takes out, that step is drawn as deferred rather than refused (see
-    `_deferred_step`) and the press is still offered: the run itself
-    meets no such refusal, because it runs the removal first.
-    """
-    root, steps = state.result
-    if not steps:
-        body = f'<p class="hint">{_esc(NOTHING_TO_REPAIR)}</p>'
-    else:
-        body = "".join(
-            _deferred_step(step) if _cleared_by_removal(step) else _step_report(step)
-            for step in steps
-        )
-        if _repair_offered(steps):
-            body += _sequence_form(session, REPAIR, root, CONFIRM_LABEL, confirm=True)
-    return (
-        _sequence_head(REPAIR_PLAN_HEAD, root)
-        + body
-        + _project_backs(session, root)
-    )
-
-
-def _deferred_step(step: setup_web.PageState) -> str:
-    """A registration the rehearsal could not run yet, said as such.
-
-    The engine refused its dry run only for the entry the removal takes
-    out, which is the one thing the run will have done by the time this
-    step runs. Drawing the engine's refusal panel over a press that
-    writes would be the page contradicting itself, so the step stands
-    under its own heading with the sentence that says why and the
-    command that runs it alone; the rows it would write are not shown,
-    because no rehearsal can read them off this disk yet.
-    """
-    return (
-        f"<h2>{_esc(REPAIR_AFTER_HEAD)}</h2>"
-        f'<p class="note">{_esc(REPAIR_ORDER_NOTE)}</p>'
-        + _command_of(step.result)
-    )
-
-
-def _repaired_body(session: ManageSession, state: setup_web.PageState) -> str:
-    """What the repair did, verb by verb: the two reports, in their own words."""
-    root, steps = state.result
-    steps, warning = _one_repair_warning(steps)
-    return (
-        _sequence_head(REPAIRED_HEAD, root)
-        + "".join(_step_report(step) for step in steps)
-        + warning
-        + _project_backs(session, root)
-    )
-
-
-def _one_repair_warning(steps) -> tuple[tuple, str]:
-    """BUG-0018: the verbs' warnings, said once for the whole repair.
-
-    The removal's warning names entries to delete if they come back, and
-    the registration after it writes those same entries, so side by side
-    the two would undo the repair. Each verb's after-run warning comes
-    out of its report, and one sentence for the repair stands after both.
-    """
-    kept, client = [], None
-    for step in steps:
-        named = cn.CLIENTS.get(getattr(step.result, "client", ""))
-        lines = tuple(
-            line for line in step.lines
-            if named is None or not report.is_running_after(line, named))
-        if lines != tuple(step.lines):
-            client = named
-        kept.append(dataclasses.replace(step, lines=lines))
-    if client is None:
-        return tuple(steps), ""
-    return tuple(kept), (
-        f'<p class="closing">{_esc(report.repair_running_after(client))}</p>')
-
-
-# --- Confirm a big change (PLAN-0027 phase 3) --------------------------
+# --- Confirm a big change ---------------------------------------------
 # Update, Update all and Remove from this project ask once before they
-# run (prescription 1). The first press is the engine's own dry run,
+# run. The first press is the engine's own dry run,
 # unchanged, drawn as one card: the question, one sentence of counts,
 # only the rows that need attention, the button naming the action where
-# today's plan page would offer its press (and the sentence saying why
+# the dry run would let it run (and the sentence saying why
 # where it would not), and Cancel; every file and every command behind
 # Details. The card's button is the confirm press, which runs inside the
 # one-write queue and brings back the screen the change was asked from
 # with one result line. No route is added: a post without `confirm` is
-# the dry run, as it always was.
+# the dry run.
 
 CONFIRM = "confirm-card"
 
@@ -4058,10 +3686,6 @@ def _files_said(count: int) -> str:
     return _counted(count, FILES_ONE, FILES_MANY)
 
 
-def _skills_counted(count: int) -> str:
-    return _counted(count, SKILLS_ONE, SKILLS_MANY)
-
-
 def _projects_said(count: int) -> str:
     return _counted(count, PROJECTS_ONE, PROJECTS_MANY)
 
@@ -4069,9 +3693,9 @@ def _projects_said(count: int) -> str:
 def _what(files: int, skills: int) -> str:
     """`{what}`: the files, the skills, or both, as the lines count them."""
     if files and skills:
-        return BOTH.format(files=_files_said(files), skills=_skills_counted(skills))
+        return BOTH.format(files=_files_said(files), skills=setup_web._skills_said(skills))
     if skills:
-        return _skills_counted(skills)
+        return setup_web._skills_said(skills)
     return _files_said(files)
 
 
@@ -4162,7 +3786,7 @@ def _card(session: ManageSession, confirm: _Confirm, *, head: str, body: str,
 
 # The seed rows an update leaves, by why it leaves them. Only a file the
 # person edited is "Keeping your edits"; a file kept for another reason
-# says that reason (wording.md, Screen 5).
+# says that reason.
 _EDITED_UPGRADE = (
     mnt.UPGRADE_PENDING, mnt.UPGRADE_SECTION_PENDING, mnt.UPGRADE_ENTRY_PENDING,
     mnt.UPGRADE_ENTRY_NEW_PENDING, mnt.UPGRADE_SECTION_REFUSED)
@@ -4230,7 +3854,7 @@ def _update_card_rows(plan) -> list[tuple[str, str, str]]:
 def _skill_files(result) -> list[tuple[str, str]]:
     """Details' rows for one agent's copy of one skill: each path the
     engine names for it, so a copy the update writes lists every file it
-    writes (phase 3 review R9). A copy it leaves keeps the copy's tag on
+    writes. A copy it leaves keeps the copy's tag on
     each of its rows, and an agent whose record can't be read is its one
     row."""
     path, tag, _ = _skill_row(result)
@@ -4290,9 +3914,7 @@ def confirm_update_all(session: ManageSession) -> setup_web.PageState:
 def _update_card(session: ManageSession, confirm: _Confirm) -> str:
     """Update {project}? The press shows where the dry run would write
     something; where the engine stopped, or there is nothing to write,
-    or the project isn't set up, the card says so and has no press. Today's
-    page offered its press in the last two as well; the card is narrower,
-    which prescription 1 allows."""
+    or the project isn't set up, the card says so and has no press."""
     name = _name_parts(confirm.root)[0]
     plan = confirm.plan
     act = Action(UPDATE, root=confirm.root)
@@ -4329,8 +3951,7 @@ def _update_card(session: ManageSession, confirm: _Confirm) -> str:
 def _update_all_card(session: ManageSession, confirm: _Confirm) -> str:
     """Update {count} projects? The count is the projects whose update
     writes something; the press shows where any does, and a project the
-    engine can't update is an attention row that says the run skips it,
-    as today's page offered the press beside it."""
+    engine can't update is an attention row that says the run skips it."""
     _, found = confirm.plan.result
     act = Action(UPDATE_ALL)
     writing = [item for item in found if item.plan is not None and item.plan.wrote]
@@ -4409,9 +4030,9 @@ def _skills_summary(facts: ro.ProjectState) -> str:
     if (len(held) == len(sk.HARNESSES) > 1
             and len({frozenset(names) for _, names in held}) == 1):
         shared = SKILLS_FOR_BOTH if len(held) == 2 else SKILLS_FOR_EVERY
-        return shared.format(skills=_skills_counted(len(held[0][1])))
+        return shared.format(skills=setup_web._skills_said(len(held[0][1])))
     (first, names), *rest = held
-    parts = [SKILLS_FOR.format(skills=_skills_counted(len(names)), agent=first.label)]
+    parts = [SKILLS_FOR.format(skills=setup_web._skills_said(len(names)), agent=first.label)]
     parts += [SKILLS_ALSO.format(count=len(n), agent=h.label) for h, n in rest]
     return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
@@ -4424,7 +4045,7 @@ def _removal_label(facts: ro.ProjectState) -> str:
 
 
 def _reversal_offered(plan: setup_web.PageState) -> bool:
-    """Today's rehearsal rule (`_rehearsal_body` until phase 3): the press
+    """The reversal's rule: the press
     stands only where there are steps and every one rehearsed clean."""
     if plan.kind != REHEARSAL:
         return False
@@ -4446,10 +4067,10 @@ def _unconnect_plan(target: Path, client):
 
 
 def confirm_removal(session: ManageSession, root: str, origin: str) -> setup_web.PageState:
-    """Remove from this project's first press: today's whole reversal as
+    """Remove from this project's first press: the whole reversal as
     the engine's dry run, and, where the keep box shows, the unmount
-    alone's own dry run beside it, each with its own offer check
-    (prescription 2). Writes nothing."""
+    alone's own dry run beside it, each with its own offer check.
+    Writes nothing."""
     target = _resolved(root)
     if target is None:
         return _missing(root)
@@ -4471,7 +4092,7 @@ def confirm_removal(session: ManageSession, root: str, origin: str) -> setup_web
 
 
 def _removes_said(facts: ro.ProjectState, *, keep: bool = False, stuck: bool = False) -> str:
-    """What the removal takes out, in wording.md's words, for the default
+    """What the removal takes out, for the default
     or, with `keep`, for the box ticked. `stuck` is a lost link whose
     record Repair can't clear, whose remedy is the command in Details."""
     label = _removal_label(facts)
@@ -4518,7 +4139,7 @@ def _keep_label(facts: ro.ProjectState) -> str:
 
 def _removal_card(session: ManageSession, confirm: _Confirm) -> str:
     """Remove RadialRig from {project}? The default takes out what
-    today's reversal does; the box, where it shows, swaps in the unmount
+    the reversal does; the box, where it shows, swaps in the unmount
     alone, its sentence, its rows, its commands and its press. Each half
     shows its press only where its own plan offers one."""
     facts = confirm.facts
@@ -4578,7 +4199,7 @@ def _removal_card(session: ManageSession, confirm: _Confirm) -> str:
         zone = press + keep_press
     if stuck:
         # Where the record is and the command that takes it out, for
-        # either half: the removal keeps the record both ways (review R5).
+        # either half: the removal keeps the record both ways.
         details += _paras((RECORD_AT.format(path=Path(root) / cn.CONNECT_REL),)) + confirm.record
     return _card(
         session, confirm, head=REMOVE_HEAD.format(project=name), body=body,
@@ -4594,10 +4215,10 @@ def _confirm_body(session: ManageSession, state: setup_web.PageState) -> str:
     return _removal_card(session, confirm)
 
 
-# --- the confirm presses, run (PLAN-0027 phase 3) ------------------------
+# --- the confirm presses, run -----------------------------------------
 # Each runs the runner the command line's verb runs, unchanged, inside the
 # one-write queue, and answers on the screen it was asked from with the
-# line from `wording.md` that is true of what the engine reports. A
+# result line that is true of what the engine reports. A
 # sequence asks its offer again first, since the card was drawn earlier.
 
 def _update_changed(plan, prefix: str = "") -> tuple[tuple[str, str], ...]:
@@ -4637,7 +4258,7 @@ def _update_said(press: setup_web.PageState, said: dict) -> tuple:
             return RESULT_FAILED, UPDATE_FAILED.format(**said), changed, notes
         if not plan.wrote and plan.review:
             # Nothing written, but something left for review: Details
-            # lists each row the card did, in its words (review R1).
+            # lists each row the card did, in its words.
             held = tuple((p, w) for p, _, w in _update_card_rows(plan) if w)
             return (RESULT_PARTLY if unread else RESULT_DONE,
                     _joined(UPDATE_KEPT_NOW.format(**said),
@@ -4702,7 +4323,7 @@ def _update_all_said(found) -> tuple:
             return RESULT_PARTLY, _joined(head, tail), tuple(changed), tuple(notes)
         # Nothing wrote, so a project whose skills write stopped is one
         # this couldn't update too, and its stop may have left files
-        # changed (phase 3 review R2).
+        # changed.
         failed += halves
         failed.sort(key=found.index)
         first = _name_parts(failed[0].root)[0]
@@ -4732,7 +4353,7 @@ def _update_all_said(found) -> tuple:
                 for i in found if i.plan is not None and i.plan.review
                 for p, _, w in _update_card_rows(i.plan) if w]
         if held:
-            # Nothing written, but something left for review (review R1).
+            # Nothing written, but something left for review.
             return (RESULT_DONE, _joined(UPDATE_ALL_KEPT_NOW, _kept_said(kept)),
                     tuple(held), tuple(notes))
         return RESULT_DONE, UPDATE_ALL_CURRENT_NOW, tuple(changed), tuple(notes)
@@ -4819,7 +4440,7 @@ def _removal_said(steps, facts: ro.ProjectState, said: dict, origin: str,
             **said))
         return RESULT_DONE, _joined(sentence, kept)
     # Said from what the disconnect reported: where it took the entry out
-    # of no settings file, the connection stands there (review R6).
+    # of no settings file, the connection stands there.
     record_only = link and not _took_entry_out(steps)
     link = link and not record_only
     if files and skills and link:
@@ -4874,9 +4495,9 @@ def _record_note(facts: ro.ProjectState, guard) -> tuple[str, ...]:
 def _record_line(facts: ro.ProjectState, guard) -> str:
     """Where Repair can't clear a lost link's record from here, the filled
     disconnect that takes it out, as a line to copy: the first of the two
-    repair commands the removal page's mismatch note gave (phase 3 review
-    R5). "" where Repair is offered, or where the record names no client
-    this build knows, or the command can't be filled safely."""
+    repair commands (`repair_steps`). "" where Repair is offered, or
+    where the record names no client this build knows, or the command
+    can't be filled safely."""
     if guard is None or guard.offered:
         return ""
     steps = repair_steps(facts)
@@ -4886,9 +4507,9 @@ def _record_line(facts: ro.ProjectState, guard) -> str:
 
 
 def perform_removal_now(session: ManageSession, root: str, origin: str) -> setup_web.PageState:
-    """Remove from this project's confirm press, the default: today's
+    """Remove from this project's confirm press, the default: the
     whole reversal (`perform_reversal`), answered on the screen it was
-    asked from (prescription 2).
+    asked from.
 
     The offer is asked again inside the queue, because the card was drawn
     earlier: where the rehearsal no longer runs clean, nothing runs and
@@ -4981,7 +4602,7 @@ def _unmount_said(press: setup_web.PageState, facts: ro.ProjectState, said: dict
 def perform_unmount_now(session: ManageSession, act: Action, origin: str) -> setup_web.PageState:
     """Remove from this project's confirm press with the box ticked: the
     unmount alone (`radialrig unmount`), under its own offer check, asked
-    again inside the queue (prescription 2). It never writes the client's
+    again inside the queue. It never writes the client's
     settings, so it carries no running warning."""
     target = _root_of(act)
     if target is None:
@@ -5025,26 +4646,20 @@ def _cleanup_said(states, said: dict, root: str) -> tuple[str, str]:
 
 
 def perform_cleanup_now(session: ManageSession, act: Action) -> setup_web.PageState:
-    """Clean up on its one press, from a row of Projects (prescription 5).
+    """Clean up on its one press, from a row of Projects.
 
     The row stands for a gone folder, which usually leaves two entries,
     so the press reads the folder's entries again here, inside the queue,
     and runs each one's `--orphan` command in turn, the command the line
     under Show commands names, stopping at the first that stops. Each
-    command leaves its own event in the activity log. A press naming one
-    key, as a form drawn before phase 3 posts it, cleans that entry.
-    `perform_now` can't serve it: an entry has no project folder.
+    command leaves its own event in the activity log. `perform_now` can't
+    serve it: an entry has no project folder.
     """
     client = cn.CLIENTS.get(act.client)
     label = client.label if client is not None else mnt.one_line(act.client)
     found = [o for o in ro.orphans() if o.client == act.client and o.root]
-    if act.root:
-        root = act.root
-        entries = [o for o in found
-                   if os.path.normcase(o.root) == os.path.normcase(root)]
-    else:
-        entries = [o for o in found if o.key == act.key]
-        root = entries[0].root if entries else ""
+    root = act.root
+    entries = [o for o in found if os.path.normcase(o.root) == os.path.normcase(root)]
     said = {"label": label, "project": _name_parts(root)[0] if root else mnt.one_line(act.key)}
     if not entries:
         if root and Path(root).is_dir():
@@ -5073,11 +4688,11 @@ def perform_cleanup_now(session: ManageSession, act: Action) -> setup_web.PageSt
     return _answered(session, ROSTER, "", states[0], line, more=tuple(states[1:]))
 
 
-# --- Remove RadialRig (PLAN-0027 phase 3) -------------------------------
-# Numbered steps (prescription 3): each listed project with its Remove,
+# --- Remove RadialRig -------------------------------------------------
+# Numbered steps: each listed project with its Remove,
 # or the line saying nothing is left; the engine's removal commands, every
-# one of them in today's order, with one Copy; and, where today's page has
-# one for this system, the app's uninstall, last (prescription 4). What
+# one of them in `machine_removals`' order, with one Copy; and, where this
+# system has one, the app's uninstall, last. What
 # stays afterward sits behind Details.
 
 def _step_project(session: ManageSession, facts: ro.ProjectState, steps,
@@ -5128,11 +4743,7 @@ def _stays(found, records=()) -> str:
         lines.append(STAYS_SAID.format(data_dir=path.parent))
     pinned = [o for o in found if o.root]
     if pinned:
-        labels = []
-        for entry in pinned:
-            client = cn.CLIENTS.get(entry.client)
-            if client is not None and client not in labels:
-                labels.append(client)
+        labels = _clients_of(pinned)
         lines.append((STAYS_LEFTOVER_ONE if len(pinned) == 1 else STAYS_LEFTOVER_MANY)
                      .format(label=cn.label_phrase(labels or None), count=len(pinned)))
     commands = "".join(
@@ -5150,8 +4761,7 @@ def _removal_body(session: ManageSession, state: setup_web.PageState,
     row = machine()
     back = _go(
         session, ROSTER,
-        f'<button class="link back" type="submit"><span aria-hidden="true">'
-        f"{GLYPH_BACK}</span>{_esc(ROSTER_HEAD)}</button>")
+        _button(ROSTER_HEAD, cls="link back", glyph=GLYPH_BACK))
     records = [(facts, _record_line(facts, _repair_guard(facts)))
                for facts, steps in plans if not steps and _needs_repair(facts)]
     records = [(facts, line) for facts, line in records if line]
@@ -5182,14 +4792,9 @@ BODIES = {
     ROSTER: _roster_body,
     PROJECT: _project_body,
     REMOVAL: _removal_body,
-    REPAIR_PLAN: _repair_plan_body,
-    REPAIRED: _repaired_body,
     CONFIRM: _confirm_body,
     ANSWERED: _answered_body,
     SETUP_MISSING: _setup_missing_body,
-    PLAN: _action_body,
-    DONE: _action_body,
-    REFUSED: _action_body,
     FAILED: _action_body,
 }
 
@@ -5218,12 +4823,13 @@ VIEWS = {
 class ManageHandler(setup_web.SetupHandler):
     """The setup server's handler, answering the manage route.
 
-    Four overrides and the helpers they lean on: the state a GET
+    Its overrides and the helpers they lean on: the state a GET
     renders, the state a POST renders, the document either arrives in,
-    and the log event a one-press change leaves. The tokens, the launch redemption, the host and origin guards,
-    the policy header, the close action and the error boundary are the
-    same code path this package has served since PLAN-0005, not a second
-    copy of it.
+    the action a post names and the folder it is about, the log event a
+    one-press change leaves, and a peer's hang-up inside a request. The
+    tokens, the launch redemption, the host and origin guards, the policy
+    header, the close action and the error boundary are the setup
+    server's own code path, not a second copy of it.
     """
 
     server_version = "radialrig-manage"
@@ -5232,20 +4838,25 @@ class ManageHandler(setup_web.SetupHandler):
     surface = SURFACE
     page_name = PAGE_NAME
     # The log's name for this surface, and the resolver its presses' rows
-    # read through (PLAN-0018 phase 2).
+    # read through.
     log_surface = al.MANAGE_PAGE
     _reason = staticmethod(_reason)
 
     def _pressed(self, fields) -> str:
         """A press names an action this page dispatches; a navigation
         that arrived as a post names none, and leaves no event. The
-        confirm press says so, since it is the one that writes."""
+        confirm press says so, since it is the one that writes. Without
+        `confirm`, only the walkthrough's presses and a big change's
+        first press, which logs the dry run its card draws, are presses:
+        any other writes nothing and draws its screen, as a navigation."""
         name = (fields.get("action") or [""])[0]
         if name not in WALK_ACTIONS and name not in SEQUENCES and name not in COMMANDS:
             return ""
         if (fields.get("confirm") or [""])[0]:
             return f"{name} confirm"
-        return name
+        if name in WALK_ACTIONS or name in (UPDATE, UPDATE_ALL, REVERSAL):
+            return name
+        return ""
 
     def _folder(self, fields=None) -> str:
         """The project a press or a request is about: the walkthrough's
@@ -5313,8 +4924,8 @@ class ManageHandler(setup_web.SetupHandler):
         return self._view((query.get("view") or [ROSTER])[0], query)
 
     def _log_press(self, fields, state: setup_web.PageState) -> None:
-        """A one-press change logs the runner's own answer, as its two-step
-        twin's confirm does, not the screen it brought back; a press that
+        """A one-press change logs the runner's own answer, not the screen
+        it brought back; a press that
         ran several commands one after another, as Clean up does, logs
         each. Confirm a big change logs the dry run it was drawn from."""
         if state.kind == ANSWERED:
@@ -5334,52 +4945,42 @@ class ManageHandler(setup_web.SetupHandler):
         can interleave, and the engine is written for one verb at a time.
         A plan press and a view read nothing that a queue would protect.
 
-        A confirm press whose form names the screen it was made on (`from`,
-        Projects, one project or Remove RadialRig) is one of the small
-        changes that run at once: it runs inside the same queue and
-        answers on that screen with one result line (PLAN-0027 phase 1).
-        Without `from` a single verb's confirm press lands on today's
-        result page.
+        A confirm press is one of the small changes that run at once: it
+        runs inside the same queue and answers with one result line on the
+        screen its form names (`from`: Projects, one project or Remove
+        RadialRig), or on the screen the action belongs to where it names
+        none.
 
-        The big changes (phase 3) always take the two steps of Confirm a
+        The big changes always take the two steps of Confirm a
         big change: Update, Update all and Remove from this project answer
-        a press without `confirm` with the card, and run with it, coming
-        back to the screen named by `from`, or the one they belong to.
-        Their keep box's press is the unmount's own confirm, named so. A
-        Clean up names its folder rather than one key, and runs each of
-        that folder's entries in turn.
+        a press without `confirm` with the card, and run with it. Their
+        keep box's press is the unmount's own confirm, named so. A Clean up
+        names its folder rather than one key, and runs each of that
+        folder's entries in turn. Any other press without `confirm` writes
+        nothing and draws the screen its action belongs to.
         """
         self._sub = None
         name = (fields.get("action") or [""])[0]
         confirm = bool((fields.get("confirm") or [""])[0])
-        origin = (fields.get("from") or [""])[0]
-        at_once = confirm and origin in ORIGINS
+        origin = _origin((fields.get("from") or [""])[0], PROJECT)
+        root = (fields.get("root") or [""])[0]
         if name in WALK_ACTIONS:
             return self._settled(self._press(fields))
         if name in SEQUENCES:
-            # The same two steps every press below takes. These are the
-            # most consequential presses on the page — several verbs over
-            # a whole project — so they are the last that should reach the
-            # engine off a single post.
-            plan, perform = SEQUENCES[name]
-            root = (fields.get("root") or [""])[0]
             if confirm:
                 with self.session.actions:
-                    if name == REPAIR and at_once:
+                    if name == REPAIR:
                         return self._settled(
                             perform_repair_now(self.session, root, origin))
-                    if name == REVERSAL:
-                        return self._settled(perform_removal_now(
-                            self.session, root, _origin(origin, PROJECT)))
-                    return self._settled(perform(root))
+                    return self._settled(
+                        perform_removal_now(self.session, root, origin))
             if name == REVERSAL:
-                return self._settled(
-                    confirm_removal(self.session, root, _origin(origin, PROJECT)))
-            return self._settled(plan(root))
+                return self._settled(confirm_removal(self.session, root, origin))
+            return self._settled(project_state(self.session, root))
         if name in COMMANDS:
             act = Action(
                 name=name,
-                root=(fields.get("root") or [""])[0],
+                root=root,
                 skill=(fields.get("skill") or [""])[0],
                 client=(fields.get("client") or [""])[0],
                 key=(fields.get("key") or [""])[0],
@@ -5387,24 +4988,22 @@ class ManageHandler(setup_web.SetupHandler):
             )
             if confirm:
                 with self.session.actions:
-                    if name in ONE_PRESS and at_once:
+                    if name in ONE_PRESS:
                         return self._settled(perform_now(self.session, act, origin))
-                    if name == UNMOUNT and at_once:
+                    if name == UNMOUNT:
                         return self._settled(perform_unmount_now(self.session, act, origin))
-                    if name == ORPHAN and at_once:
+                    if name == ORPHAN:
                         return self._settled(perform_cleanup_now(self.session, act))
                     if name == UPDATE:
-                        return self._settled(perform_update_now(
-                            self.session, act, _origin(origin, PROJECT)))
-                    if name == UPDATE_ALL:
-                        return self._settled(perform_update_all_now(self.session))
-                    return self._settled(RUNNERS[name](act, dry_run=False))
+                        return self._settled(perform_update_now(self.session, act, origin))
+                    return self._settled(perform_update_all_now(self.session))
             if name == UPDATE:
-                return self._settled(
-                    confirm_update(self.session, act, _origin(origin, PROJECT)))
+                return self._settled(confirm_update(self.session, act, origin))
             if name == UPDATE_ALL:
                 return self._settled(confirm_update_all(self.session))
-            return self._settled(RUNNERS[name](act, dry_run=True))
+            if name == ORPHAN:
+                return self._settled(roster_state(self.session))
+            return self._settled(project_state(self.session, root))
         return self._view((fields.get("view") or [ROSTER])[0], fields)
 
     def _body(self, state: setup_web.PageState) -> str:
@@ -5430,7 +5029,7 @@ class ManageHandler(setup_web.SetupHandler):
             title=TITLE,
         )
 
-    # --- the hang-up that never reaches handle_error (D10) ------------
+    # --- the hang-up that never reaches handle_error ------------------
 
     def _internal(self, exc: Exception) -> None:
         """The shared error seam, with a peer's hang-up absorbed here too.
@@ -5438,15 +5037,14 @@ class ManageHandler(setup_web.SetupHandler):
         `absorb_hangups` binds the absorber on the server, and the server
         only sees what reaches it: an exception raised inside `do_GET` or
         `do_POST` is caught there and reported through this seam instead,
-        so a hang-up during the POST body read printed a traceback line
-        for something no reader did and then tried to answer a socket
-        that was already gone.
+        so without this a hang-up during the POST body read would print a
+        traceback line for something no reader did and then try to answer
+        a socket that was already gone.
 
         Absorbed means absorbed: nothing on stderr, and no refusal
         written to a peer that is not there to read one. The server goes
-        on standing. Every other exception reports exactly as it always
-        did, and the setup surface — which does not override this — keeps
-        today's behavior whole.
+        on standing. Every other exception reports through the inherited
+        seam, and the setup surface does not override this at all.
         """
         if isinstance(exc, HANGUPS):
             return
@@ -5456,7 +5054,7 @@ class ManageHandler(setup_web.SetupHandler):
 def _print_url(out, url: str) -> None:
     """The pinned line, first, in bytes where the stream has them.
 
-    Phase 5 spawns this command and reads this line off a pipe, so it
+    The desktop app spawns this command and reads this line off a pipe, so it
     leaves as ASCII with one LF whatever the console is: a text stream on
     Windows answers the console codepage and translates the newline into
     two bytes, and neither is this line's to carry. A stream with no
@@ -5475,14 +5073,14 @@ def _print_url(out, url: str) -> None:
 
 
 def absorb_hangups(httpd) -> None:
-    """Let a peer that hung up hang up quietly. D10.
+    """Let a peer that hung up hang up quietly.
 
     A browser abandoning its close beacon and a probe closing early both
     reach the server as a dropped connection on a handler thread, and the
     default handler answers by printing a traceback — for something no
     reader did, on a run where nothing failed. Both are absorbed here,
     whenever they arrive; every other exception reaches the default
-    handler it always reached, which is taken before this one is bound.
+    handler, which is taken before this one is bound.
 
     This is one of the two places a hang-up can surface. The other is
     inside a request, where `do_GET` and `do_POST` catch it before the
@@ -5526,7 +5124,7 @@ def serve(*, open_browser: bool = True, on_ready=None, stream=None) -> int:
     httpd.daemon_threads = True
     absorb_hangups(httpd)
     session.port = httpd.server_port
-    # The page's own two events (PLAN-0018 phase 2), the port and never
+    # The page's own two events, the port and never
     # the URL, which carries the launch token.
     al.record(al.MANAGE_PAGE, f"started on {setup_web.HOST}:{session.port}")
 

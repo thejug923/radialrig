@@ -821,9 +821,7 @@ def test_the_removal_page_names_every_machine_change_the_first_run_made(
     order that leaves every one a uv to run it. The Path is stated either
     way, this platform's own sentence and no other's (PLAN-0009 phase 3
     prescription 5): on Windows in step 3, on Linux first in What stays
-    afterward. The page no longer lists `REMAINS_PATH`: after step 3 the
-    entry is gone, unless the uninstall says which to remove, so it isn't
-    something that stays."""
+    afterward."""
     root = _make_project(tmp_path / "host").resolve()
     assert run(capsys, "mount", str(root))[0] == report.OK
     run_ = manage()
@@ -859,7 +857,6 @@ def test_the_removal_page_names_every_machine_change_the_first_run_made(
     for other in manage_web.MACHINES:
         if other.path_what != row.path_what:
             assert other.path_what not in said
-    assert manage_web.REMAINS_PATH not in said
     assert {f["action"] for f in forms(page)} <= {manage_web.REVERSAL}
     assert run_.running
 

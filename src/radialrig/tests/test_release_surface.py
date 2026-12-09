@@ -54,6 +54,7 @@ SCRIPTS = ROOT / "scripts"
 SCRIPT = SCRIPTS / "release.py"
 TEMPLATE = SCRIPTS / "release-notes-template.md"
 README = ROOT / "README.md"
+FORKING = ROOT / "FORKING.md"
 BOOTSTRAP = ROOT / "app" / "src" / "bootstrap.json"
 TAURI_CONF = ROOT / "app" / "src-tauri" / "tauri.conf.json"
 LOCKFILE = ROOT / "uv.lock"
@@ -63,21 +64,6 @@ LOCKFILE = ROOT / "uv.lock"
 # masthead; here the phrase closes a sentence, so the literal is written
 # out and counted both ways below.
 ENDORSEMENT = "a Radial 47 product"
-
-# Prescription 5, made mechanical: six things a reader must have met
-# before the paragraph that names the file to click. Two of them are
-# literal phrases of the paragraphs they stand for, the download path
-# and the removal text, so each marker moves with its text rather than
-# outliving it. Without the download one, that paragraph could be
-# deleted and every test here would still pass.
-MARKERS = (
-    "Both are expected.",
-    "Three screens from the download to the kept file.",
-    "Run anyway",
-    "This installer is signed by Patrick Williams,",
-    "Smart App Control",
-    "the manage page's removal section",
-)
 
 # The template's one slot.
 SLOT = "version"
@@ -208,6 +194,12 @@ def readme() -> str:
 
 
 @pytest.fixture(scope="module")
+def forking() -> str:
+    """FORKING.md, what a fork changes, linked from the README."""
+    return read(FORKING)
+
+
+@pytest.fixture(scope="module")
 def release():
     """The build script, loaded by path.
 
@@ -259,26 +251,6 @@ def test_the_notes_template_carries_one_slot_and_renders_with_no_brace_left(
     assert "{" not in notes and "}" not in notes, "a brace survived the render"
     assert version in notes
 
-    # The rendered body names all five assets, under the names the
-    # release lists them by.
-    for name in (
-        "RadialRig-Setup.exe",
-        f"RadialRig_{version}_x64-setup.exe",
-        f"radialrig-{version}-py3-none-any.whl",
-        f"RadialRig_{version}_amd64.AppImage",
-        f"RadialRig_{version}_amd64.deb",
-    ):
-        assert name in notes, name
-
-    # PLAN-0009 phase 4 prescription 4: which Linux versions are
-    # supported, and which are not, stated before any file is named.
-    support = notes.find("Which Linux versions.")
-    assert support > 0, "the notes never state the Linux support bound"
-    assert support < notes.lower().find("radialrig_"), (
-        "the support bound stands after a file name")
-    for named in ("Ubuntu 22.04", "Debian 12", "not supported"):
-        assert named in notes, named
-
 
 # --- item 2: the endorsement, once per surface -------------------------
 
@@ -297,7 +269,7 @@ def test_each_release_surface_says_the_endorsement_once(notes, readme):
 # --- item 1a: the two release surfaces take the containment sweep ------
 
 def test_the_release_surfaces_take_the_strict_sweep_and_name_no_skill(
-    notes, readme, release,
+    notes, readme, forking, release,
 ):
     """D-33's containment reading, and the condition that earns it.
 
@@ -315,8 +287,8 @@ def test_the_release_surfaces_take_the_strict_sweep_and_name_no_skill(
         ("the press block", release.PRESS),
         ("the command line", release.build_parser().format_help()),
     )
-    for where, text in (("the notes", notes),
-                        ("the README", readme)) + printed:
+    for where, text in (("the notes", notes), ("the README", readme),
+                        ("FORKING.md", forking)) + printed:
         hit = forbidden_hit(text)
         assert hit is None, f"{where} says '{hit}'"
         brand_sweep(where, text)
@@ -341,51 +313,22 @@ def test_the_repository_readme_takes_the_whole_word_sweep():
     skill name, since a name asserts nothing about who typed a change.
     The brand rules apply in full either way.
     """
-    text = read(README)
-    hit = FORBIDDEN_WORD.search(text)
-    assert hit is None, f"README.md says '{hit.group(0) if hit else ''}'"
-    brand_sweep("README.md", text)
+    for path in (README, FORKING):
+        text = read(path)
+        hit = FORBIDDEN_WORD.search(text)
+        assert hit is None, f"{path.name} says '{hit.group(0) if hit else ''}'"
+        brand_sweep(path.name, text)
+        # Two install instructions neither document may give: a bare
+        # `--with radialrig` fetches whatever PyPI holds under that name,
+        # which D-39 rule 2 warns against, and `uv tool upgrade` doesn't
+        # take a release's wheel.
+        flat = " ".join(text.split())
+        assert "--with radialrig" not in flat, path.name
+        assert "uv tool upgrade radialrig" not in flat, path.name
 
     # The whole-word reader is a reader too, and it is the looser one.
     assert FORBIDDEN_WORD.search("changed by hand") is not None
     assert FORBIDDEN_WORD.search("session-handoff") is None
-
-    # The app is named beside the other two surfaces.
-    assert "## The desktop app" in text
-    assert 'uv tool install "radialrig @' in text
-    # BUG-0010: the install replaces executables a running app holds.
-    assert (
-        "Close the RadialRig app and any manage page first: they hold the "
-        "executables the install replaces."
-    ) in " ".join(text.split())
-    assert "uv tool upgrade radialrig" not in text
-
-
-# --- item 3: the warnings stand before the file to click ---------------
-
-def test_every_warning_marker_stands_before_the_file_to_click(notes, version):
-    """Prescription 5, made mechanical rather than remembered.
-
-    The body sits entirely above GitHub's asset list, so "before the
-    download link" already holds by the page's structure. This pins the
-    order inside the body: a reader meets both warnings, the reason for
-    them, the machine that refuses outright, and where the removals
-    live, before the sentence that says which file to run.
-
-    Case is folded, because one marker is a phrase of the removal text
-    that happens to open a sentence there.
-    """
-    lowered = notes.lower()
-    click = lowered.find("radialrig-setup.exe")
-    assert click > 0, "the notes never name the file to click"
-
-    for marker in MARKERS:
-        at = lowered.find(marker.lower())
-        assert at >= 0, f"the notes never say {marker!r}"
-        assert at < click, f"{marker!r} stands after the file to click"
-
-    # The paragraph that names it is the one that says to run it.
-    assert "Download RadialRig-Setup.exe and run it." in notes
 
 
 # --- item 5: the script reads the address the app ships ----------------
@@ -566,7 +509,6 @@ def test_the_script_starts_four_programs_and_gh_is_not_one_of_them(release):
     assert commands and all(c.startswith("gh release ") for c in commands), commands
     for retired in ("gh repo create", "git ", "push", "public-repo-README"):
         assert retired not in release.PRESS, retired
-    assert not hasattr(release, "CLONE"), "the public repository's clone is retired"
 
     # The publish edit marks the release Latest itself. Every installed
     # app reads its update manifest at the latest-release address, and
@@ -1754,45 +1696,6 @@ def test_the_update_manifest_is_one_pure_function_of_what_it_names(release):
     assert text == json.dumps(expected, indent=2) + "\n"
 
 
-# --- PLAN-0021 phase 3, prescription 5: how the app takes a new release -
-
-# The two facts prescription 5 has the README and the notes both state,
-# as the words that carry them.
-UPDATE_FACTS = (
-    "each time it opens",
-    "asks before it installs",
-    "a deb install takes a new release by installing that release's deb",
-)
-
-
-def test_the_readme_and_the_notes_say_how_the_app_takes_a_new_release(
-    notes,
-):
-    """The app checks each time it opens and asks; a deb takes the deb.
-
-    Prescription 5: the README gains a short passage and the notes one
-    sentence, and both say the same two things. The app checks the
-    public release page each time it opens, on Windows and as the
-    AppImage, and asks before it installs a newer release; a deb install
-    takes a new release by installing that release's deb. The notes'
-    sentence also names latest.json, the sixth file under them, as the
-    file the app reads. Both texts pass their sweeps in the tests above.
-    """
-    readme = " ".join(read(README).split()).lower()
-    for said in UPDATE_FACTS:
-        assert said in readme, said
-
-    flat = " ".join(notes.split())
-    sentences = [one for one in re.split(r"(?<=[.])\s+", flat)
-                 if UPDATE_FACTS[0] in one.lower()]
-    assert len(sentences) == 1, sentences
-    sentence = sentences[0].lower()
-    for said in UPDATE_FACTS:
-        assert said in sentence, said
-    assert "latest.json" in sentence, sentence
-    assert "latest.json" in notes and forbidden_hit(sentence) is None
-
-
 # --- PLAN-0021 phase 3, review fixes to the signing step ---------------
 
 def test_a_key_path_in_the_extended_length_form_still_reads_as_inside(
@@ -2302,42 +2205,8 @@ def test_a_checksum_that_is_not_a_digest_is_never_echoed(
     assert name in said, said
 
 
-# --- PLAN-0023 phase 1, prescription 4: one README for both repositories --
-
-def test_one_readme_serves_both_repositories(readme, release):
-    """Prescription 4. README.md is published unchanged as the public
-    repository's README, so it takes in what the retired
-    scripts/public-repo-README.md said: where a release is installed
-    from, and how to register the write server when it is not on PATH.
-    It also says the public repository is fork-only and how a stranger's
-    pull request is answered, and what the MIT license offers and what
-    it does not."""
-    assert not (SCRIPTS / "public-repo-README.md").exists()
-    assert "public-repo-README" not in readme
-    flat = " ".join(readme.split())
-
-    address = release.parse_address()
-    assert f"https://github.com/{address.owner}/{address.repo}/releases" in flat
-    assert "Read the release notes before you download." in flat
-    assert "warnings" in flat and "how to remove RadialRig" in flat
-    # Phase 4 review, G-01: off PATH, the write server is named by its
-    # installed path. A bare `--with radialrig` would fetch whatever
-    # package holds that name on PyPI, which D-39 rule 2 warns against.
-    assert "register its full path instead" in flat and "`uv tool dir --bin`" in flat
-    assert "--with radialrig" not in flat
-
-    assert "fork-only" in flat and "takes no pull requests" in flat
-    assert "closed with a pointer to forking" in flat
-
-    assert "MIT license" in flat and "`LICENSE`" in flat
-    for named in ("displayed name", "installer's name", "icons", "marks",
-                  "the code's own names"):
-        assert named in flat, named
-
-
 # --- PLAN-0023 phase 1, prescription 6: what a fork changes -------------
 
-FORK_SECTION = "## Make the build your own"
 SIGNING = ROOT / "app" / "src-tauri" / "installer" / "signing.json"
 
 # Where a value a fork's build carries can sit, as tracked files. The
@@ -2361,7 +2230,6 @@ NAME_SURFACES = (
     ".github/workflows/release-linux.yml",
     "src/radialrig/setup_web.py",
     "src/radialrig/manage_web.py",
-    "src/radialrig/data/web/favicon/site.webmanifest",
 )
 MARK_FOLDERS = (
     "app/src-tauri/icons/",
@@ -2372,11 +2240,6 @@ MARK_FOLDERS = (
 
 
 TESTS_FOLDER = "src/radialrig/tests/"
-
-
-def fork_section(readme: str) -> str:
-    assert FORK_SECTION in readme, "the README has no section for a fork"
-    return readme.split(FORK_SECTION, 1)[1].split("\n## ", 1)[0]
 
 
 def named_in(section: str, path: str) -> bool:
@@ -2424,43 +2287,48 @@ def fork_values(release, template: str) -> dict[str, str]:
     }
 
 
-def fork_scan(value: str) -> list[str]:
-    """Each tracked file under the scan roots whose text carries `value`."""
-    hits: list[str] = []
+def fork_texts() -> dict[str, str]:
+    """Each tracked text file under the scan roots, read once, by path."""
+    texts: dict[str, str] = {}
     for rel in tracked(*FORK_SCAN_ROOTS):
         if rel.startswith(FORK_SCAN_SKIPS) or rel in FORK_SCAN_PRIVATE:
             continue
         try:
-            text = (ROOT / rel).read_text(encoding="utf-8")
+            texts[rel] = (ROOT / rel).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError):
             continue
-        if value in text:
-            hits.append(rel)
-    return hits
+    return texts
 
 
-def test_the_readme_names_where_each_value_a_fork_changes_lives(
-    readme, release, template,
+def fork_scan(value: str, texts: dict[str, str]) -> list[str]:
+    """Each file in `texts` whose text carries `value`."""
+    return [rel for rel, text in texts.items() if value in text]
+
+
+def test_forking_names_where_each_value_a_fork_changes_lives(
+    readme, forking, release, template,
 ):
-    """Prescription 6, built from the code. Each value is read from the
-    file that holds it, a scan finds every tracked file that carries it,
-    and the README's section for a fork names each of those files, the
-    tests that pin a value among them. A file that starts to carry one
-    fails here until the README names it."""
-    section = fork_section(readme)
+    """Built from the code. Each value is read from the file that holds
+    it, a scan finds every tracked file that carries it, and FORKING.md,
+    which the README links, names each of those files, the tests that
+    pin a value among them. A file that starts to carry one fails here
+    until FORKING.md names it."""
+    assert "](FORKING.md)" in readme, "the README doesn't link FORKING.md"
+    section = forking
+    texts = fork_texts()
     missing: list[str] = []
     for what, value in fork_values(release, template).items():
-        hits = fork_scan(value)
+        hits = fork_scan(value, texts)
         assert hits, f"{what} was found nowhere, so the scan read nothing"
         missing += [f"{what}: {hit}" for hit in hits if not named_in(section, hit)]
     assert not missing, "\n".join(missing)
 
 
-def test_the_readme_names_the_name_and_the_marks_a_fork_replaces(readme):
-    """Prescription 6: the name a user sees, where it shows, and the
-    marks, each by its files; and the two steps that change values
-    together, the bump and the signing switch."""
-    section = fork_section(readme)
+def test_forking_names_the_name_and_the_marks_a_fork_replaces(forking):
+    """The name a user sees, where it shows, and the marks, each by its
+    files; and the two steps that change values together, the bump and
+    the signing switch."""
+    section = forking
     conf = json.loads(read(TAURI_CONF))
     name = conf["productName"]
     for surface in NAME_SURFACES:

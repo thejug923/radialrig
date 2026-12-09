@@ -1,10 +1,10 @@
-// The desktop shell — PLAN-0008 phase 5.
+// The desktop shell.
 //
-// A thin builder and nothing else. Constraint 2: the engine is never
+// A thin builder and nothing else. The engine is never
 // bundled here. This process installs the engine with uv, starts it, and
 // shows the pages the engine itself serves; the one screen it draws on
 // its own is the bootstrap screen, which runs before there is an engine
-// to draw anything (R5).
+// to draw anything.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod attach;
@@ -44,11 +44,11 @@ fn main() {
     // the end runs on this same one.
     let context = tauri::generate_context!();
 
-    // The uninstaller's one call into this binary (U5). It is answered
+    // The uninstaller's one call into this binary. It is answered
     // before a builder, a window or an engine exists: the flag run reads
     // the Path record, decides, says one sentence and ends. The record is
     // looked for under this build's own identifier, never a spelled-out
-    // one (PLAN-0021 phase 2, prescription 1).
+    // one.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == removal::FLAG) {
         std::process::exit(removal::run(
@@ -67,7 +67,7 @@ fn main() {
     // release build clears the DevTools door before the webview exists.
     // The debug build keeps it: that port is the design loop's
     // verification channel. The registry policy route stays open by
-    // ruling; PLAN-0008 records it.
+    // ruling.
     //
     // debug_assertions stands in for the release profile here, as it
     // does on the windows_subsystem line at the top of this file. The
@@ -79,9 +79,8 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        // The updater, for the app's own Rust to call (PLAN-0021 phase 3,
-        // prescription 2). Its commands reach no page: the window's
-        // capability grants none of them (Invariant 6).
+        // The updater, for the app's own Rust to call. Its commands reach
+        // no page: the window's capability grants none of them.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(bootstrap::Shell::new())
         .invoke_handler(tauri::generate_handler![
@@ -90,10 +89,10 @@ fn main() {
         ])
         .setup(|app| {
             // The window is built here rather than at startup so that the
-            // document's own name can be watched (D11's one channel back
+            // document's own name can be watched (the one channel back
             // from an evaluated script). Everything about the window —
             // its name included — still comes from the config, which is
-            // what keeps D14's one name true and needs no retitling.
+            // what keeps the app's one name true and needs no retitling.
             let configured = app
                 .config()
                 .app
@@ -122,7 +121,7 @@ fn main() {
                         return;
                     }
                     // The first document this window loads is the local
-                    // screen, so its address is the one D7's return
+                    // screen, so its address is the one the return
                     // navigation goes back to. Every arrival on it — the
                     // launch, a retry, and that return — redraws from the
                     // one state the shell keeps.
@@ -151,9 +150,10 @@ fn main() {
                     if !shell.engine.is_live() {
                         return;
                     }
-                    // D9: the engine is asked to stop and given a bounded
-                    // five seconds to finish what it was doing, so an
-                    // in-flight write completes before the process ends.
+                    // The clean close: the engine is asked to stop and
+                    // given a bounded five seconds to finish what it was
+                    // doing, so an in-flight write completes before the
+                    // process ends.
                     api.prevent_close();
                     // The claim is made here, in the handler itself, and
                     // it is one exchange: whichever close request wins it
@@ -219,7 +219,7 @@ mod tests {
         assert!(at < builder, "the clear must come before the builder");
     }
 
-    // PLAN-0021 phase 2, prescription 1. The removal run has no app
+    // The removal run has no app
     // handle, so it is handed the identifier out of the context this
     // build compiled, which is the one a `--config` overlay changes, and
     // that same context is the one the builder runs on. A literal, or a

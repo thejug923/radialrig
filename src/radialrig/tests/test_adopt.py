@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -24,6 +25,9 @@ from radialrig import adopt as ad
 from radialrig import cli
 from radialrig import mount as mnt
 from radialrig import report
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    no_real_client,
+)
 from radialrig.tests.test_cli import FORBIDDEN_WORD, block
 from radialrig.tests.test_codex import bump_region
 from radialrig.tests.test_connect import STORE_VAR, run, unset
@@ -31,12 +35,6 @@ from radialrig.tests.test_mount import EXPECTED, MOUNT_DAY, tree
 from radialrig.tests.test_unmount import crlf
 
 ADOPT_DAY = dt.date(2026, 8, 22)
-
-
-@pytest.fixture(autouse=True)
-def no_real_client(monkeypatch):
-    """No test here may reach this machine's own client or roster state."""
-    unset(monkeypatch, "APPDATA", "LOCALAPPDATA")
 
 
 def test_no_real_client_leaves_the_profile_variables_absent():
@@ -884,9 +882,12 @@ def test_adopt_output_uses_the_closed_vocabulary(project, capsys):
 # --- vocabulary -------------------------------------------------------
 
 def test_every_adopt_code_has_a_wording():
-    assert mnt.ADOPT_CODES
-    for code in mnt.ADOPT_CODES:
-        assert code in mnt.REASONS, code
+    """Every ADOPT_* code the module declares, read out of the source."""
+    source = Path(mnt.__file__).read_text(encoding="utf-8")
+    declared = re.findall(r"^(ADOPT_[A-Z_]+)\s*=", source, re.M)
+    assert declared
+    for name in declared:
+        assert getattr(mnt, name) in mnt.REASONS, name
 
 
 def test_the_pinned_adopt_sentences():

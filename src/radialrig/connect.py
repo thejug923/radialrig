@@ -1,6 +1,6 @@
 """The connect kit: register this project with an MCP client's settings.
 
-PLAN-0007 Phase 2. `radialrig mount` writes `.mcp.json`, which some MCP
+`radialrig mount` writes `.mcp.json`, which some MCP
 clients read and Claude Desktop does not: that client reads its own
 settings file, somewhere else on the machine. This kit closes that gap.
 Client-specific knowledge lives in one table, `CLIENTS` below, the way
@@ -8,7 +8,7 @@ the skills kit maps a harness to a path (D-34 rule 2). No function here
 branches on a client name; a second client costs one row.
 
 A connect registers both servers, the retrieval one and the authoring
-one, as two entries in one inserted region (PLAN-0012 phase 1), the way
+one, as two entries in one inserted region, the way
 a mount registers both in `.mcp.json`. An unconnect removes both.
 
 The dependency runs one way: this module imports `mount`, never the
@@ -54,7 +54,7 @@ READ_COMMAND = "radialrig-read"
 WRITE_COMMAND = "radialrig-write"
 # The write server's key is the read server's key plus this suffix, so
 # the two entries of one project sit together in the client's list and
-# both start with the client's prefix (PLAN-0012 phase 1).
+# both start with the client's prefix.
 WRITE_KEY_SUFFIX = "-write"
 
 # The scripts a console-script install lays down carry this suffix on
@@ -63,7 +63,7 @@ WRITE_KEY_SUFFIX = "-write"
 COMMAND_SUFFIXES: tuple[str, ...] = ("", ".exe")
 
 
-# --- the client table (PLAN-0007 constraint 2) ------------------------
+# --- the client table -------------------------------------------------
 
 @dataclass(frozen=True)
 class Location:
@@ -85,7 +85,6 @@ class Client:
     locations: tuple[Location, ...]
     restart: str                       # the last line of a real connect report
     lock_names: tuple[str, ...] = ()   # what the client keeps beside its settings while it runs
-    reach: str = ""                    # which of the client's sessions an entry reaches
 
 
 _DESKTOP = Client(
@@ -99,23 +98,19 @@ _DESKTOP = Client(
             var="APPDATA",
             parts=("Claude", "claude_desktop_config.json"),
         ),
-        # PLAN-0007 Phase 2 prescription 3: the Store build keeps a second
-        # copy under its package container. The package family name is
-        # discovered, never spelled: one glob step, so a rename of the
-        # family costs no code change.
+        # The Store build keeps a second copy under its package container.
+        # The package family name is discovered, never spelled: one glob
+        # step, so a rename of the family costs no code change.
         Location(
             label="store",
             var="LOCALAPPDATA",
             parts=("Packages", "*Claude*", "LocalCache", "Roaming",
                    "Claude", "claude_desktop_config.json"),
         ),
-        # PLAN-0009 Phase 2 prescription 2: on Linux the client keeps
-        # its settings under the user's config directory. Read on Arch
-        # on 2026-08-23; the row closes for the first targets when the
-        # same path is read on a real Ubuntu or Debian machine. No
-        # platform gate here: `detect` finds a copy only where the
-        # parent directory exists, and no other operating system builds
-        # this path from `HOME`.
+        # On Linux the client keeps its settings under the user's config
+        # directory. No platform gate here: `detect` finds a copy only
+        # where the parent directory exists, and no other operating system
+        # builds this path from `HOME`.
         Location(
             label="config",
             var="HOME",
@@ -123,21 +118,16 @@ _DESKTOP = Client(
         ),
     ),
     restart="Fully quit and reopen Claude Desktop.",
-    # BUG-0018: Claude Desktop keeps the settings it loaded and can write
-    # them back over a change made while it runs. On Windows it holds this
-    # lock file in the folder that keeps its settings, from its start until
-    # it quits (seen on the owner's machine, 2026-11-19). A folder is asked
-    # rather than a list of programs, because Claude Code's own program
-    # carries the same file name. Linux is not covered: its lock was not
-    # seen on a real install.
+    # Claude Desktop keeps the settings it loaded and can write them back
+    # over a change made while it runs. On Windows it holds this lock file
+    # in the folder that keeps its settings, from its start until it
+    # quits. A folder is asked rather than a list of programs, because
+    # Claude Code's own program carries the same file name. Linux is not
+    # covered: its lock was not seen on a real install.
     lock_names=("lockfile",),
-    # Issue #62: an entry in this file is not scoped to the project. Every
-    # session the client opens starts both servers, so the setup page says
-    # so before the box is ticked.
-    reach="Every Claude Desktop session gets both: chat, the Code tab and local Cowork.",
 )
 
-# Three strings in that row are user-facing: `label`, `restart` and `reach`. They
+# Two strings in that row are user-facing: `label` and `restart`. They
 # live here rather than in report.py for the reason `SkillEntry.summary`
 # does: a second client must cost one row, not one row plus a branch in
 # the renderer. A test pins that no function below reads a client name.
@@ -154,10 +144,10 @@ def label_phrase(clients=None) -> str:
     project is registered with none of them. None means every client in
     the table.
 
-    A bare "not registered" read as though the mount's own `.mcp.json`
-    entries had not landed (an outside tester, 2026-10-01); naming the
-    client says what is missing. One client reads as its label alone, and
-    more join with "or" at no cost here.
+    A bare "not registered" reads as though the mount's own `.mcp.json`
+    entries had not landed; naming the client says what is missing. One
+    client reads as its label alone, and more join with "or" at no cost
+    here.
     """
     labels = [c.label for c in (CLIENTS.values() if clients is None else clients)]
     if len(labels) == 1:
@@ -175,7 +165,7 @@ class WriteStopped(ConnectError):
     """A file error stopped a verb, and the client's files stand as
     found unless `left` says otherwise: this kit's twin of
     `mount.WriteStopped`, with the same fields and the same one-sentence
-    text (PLAN-0017 phase 2). Caught outside its module as the pair
+    text. Caught outside its module as the pair
     `(mnt.WriteStopped, cn.WriteStopped)`.
     """
 
@@ -399,7 +389,7 @@ def _located(command: str | None, name: str) -> str:
 
     Writing a bare name as a fallback is refused: it would produce an
     entry that looks registered in the report and does nothing inside the
-    client, which is the failure prescription 2 exists to prevent.
+    client, which is the failure the full path exists to prevent.
     """
     for candidate in _command_candidates(command, name):
         try:
@@ -642,17 +632,9 @@ def _readable_record(client: Client, body, *, env, known) -> dict:
     deletion at somebody else's server entry — and a path this build's
     table could never produce.
     """
-    if not isinstance(body, dict):
-        raise ConnectError(f"{CONNECT_REL} does not hold a JSON object")
-    schema = body.get("schema")
-    if not isinstance(schema, int):
-        raise ConnectError(f"{CONNECT_REL} carries no readable schema number")
-    if schema > CONNECT_SCHEMA:
-        raise ConnectError(
-            f"this connect record was written by a newer radialrig "
-            f"(schema {schema}); install that version, or remove the entry "
-            f"from the client's settings file and delete {CONNECT_REL} yourself"
-        )
+    mnt.check_schema(body, CONNECT_REL, CONNECT_SCHEMA, error=ConnectError, kind="connect",
+                     remedy="remove the entry from the client's settings file "
+                            f"and delete {CONNECT_REL} yourself")
     name = body.get("client")
     if not isinstance(name, str) or name not in CLIENTS:
         raise ConnectError(
@@ -812,8 +794,7 @@ class UnconnectPlan:
 # `_missing_parents`, which requires containment. Every path here is
 # absolute and outside the root, so these two are its shape without the
 # join. All-or-nothing spans every copy: writing the visible one and
-# refusing the hidden one would leave the two disagreeing, which is the
-# exact failure prescription 3 exists to prevent.
+# refusing the hidden one would leave the two disagreeing.
 
 def _write_copies(payload: dict[Path, bytes], *, make: tuple[Path, ...] = ()) -> None:
     """Write every copy, or leave them as found. Whatever stops the loop,
@@ -1243,8 +1224,8 @@ def _cut_region(data: bytes, region: bytes) -> bytes:
 
     Projects connected in turn share one settings file: each later
     region lands ahead of the earlier ones and ends with a comma. Cutting
-    out an earlier one left that comma before the closing brace, and the
-    file stopped parsing (BUG-0027). So a comma the cut leaves right
+    out an earlier one alone would leave that comma before the closing
+    brace, and the file would stop parsing. So a comma the cut leaves right
     before a closing brace goes too. When the file held the container
     before the first connect, the file is back to its bytes from before
     that connect once every project has gone, in any order.
@@ -1282,7 +1263,7 @@ def _created_region(entries: dict, container: str) -> str:
 
     Such a record holds no inserted region, because the connect wrote the
     whole file. Once the file has changed, this is the part of it that is
-    this project's (BUG-0028).
+    this project's.
     """
     text = json.dumps({container: entries}, indent=2, ensure_ascii=False)
     opening = text.index("{", 1) + 1
@@ -1338,7 +1319,7 @@ def _unconnect_copy(entries: dict, client: Client, item: dict):
             return mnt.Disposition(shown, mnt.LEFT, mnt.CONNECT_RECORD_UNPROVEN), None
     if isinstance(insert, str) and insert:
         # The region as the file holds it, as recorded or with its
-        # endings flipped by a checkout (BUG-0011); the excision works
+        # endings flipped by a checkout; the excision works
         # on the file as it stands, and the restore writes the form that
         # hashes to the pre-connect record.
         region = mnt._held_region(data, insert.encode("utf-8"))

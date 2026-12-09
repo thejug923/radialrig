@@ -40,8 +40,8 @@ from radialrig.doc_core import (
 from radialrig.mount import installed_version
 
 # Corpus root: RADIALRIG_DOCS_ROOT when set (pilot fixtures, portable reuse
-# per D-11), else the nearest marked ancestor of the working directory. The
-# name is re-exported so existing callers keep reaching it here.
+# per D-11), else the nearest marked ancestor of the working directory. ROOT
+# below pins it, and the tests reach the resolver through this module.
 from radialrig.paths import resolve_root
 
 LISTABLE_TYPES = {"decision", "plan", "spec"}  # SPEC-2 s2
@@ -434,9 +434,9 @@ READ_TOOLS = (
     check_docs, get_guidance,
 )
 
-# What a client hands its agent at session start (PLAN-0026 phase 5,
-# PLAN-0030 phase 2). It restates the route map's rules 1, 2 and 6 in their
-# own terms and adds none: the route map rules, this only says when to call.
+# What a client hands its agent at session start. It restates the route
+# map's rules 1, 2 and 6 in their own terms and adds none: the route map
+# rules, this only says when to call.
 INSTRUCTIONS = (
     "Call get_ruling before acting on any question of what rule applies "
     "here: it answers from the one in-force record, or says why it cannot, "
@@ -460,20 +460,20 @@ def build_server():
     from mcp.types import ToolAnnotations
 
     # The version a client reads in `serverInfo` is the installed engine's,
-    # from the one function every surface reads (PLAN-0018 phase 1).
+    # from the one function every surface reads.
     mcp = MCPServer("radialrig", version=installed_version(),
                     instructions=INSTRUCTIONS)
     # D-13 constraint 5: this server is read-only. Declaring it on the wire
-    # is what lets a client tell these five from the three write verbs
+    # is what lets a client tell these six from the three write verbs
     # without reading the source (D-18 constraint 6).
     reads = ToolAnnotations(
         read_only_hint=True, destructive_hint=False,
         idempotent_hint=True, open_world_hint=False,
     )
     for tool in READ_TOOLS:
-        # Each call leaves one line in the log (PLAN-0018 phase 2). The
-        # wrapper keeps the tool list byte for byte (Verified 11), and
-        # the log never sees a call's arguments (Decided 3).
+        # Each call leaves one line in the log. The wrapper keeps the
+        # tool list byte for byte, and the log never sees a call's
+        # arguments.
         mcp.tool(annotations=reads, meta=START_UP_MARK)(
             al.logged(tool, al.READ_SERVER))
     return mcp
@@ -481,7 +481,7 @@ def build_server():
 
 def main() -> None:
     """Console entry point: serve the read tools over stdio."""
-    # The start event (PLAN-0018 phase 2): the version rides in every
+    # The start event: the version rides in every
     # header, and the folder is the one this process pinned. The log
     # goes to its file and never to stdout, which carries protocol only.
     al.record(al.READ_SERVER, "started", folder=str(ROOT))

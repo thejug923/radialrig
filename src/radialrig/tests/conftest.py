@@ -22,6 +22,11 @@ manage page's uv paths and the connect kit's config-directory lookup
 inside tmp_path. On Windows `Path.home()` reads `USERPROFILE`, which
 stays real: nothing in the product builds a written path from it.
 
+`GIT_TEMPLATE_DIR` names an empty folder for every test, so `git init`
+copies no sample hooks into each throwaway repository. Git reads the
+setting only when it creates a repository, and the engine never does,
+so only the tests' own git calls see it.
+
 `project` is the starting project most test files mount into, kept here
 so each file takes it by name rather than writing it out.
 """
@@ -32,18 +37,20 @@ from pathlib import Path
 
 import pytest
 
+from radialrig.tests.helpers import PROFILE_VARS, isolate  # noqa: F401 - PROFILE_VARS, by name
 from radialrig.tests.test_mount import _make_project
 
-# `CODEX_HOME` keeps `radialrig projects` off this developer's own Codex
-# settings (PLAN-0026 phase 5): on Windows `Path.home()` stays real.
-PROFILE_VARS = ("APPDATA", "LOCALAPPDATA", "HOME", "XDG_DATA_HOME", "CODEX_HOME")
+
+@pytest.fixture(scope="session")
+def empty_git_template(tmp_path_factory) -> Path:
+    """An empty folder for git to copy its templates from."""
+    return tmp_path_factory.mktemp("git-template")
 
 
 @pytest.fixture(autouse=True)
-def isolated_profile(tmp_path, monkeypatch):
+def isolated_profile(tmp_path, monkeypatch, empty_git_template):
     """Point the per-user profile variables inside this test's tmp_path."""
-    for name in PROFILE_VARS:
-        monkeypatch.setenv(name, str(tmp_path / "profile" / name.lower()))
+    isolate(monkeypatch, tmp_path, empty_git_template)
 
 
 @pytest.fixture()

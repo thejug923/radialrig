@@ -1,4 +1,4 @@
-//! D13 `picker.rs`: the native folder picker behind one menu item.
+//! `picker.rs`: the native folder picker behind one menu item.
 //!
 //! The picked path is serialised as a JSON literal and written into the
 //! folder field the engine's page already renders, with an `input` event
@@ -86,7 +86,7 @@ pub fn menu_label() -> &'static str {
     strings::words().picker_menu_label.as_str()
 }
 
-/// The menu, with the one item D11 allows, labeled from the strings file.
+/// The menu, with its one item, labeled from the strings file.
 pub fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item = MenuItem::with_id(app, MENU_ITEM, menu_label(), true, None::<&str>)?;
     Menu::with_items(app, &[&item])
@@ -153,9 +153,9 @@ pub fn no_target_notice(path: &str) -> String {
 mod tests {
     use super::*;
 
-    // The two things the picker says, in the strings file's own words
-    // (wording.md, section 4; PLAN-0027 phase 4): the menu item, and the
-    // stop when the screen has no folder field to write the path into.
+    // The two things the picker says, in the strings file's own words:
+    // the menu item, and the stop when the screen has no folder field to
+    // write the path into.
     #[test]
     fn the_menu_item_and_the_no_field_notice_say_the_strings_files_words() {
         assert_eq!(menu_label(), "Choose a folder");

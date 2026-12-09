@@ -26,6 +26,9 @@ from radialrig import report
 from radialrig import roster as ro
 from radialrig import skills as sk
 from radialrig import validate_docs
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    no_real_client,
+)
 from radialrig.tests.test_connect import STORE_VAR, run, unset
 from radialrig.tests.test_mount import (  # noqa: F401 - fixtures are used by name
     EXPECTED,
@@ -62,17 +65,6 @@ BLOCK_LINE = re.compile(r"^[a-z]+ {2,}\S")
 SKILL = "session-handoff"
 SKILL_DIR = ".claude/skills/session-handoff"
 RECORD_REL = ".claude/radialrig-skills.json"
-
-
-@pytest.fixture(autouse=True)
-def no_real_client(monkeypatch):
-    """No test here may reach this machine's own client configuration.
-
-    The connect verbs read these two variables. Removing them by default
-    means a test that forgets to inject a fake profile finds nothing and
-    errors, rather than editing a real settings file.
-    """
-    unset(monkeypatch, "APPDATA", "LOCALAPPDATA")
 
 
 def test_no_real_client_leaves_the_profile_variables_absent():
@@ -263,6 +255,20 @@ def test_version_prints_the_installed_version(capsys):
     code, out, err = run(capsys, "--version")
     assert code == 0
     assert out == f"radialrig {__version__}\n"
+
+
+def test_importing_the_package_leaves_the_version_lookup_for_first_use():
+    """`importlib.metadata` costs about 85 ms, so `import radialrig` leaves
+    it alone until something reads `__version__`."""
+    probe = (
+        "import sys, radialrig\n"
+        "print('importlib.metadata' in sys.modules)\n"
+        "print(radialrig.__version__ == __import__('importlib.metadata').metadata"
+        ".version('radialrig'))\n"
+    )
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
+                         check=True).stdout.split()
+    assert out == ["False", "True"]
 
 
 def test_an_unknown_subcommand_is_argparse_s_exit_two(capsys):

@@ -1,19 +1,19 @@
-//! PLAN-0021 phase 2 `holders.rs`: the programs that hold the engine,
+//! `holders.rs`: the programs that hold the engine,
 //! found and stopped so the engine can be replaced while they run.
 //!
 //! On Windows a running program keeps its own file and the files it has
 //! loaded locked, so uv cannot take an engine out from under the servers
-//! that programs using RadialRig started from it. BUG-0010 met exactly
-//! that. Decided 7 settles what may be stopped, and this module holds to
-//! it word for word: a process of the person's own account whose full
-//! image path lies inside the engine's folder in uv's tool folder, or is
-//! one of the engine's five launchers in uv's launcher folder, and never
+//! that programs using RadialRig started from it. The rule for what may
+//! be stopped is narrow, and this module holds to it word for word: a
+//! process of the person's own account whose full image path lies inside
+//! the engine's folder in uv's tool folder, or is one of the engine's
+//! five launchers in uv's launcher folder, and never
 //! this app's own process. Nothing is inferred from a name alone: a
 //! `radialrig-read.exe` anywhere else is somebody else's program.
 //!
 //! The stop is immediate, because Windows gives these servers no gentler
 //! one. A program saving a change through RadialRig at that moment can
-//! leave it half written; Decided 7 accepts that trade, and the screen
+//! leave it half written; that trade is accepted, and the screen
 //! that runs the swap is the place that says so.
 //!
 //! On Linux nothing is listed and nothing is stopped. A running program
@@ -22,7 +22,7 @@
 //!
 //! The engine swap in `bootstrap.rs` is the one caller: it stops these
 //! programs before each attempt to replace the engine, and names the ones
-//! still running when it gives up (prescription 4).
+//! still running when it gives up.
 
 use std::path::{Path, PathBuf};
 
@@ -665,7 +665,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn the_app_itself_is_never_on_the_list() {
-        // The test process stands in for the app (Invariant 3). A rule
+        // The test process stands in for the app. A rule
         // whose engine folder is the one this process runs from does hold
         // its image, and the scan still leaves it off. Read only: nothing
         // is stopped under a rule this wide.

@@ -169,10 +169,10 @@ def frontmatter(path: Path) -> dict[str, str]:
 
 # --- 1-3: exactly the seed --------------------------------------------
 
-def test_bare_host_gets_exactly_the_seed(host):
-    before = snapshot(host)
-    mnt.mount(host, today=MOUNT_DAY)
-    added, removed, changed = diff(before, snapshot(host))
+def test_bare_host_gets_exactly_the_seed(project):
+    before = snapshot(project)
+    mnt.mount(project, today=MOUNT_DAY)
+    added, removed, changed = diff(before, snapshot(project))
     assert added == EXPECTED
     assert removed == set()
     assert changed == set()
@@ -186,8 +186,8 @@ def test_git_sees_exactly_the_seed_as_untracked(host):
     assert seen == EXPECTED
 
 
-def test_directories_are_held_by_empty_gitkeeps(host):
-    mnt.mount(host, today=MOUNT_DAY)
+def test_directories_are_held_by_empty_gitkeeps(project):
+    mnt.mount(project, today=MOUNT_DAY)
     # The archive also carries the seeded record the exclusion is tested
     # against; every other seeded directory holds its placeholder alone.
     held = {
@@ -196,7 +196,7 @@ def test_directories_are_held_by_empty_gitkeeps(host):
         "archive": [".gitkeep", "D-00-archive-exclusion-target.md"],
     }
     for name, expected in held.items():
-        d = host / "docs" / name
+        d = project / "docs" / name
         assert d.is_dir()
         assert [p.name for p in sorted(d.iterdir())] == expected
         assert (d / ".gitkeep").read_bytes() == b""
@@ -283,18 +283,18 @@ def test_guidance_answers_on_the_mounted_host(host):
 
 # --- 8-10: the two merge cases ----------------------------------------
 
-def test_existing_agents_md_keeps_its_content(host):
+def test_existing_agents_md_keeps_its_content(project):
     original = b"# Sample project\n\nHouse rules live here.\n"
-    (host / "AGENTS.md").write_bytes(original)
-    before = snapshot(host)
+    (project / "AGENTS.md").write_bytes(original)
+    before = snapshot(project)
 
-    result = mnt.mount(host, today=MOUNT_DAY)
-    added, removed, changed = diff(before, snapshot(host))
+    result = mnt.mount(project, today=MOUNT_DAY)
+    added, removed, changed = diff(before, snapshot(project))
     assert added == EXPECTED - {"AGENTS.md"}
     assert removed == set()
     assert changed == {"AGENTS.md"}
 
-    data = (host / "AGENTS.md").read_bytes()
+    data = (project / "AGENTS.md").read_bytes()
     assert data.startswith(original)
     text = data.decode("utf-8")
     assert text.count(mnt.FENCE_BEGIN) == 1
@@ -308,13 +308,13 @@ def test_existing_agents_md_keeps_its_content(host):
     assert entry.section_sha256 == sha256(region).hexdigest()
 
 
-def test_existing_mcp_json_keys_are_preserved(host):
-    (host / ".mcp.json").write_bytes(
+def test_existing_mcp_json_keys_are_preserved(project):
+    (project / ".mcp.json").write_bytes(
         json.dumps({"mcpServers": {"other": {"command": "other-server", "args": ["--x"]}}},
                    indent=4).encode("utf-8") + b"\n"
     )
-    result = mnt.mount(host, today=MOUNT_DAY)
-    data = json.loads((host / ".mcp.json").read_text(encoding="utf-8"))
+    result = mnt.mount(project, today=MOUNT_DAY)
+    data = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))
     assert data["mcpServers"]["other"] == {"command": "other-server", "args": ["--x"]}
     assert data["mcpServers"]["radialrig"] == {"command": "radialrig-read", "args": []}
     # D-18 constraint 6: the mount registers the write server beside the
@@ -333,13 +333,13 @@ def test_existing_mcp_json_keys_are_preserved(host):
     assert entry.insert.count('"radialrig-write":') == 1
 
 
-def test_a_host_that_registered_one_key_gets_only_the_other(host):
+def test_a_host_that_registered_one_key_gets_only_the_other(project):
     theirs = {"command": "their-own-server", "args": []}
     original = (json.dumps({"mcpServers": {"radialrig-write": theirs}}, indent=2)
                 + "\n").encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
-    data = json.loads((host / ".mcp.json").read_text(encoding="utf-8"))
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
+    data = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))
     assert data["mcpServers"]["radialrig-write"] == theirs
     assert data["mcpServers"]["radialrig"] == {"command": "radialrig-read", "args": []}
     entry = next(f for f in result.files if f.path == ".mcp.json")
@@ -347,17 +347,17 @@ def test_a_host_that_registered_one_key_gets_only_the_other(host):
     assert entry.disposition().code == mnt.MOUNT_MERGED_PARTIAL
     assert "mcpServers.radialrig-write" not in mnt.reason_text(entry.disposition())
     # The reversal takes out the one key the mount added and nothing else.
-    mnt.unmount(host)
-    assert (host / ".mcp.json").read_bytes() == original
+    mnt.unmount(project)
+    assert (project / ".mcp.json").read_bytes() == original
 
 
-def test_existing_radialrig_key_is_not_overwritten(host):
+def test_existing_radialrig_key_is_not_overwritten(project):
     theirs = {"command": "their-own-server", "args": ["--their-flag"]}
-    (host / ".mcp.json").write_bytes(
+    (project / ".mcp.json").write_bytes(
         (json.dumps({"mcpServers": {"radialrig": theirs}}, indent=2) + "\n").encode("utf-8")
     )
-    result = mnt.mount(host, today=MOUNT_DAY)
-    data = json.loads((host / ".mcp.json").read_text(encoding="utf-8"))
+    result = mnt.mount(project, today=MOUNT_DAY)
+    data = json.loads((project / ".mcp.json").read_text(encoding="utf-8"))
     assert data["mcpServers"]["radialrig"] == theirs
     entry = next(f for f in result.files if f.path == ".mcp.json")
     # The write key is the mount's own; the read key stays the host's.
@@ -367,13 +367,13 @@ def test_existing_radialrig_key_is_not_overwritten(host):
         "command": mnt.WRITE_SERVER_COMMAND, "args": []}
 
 
-def test_a_host_that_registered_both_keys_is_left_whole(host):
+def test_a_host_that_registered_both_keys_is_left_whole(project):
     theirs = {"command": "their-own-server", "args": []}
     original = (json.dumps({"mcpServers": {
         "radialrig": theirs, "radialrig-write": theirs}}, indent=2) + "\n").encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
-    assert (host / ".mcp.json").read_bytes() == original
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
+    assert (project / ".mcp.json").read_bytes() == original
     entry = next(f for f in result.files if f.path == ".mcp.json")
     assert entry.keys == ()
     assert entry.written is False
@@ -382,34 +382,35 @@ def test_a_host_that_registered_both_keys_is_left_whole(host):
 
 # --- 11-12: the refusals write nothing --------------------------------
 
-def test_mount_refuses_when_a_seed_target_exists(host):
-    (host / "docs").mkdir()
-    (host / "docs" / "spec.md").write_bytes(b"the host's own rulebook\n")
-    before = snapshot(host)
+def test_mount_refuses_when_a_seed_target_exists(project):
+    (project / "docs").mkdir()
+    (project / "docs" / "spec.md").write_bytes(b"the host's own rulebook\n")
+    before = snapshot(project)
     with pytest.raises(mnt.MountConflict) as exc:
-        mnt.mount(host, today=MOUNT_DAY)
+        mnt.mount(project, today=MOUNT_DAY)
     assert "docs/spec.md" in exc.value.conflicts
-    assert snapshot(host) == before
+    assert snapshot(project) == before
 
 
-def test_mount_refuses_a_fenced_agents_section(host):
-    (host / "AGENTS.md").write_bytes(
+def test_mount_refuses_a_fenced_agents_section(project):
+    (project / "AGENTS.md").write_bytes(
         f"# Host\n\n{mnt.FENCE_BEGIN}\nsomething else\n{mnt.FENCE_END}\n".encode("utf-8")
     )
-    before = snapshot(host)
+    before = snapshot(project)
     with pytest.raises(mnt.MountConflict) as exc:
-        mnt.mount(host, today=MOUNT_DAY)
+        mnt.mount(project, today=MOUNT_DAY)
     assert exc.value.conflicts == ("AGENTS.md",)
-    assert snapshot(host) == before
+    assert snapshot(project) == before
 
 
-def test_mount_refuses_a_second_time(host):
-    mnt.mount(host, today=MOUNT_DAY)
-    before = snapshot(host)
+def test_mount_refuses_a_second_time(project):
+    mnt.mount(project, today=MOUNT_DAY)
+    before = snapshot(project)
     with pytest.raises(mnt.AlreadyMounted):
-        mnt.mount(host, today=MOUNT_DAY)
-    assert snapshot(host) == before
-    assert mnt.survey(host) == mnt.MountSurvey(mounted=True)
+        mnt.mount(project, today=MOUNT_DAY)
+    assert snapshot(project) == before
+    with pytest.raises(mnt.AlreadyMounted):
+        mnt.mount_plan(project, today=MOUNT_DAY)
 
 
 def test_mount_refuses_a_folder_inside_a_mounted_project(host):
@@ -629,9 +630,9 @@ def test_projects_already_nested_still_upgrade_and_unmount(host):
 
 # --- 13-15: the manifest and the tokens -------------------------------
 
-def test_manifest_hashes_every_written_file(host):
-    mnt.mount(host, today=MOUNT_DAY)
-    manifest = mnt.read_manifest(host)
+def test_manifest_hashes_every_written_file(project):
+    mnt.mount(project, today=MOUNT_DAY)
+    manifest = mnt.read_manifest(project)
     assert manifest["schema"] == mnt.MANIFEST_SCHEMA
     assert manifest["hash"] == "sha256"
     assert manifest["scope"] == "sample-project"
@@ -643,7 +644,7 @@ def test_manifest_hashes_every_written_file(host):
     assert listed == sorted(listed), "manifest files are not sorted by path"
     assert set(listed) == EXPECTED - {mnt.MANIFEST_REL}
     for entry in manifest["files"]:
-        data = (host / entry["path"]).read_bytes()
+        data = (project / entry["path"]).read_bytes()
         assert entry["sha256"] == sha256(data).hexdigest(), entry["path"]
 
 
@@ -664,10 +665,10 @@ def test_scope_defaults_to_the_directory_name(host, tmp_path):
     assert manifest["owner"] == "the-team"
 
 
-def test_no_unsubstituted_token_ships(host):
-    mnt.mount(host, today=MOUNT_DAY)
+def test_no_unsubstituted_token_ships(project):
+    mnt.mount(project, today=MOUNT_DAY)
     for rel in sorted(EXPECTED):
-        assert b"{{" not in (host / rel).read_bytes(), rel
+        assert b"{{" not in (project / rel).read_bytes(), rel
 
 
 def test_route_map_names_both_server_commands(host):
@@ -722,10 +723,10 @@ def test_seed_sources_match_the_declared_list():
     assert tuple(sorted(mnt.WRITTEN_PATHS)) == tuple(sorted(EXPECTED))
 
 
-def test_written_files_use_lf_endings(host):
-    mnt.mount(host, today=MOUNT_DAY)
+def test_written_files_use_lf_endings(project):
+    mnt.mount(project, today=MOUNT_DAY)
     for rel in sorted(EXPECTED):
-        assert b"\r\n" not in (host / rel).read_bytes(), rel
+        assert b"\r\n" not in (project / rel).read_bytes(), rel
 
 
 def test_a_recorded_hash_matches_through_a_crlf_flip():
@@ -821,14 +822,14 @@ def test_seeded_text_cites_no_absent_record(host):
             assert (path.parent / target).exists(), f"{rel}: link target '{target}' is dead"
 
 
-def test_the_plan_template_asks_what_only_the_owner_can_do_and_what_backs_each_claim(host):
+def test_the_plan_template_asks_what_only_the_owner_can_do_and_what_backs_each_claim(project):
     # The plan template has a place for each step only the owner can take,
     # right after the objective; one for what backs each claim the plan
     # rests on; and a list every revision re-checks. Each done-condition
     # says what running its check takes. Checked on the mounted file, the
     # one a project's agent copies when it writes a plan.
-    mnt.mount(host, today=MOUNT_DAY)
-    text = (host / "docs/templates/plan.md").read_text(encoding="utf-8")
+    mnt.mount(project, today=MOUNT_DAY)
+    text = (project / "docs/templates/plan.md").read_text(encoding="utf-8")
     headings = re.findall(r"^## (.+)$", text, flags=re.M)
     assert headings == [
         "Objective",
@@ -874,9 +875,9 @@ def test_the_plan_template_asks_what_only_the_owner_can_do_and_what_backs_each_c
     assert "Work before a phase starts goes under Draft history." in section["Execution log"]
 
 
-def test_route_map_section_stays_within_the_budget(host):
-    mnt.mount(host, today=MOUNT_DAY)
-    text = (host / "AGENTS.md").read_text(encoding="utf-8")
+def test_route_map_section_stays_within_the_budget(project):
+    mnt.mount(project, today=MOUNT_DAY)
+    text = (project / "AGENTS.md").read_text(encoding="utf-8")
     start = text.index(mnt.FENCE_BEGIN)
     end = text.index(mnt.FENCE_END) + len(mnt.FENCE_END)
     lines = text[start:end].splitlines()
@@ -901,22 +902,22 @@ def test_repository_route_map_stays_within_the_budget():
     assert len(lines) <= 100, f"the route map is {len(lines)} lines (D-08)"
 
 
-def test_route_map_names_no_complete_spec_list(host):
+def test_route_map_names_no_complete_spec_list(project):
     # Issue #10: a host can grow specs beyond the seeded two, so the
     # fence must say its spec list is open, as it already does for
     # record ids. Pinned word for word.
-    mnt.mount(host, today=MOUNT_DAY)
-    text = (host / "AGENTS.md").read_text(encoding="utf-8")
+    mnt.mount(project, today=MOUNT_DAY)
+    text = (project / "AGENTS.md").read_text(encoding="utf-8")
     assert ("A project can hold further specs; this file names no\n"
             "  complete list of them. `list_rulings` carries the catalog.") in text
 
 
-def test_survey_reports_without_writing(host):
-    (host / "AGENTS.md").write_bytes(b"# Host\n")
-    before = snapshot(host)
-    s = mnt.survey(host)
-    assert s == mnt.MountSurvey(mounted=False, conflicts=(), merges=("AGENTS.md",))
-    assert snapshot(host) == before
+def test_the_mount_plan_reports_without_writing(project):
+    (project / "AGENTS.md").write_bytes(b"# Host\n")
+    before = snapshot(project)
+    plan = mnt.mount_plan(project, today=MOUNT_DAY)
+    assert [f.path for f in plan.files if not f.file_created] == ["AGENTS.md"]
+    assert snapshot(project) == before
 
 
 # --- B: the .mcp.json splice (PLAN-0005 Phase 3) ----------------------
@@ -937,9 +938,9 @@ def mcp_record(result) -> mnt.WrittenFile:
     return next(f for f in result.files if f.path == ".mcp.json")
 
 
-def test_mcp_json_is_created_at_indent_two_lf(host):
-    result = mnt.mount(host, today=MOUNT_DAY)
-    data = (host / ".mcp.json").read_bytes()
+def test_mcp_json_is_created_at_indent_two_lf(project):
+    result = mnt.mount(project, today=MOUNT_DAY)
+    data = (project / ".mcp.json").read_bytes()
     assert b"\r\n" not in data
     assert data.decode("utf-8") == (
         json.dumps({"mcpServers": BOTH}, indent=2) + "\n"
@@ -950,56 +951,56 @@ def test_mcp_json_is_created_at_indent_two_lf(host):
     assert record.keys == ("mcpServers.radialrig", "mcpServers.radialrig-write")
 
 
-def test_indent_four_host_file_keeps_every_original_byte(host):
+def test_indent_four_host_file_keeps_every_original_byte(project):
     original = (
         '{\n    "mcpServers": {\n'
         '        "other": {"command": "other-server", "args": ["--x"]}\n'
         "    }\n}\n"
     ).encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
 
-    after = (host / ".mcp.json").read_bytes()
+    after = (project / ".mcp.json").read_bytes()
     record = mcp_record(result)
     assert record.insert is not None
     assert after.replace(record.insert.encode("utf-8"), b"", 1) == original
-    data = mcp_entry(host)
+    data = mcp_entry(project)
     assert data["mcpServers"]["radialrig"] == ENTRY
     assert data["mcpServers"]["other"] == {"command": "other-server", "args": ["--x"]}
 
 
-def test_tab_indented_host_file_keeps_its_indentation(host):
+def test_tab_indented_host_file_keeps_its_indentation(project):
     original = (
         '{\n\t"mcpServers": {\n\t\t"other": {"command": "x", "args": []}\n\t}\n}\n'
     ).encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
     record = mcp_record(result)
     assert record.insert == (
         '\n\t\t"radialrig": {"command": "radialrig-read", "args": []},'
         '\n\t\t"radialrig-write": {"command": "radialrig-write", "args": []},'
     )
-    assert (host / ".mcp.json").read_bytes().replace(
+    assert (project / ".mcp.json").read_bytes().replace(
         record.insert.encode("utf-8"), b"", 1) == original
 
 
-def test_crlf_host_file_gets_a_crlf_region(host):
+def test_crlf_host_file_gets_a_crlf_region(project):
     original = (
         '{\r\n  "mcpServers": {\r\n    "other": {"command": "x", "args": []}\r\n  }\r\n}\r\n'
     ).encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
     record = mcp_record(result)
     assert record.insert.startswith("\r\n")
-    after = (host / ".mcp.json").read_bytes()
+    after = (project / ".mcp.json").read_bytes()
     assert after.replace(record.insert.encode("utf-8"), b"", 1) == original
-    assert mcp_entry(host)["mcpServers"]["radialrig"] == ENTRY
+    assert mcp_entry(project)["mcpServers"]["radialrig"] == ENTRY
 
 
-def test_an_empty_servers_object_closes_on_its_own_line(host):
-    (host / ".mcp.json").write_bytes(b'{\n  "mcpServers": {}\n}\n')
-    mnt.mount(host, today=MOUNT_DAY)
-    text = (host / ".mcp.json").read_bytes().decode("utf-8")
+def test_an_empty_servers_object_closes_on_its_own_line(project):
+    (project / ".mcp.json").write_bytes(b'{\n  "mcpServers": {}\n}\n')
+    mnt.mount(project, today=MOUNT_DAY)
+    text = (project / ".mcp.json").read_bytes().decode("utf-8")
     assert text == (
         '{\n  "mcpServers": {\n'
         '    "radialrig": {"command": "radialrig-read", "args": []},\n'
@@ -1008,38 +1009,38 @@ def test_an_empty_servers_object_closes_on_its_own_line(host):
     )
 
 
-def test_a_missing_servers_key_is_inserted_with_a_comma(host):
+def test_a_missing_servers_key_is_inserted_with_a_comma(project):
     original = b'{\n  "other": 1\n}\n'
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
-    data = mcp_entry(host)
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
+    data = mcp_entry(project)
     assert data["other"] == 1
     assert data["mcpServers"]["radialrig"] == ENTRY
     record = mcp_record(result)
     assert record.insert.endswith(",")
-    assert (host / ".mcp.json").read_bytes().replace(
+    assert (project / ".mcp.json").read_bytes().replace(
         record.insert.encode("utf-8"), b"", 1) == original
 
 
-def test_an_empty_root_object_is_inserted_without_a_comma(host):
+def test_an_empty_root_object_is_inserted_without_a_comma(project):
     original = b"{}\n"
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
-    assert mcp_entry(host) == {"mcpServers": BOTH}
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
+    assert mcp_entry(project) == {"mcpServers": BOTH}
     record = mcp_record(result)
     assert not record.insert.endswith(",")
-    assert (host / ".mcp.json").read_bytes().replace(
+    assert (project / ".mcp.json").read_bytes().replace(
         record.insert.encode("utf-8"), b"", 1) == original
 
 
-def test_host_owned_keys_leave_the_file_byte_untouched(host):
+def test_host_owned_keys_leave_the_file_byte_untouched(project):
     theirs = {"command": "their-own-server", "args": ["--their-flag"]}
     original = (json.dumps({"mcpServers": {
         "radialrig": theirs, "radialrig-write": theirs}}, indent=4)
         + "\n").encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
-    assert (host / ".mcp.json").read_bytes() == original
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
+    assert (project / ".mcp.json").read_bytes() == original
     record = mcp_record(result)
     assert record.written is False
     assert record.keys == ()
@@ -1050,60 +1051,60 @@ def test_host_owned_keys_leave_the_file_byte_untouched(host):
     assert record.sha256 == sha256(original).hexdigest()
 
 
-def test_a_host_owned_read_key_gets_the_write_key_beside_it(host):
+def test_a_host_owned_read_key_gets_the_write_key_beside_it(project):
     theirs = {"command": "their-own-server", "args": ["--their-flag"]}
     original = (json.dumps({"mcpServers": {"radialrig": theirs}}, indent=4)
                 + "\n").encode("utf-8")
-    (host / ".mcp.json").write_bytes(original)
-    result = mnt.mount(host, today=MOUNT_DAY)
+    (project / ".mcp.json").write_bytes(original)
+    result = mnt.mount(project, today=MOUNT_DAY)
     record = mcp_record(result)
     assert record.written is True
     assert record.keys == ("mcpServers.radialrig-write",)
     assert record.entries == {"radialrig-write": WRITE_ENTRY}
-    after = (host / ".mcp.json").read_bytes()
+    after = (project / ".mcp.json").read_bytes()
     assert after.replace(record.insert.encode("utf-8"), b"", 1) == original
-    data = mcp_entry(host)
+    data = mcp_entry(project)
     assert data["mcpServers"]["radialrig"] == theirs
     assert data["mcpServers"]["radialrig-write"] == WRITE_ENTRY
 
 
-def test_a_list_shaped_mcp_json_still_refuses(host):
+def test_a_list_shaped_mcp_json_still_refuses(project):
     for payload in (b"[]\n", b'{"mcpServers": []}\n'):
-        (host / ".mcp.json").write_bytes(payload)
-        before = snapshot(host)
+        (project / ".mcp.json").write_bytes(payload)
+        before = snapshot(project)
         with pytest.raises(mnt.MountConflict) as exc:
-            mnt.mount(host, today=MOUNT_DAY)
+            mnt.mount(project, today=MOUNT_DAY)
         assert exc.value.conflicts == (".mcp.json",)
-        assert snapshot(host) == before
+        assert snapshot(project) == before
 
 
-def test_the_manifest_holds_no_host_bytes(host):
-    (host / ".mcp.json").write_bytes(
+def test_the_manifest_holds_no_host_bytes(project):
+    (project / ".mcp.json").write_bytes(
         (json.dumps({"mcpServers": {"other": {
             "command": "x", "args": [], "env": {"SOME_API_KEY": "HOSTSECRET"}}}},
             indent=2) + "\n").encode("utf-8")
     )
-    (host / "AGENTS.md").write_bytes(b"# Host\n\nHOSTSECRET lives here.\n")
-    mnt.mount(host, today=MOUNT_DAY)
-    assert b"HOSTSECRET" not in (host / ".radialrig" / "mount.json").read_bytes()
+    (project / "AGENTS.md").write_bytes(b"# Host\n\nHOSTSECRET lives here.\n")
+    mnt.mount(project, today=MOUNT_DAY)
+    assert b"HOSTSECRET" not in (project / ".radialrig" / "mount.json").read_bytes()
 
 
-def test_a_bad_offset_falls_back_to_re_serialization(host, monkeypatch):
+def test_a_bad_offset_falls_back_to_re_serialization(project, monkeypatch):
     original = b'{\n    "mcpServers": {\n        "other": 1\n    }\n}\n'
-    (host / ".mcp.json").write_bytes(original)
+    (project / ".mcp.json").write_bytes(original)
     # The composer takes its container as a keyword argument since
     # PLAN-0007 Phase 2; the stand-in accepts and ignores it.
     monkeypatch.setattr(mnt, "_mcp_insert_entries", lambda text, entries, **kw: (0, "XX"))
-    result = mnt.mount(host, today=MOUNT_DAY)
+    result = mnt.mount(project, today=MOUNT_DAY)
     record = mcp_record(result)
     assert record.reserialized is True
     assert record.insert is None
     assert record.written is True
-    data = mcp_entry(host)
+    data = mcp_entry(project)
     assert data["mcpServers"]["radialrig"] == ENTRY
     assert data["mcpServers"]["radialrig-write"] == WRITE_ENTRY
     assert data["mcpServers"]["other"] == 1
-    manifest = mnt.read_manifest(host)
+    manifest = mnt.read_manifest(project)
     entry = next(e for e in manifest["files"] if e["path"] == ".mcp.json")
     assert entry["reserialized"] is True
     assert "insert" not in entry
@@ -1128,19 +1129,19 @@ def test_the_insert_region_takes_a_key():
     text = '{\n  "mcpServers": {\n    "other": {"command": "x"}\n  }\n}\n'
     entry = {"command": "c", "args": []}
 
-    offset, region = mnt._mcp_insert_region(text, entry)
+    offset, region = mnt._mcp_insert_entries(text, {mnt.SERVER_KEY: entry})
     assert '"radialrig":' in region
-    assert mnt._mcp_insert_region(text, entry, key=mnt.SERVER_KEY,
-                                  container="mcpServers") == (offset, region)
+    assert mnt._mcp_insert_entries(text, {mnt.SERVER_KEY: entry},
+                                   container="mcpServers") == (offset, region)
 
-    named = mnt._mcp_insert_region(text, entry, key="radialrig-x")
+    named = mnt._mcp_insert_entries(text, {"radialrig-x": entry})
     assert named is not None
     assert '"radialrig-x":' in named[1]
     assert '"radialrig":' not in named[1]
     assert named[0] == offset
 
     # And the whole splice verifies against the object it promised.
-    spliced = mnt._splice_mcp(text, json.loads(text), entry, key="radialrig-x")
+    spliced = mnt._splice_mcp_entries(text, json.loads(text), {"radialrig-x": entry})
     assert spliced is not None
     loaded = json.loads(spliced[0])
     assert loaded["mcpServers"]["radialrig-x"] == entry
@@ -1148,42 +1149,42 @@ def test_the_insert_region_takes_a_key():
 
     # A container this file does not carry is inserted whole.
     bare = '{\n  "other": 1\n}\n'
-    found = mnt._mcp_insert_region(bare, entry, key="k", container="theirServers")
+    found = mnt._mcp_insert_entries(bare, {"k": entry}, container="theirServers")
     assert found is not None
     assert '"theirServers": {' in found[1]
 
 
-def test_the_recorded_region_appears_exactly_once(host):
-    (host / ".mcp.json").write_bytes(
+def test_the_recorded_region_appears_exactly_once(project):
+    (project / ".mcp.json").write_bytes(
         b'{\n  "mcpServers": {\n    "other": {"command": "x", "args": []}\n  }\n}\n'
     )
-    result = mnt.mount(host, today=MOUNT_DAY)
+    result = mnt.mount(project, today=MOUNT_DAY)
     record = mcp_record(result)
-    assert (host / ".mcp.json").read_bytes().count(record.insert.encode("utf-8")) == 1
+    assert (project / ".mcp.json").read_bytes().count(record.insert.encode("utf-8")) == 1
 
 
-def test_the_manifest_records_the_directories_the_mount_created(host):
-    mnt.mount(host, today=MOUNT_DAY)
-    manifest = mnt.read_manifest(host)
+def test_the_manifest_records_the_directories_the_mount_created(project):
+    mnt.mount(project, today=MOUNT_DAY)
+    manifest = mnt.read_manifest(project)
     assert manifest["dirs"] == [
         ".codex", ".radialrig", "docs", "docs/archive", "docs/decisions",
         "docs/plans", "docs/templates",
     ]
 
 
-def test_a_pre_existing_directory_is_not_recorded(host):
-    (host / "docs" / "plans").mkdir(parents=True)
-    result = mnt.mount(host, today=MOUNT_DAY)
+def test_a_pre_existing_directory_is_not_recorded(project):
+    (project / "docs" / "plans").mkdir(parents=True)
+    result = mnt.mount(project, today=MOUNT_DAY)
     assert "docs" not in result.dirs
     assert "docs/plans" not in result.dirs
     assert "docs/templates" in result.dirs
 
 
-def test_mount_plan_writes_nothing_and_matches_the_real_run(host):
-    before = tree(host)
-    planned = mnt.mount_plan(host, today=MOUNT_DAY)
-    assert tree(host) == before
-    real = mnt.mount(host, today=MOUNT_DAY)
+def test_mount_plan_writes_nothing_and_matches_the_real_run(project):
+    before = tree(project)
+    planned = mnt.mount_plan(project, today=MOUNT_DAY)
+    assert tree(project) == before
+    real = mnt.mount(project, today=MOUNT_DAY)
     assert planned.dispositions() == real.dispositions()
     assert {f.path: f.sha256 for f in planned.files} == {
         f.path: f.sha256 for f in real.files

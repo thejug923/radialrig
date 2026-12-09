@@ -38,9 +38,14 @@ from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     STORE_VAR,
     clear_store_env,
     command,
+    env,
     fake_client,
     roaming_config,
     run,
+)
+from radialrig.tests.test_manage_web import (  # noqa: F401 - helpers, by name
+    client_here,
+    roster_file,
 )
 from radialrig.tests.test_mount import _make_project
 
@@ -49,32 +54,6 @@ SCOPE = "page-scope"
 
 
 # --- fixtures ---------------------------------------------------------
-
-@pytest.fixture()
-def env(tmp_path, monkeypatch) -> dict:
-    """One fake client profile, in os.environ where the verbs read it.
-
-    The command surface passes no mapping of its own, so the injection
-    has to be the environment itself. The mapping carries both the
-    client and the roster, under this platform's own variables, which is
-    where a real machine keeps them too.
-    """
-    mapping = fake_client(tmp_path)
-    for name, value in mapping.items():
-        monkeypatch.setenv(name, value)
-    return mapping
-
-
-@pytest.fixture()
-def client_here(env) -> Path:
-    """The fake client's settings file, in the shape this machine's is."""
-    config = roaming_config(env)
-    config.write_bytes(CONFIG_HOSTS["no-servers"])
-    return config
-
-
-def roster_file(env: dict) -> Path:
-    return Path(env[STORE_VAR]) / "radialrig" / "roster.json"
 
 
 def body_of(env: dict) -> dict:

@@ -1,8 +1,8 @@
 r"""The projects roster: the one machine-level file this product keeps.
 
-PLAN-0008 Phase 3, and PLAN-0009 Phase 2 for the Linux row. Every other
-file radialrig writes lives inside a project or inside a client's own
-settings. A management surface cannot manage what it cannot list, so
+Every other file radialrig writes lives inside a project or inside a
+client's own settings. A management surface cannot manage what it
+cannot list, so
 this module owns one per-user file — `%APPDATA%\radialrig\roster.json`
 on Windows, `$XDG_DATA_HOME/radialrig/roster.json` on Linux — holding
 one entry per project root a verb has touched on this machine.
@@ -14,15 +14,15 @@ the client's own settings file, so an entry removed inside the client
 reads as a mismatch and never as connected. Losing the file costs the
 listing and nothing else — the next verb writes it back.
 
-Two rules shape every write. The first is constraint 5: a roster this
+Two rules shape every write. The first is that radialrig never
+overwrites or deletes a byte it did not write: a roster this
 build cannot read is never overwritten, not by a side entry and not by
 the drop-gone rewrite, because radialrig cannot prove it wrote those
 bytes. The file is recreated only when it is absent, which is the one
-loss case the plan authorizes. The second is best effort: `record_seen`
+loss case that rule allows. The second is best effort: `record_seen`
 never raises and never reports, so a roster failure cannot change a
-verb's exit code or its report. `record_seen` is public for that reason —
-the CLI verbs call it today and Phase 4's manage surface calls the same
-function.
+verb's exit code or its report. `record_seen` is public for that reason:
+the command line and the manage page both call it.
 
 The dependency runs one way: this module imports `mount`, `connect` and
 `skills`, and none of the three imports it as it loads. One function of
@@ -70,9 +70,9 @@ class Store:
 
 
 # A second operating system costs a row here and no branch anywhere
-# else, the way CLIENTS and HARNESSES carry their rows (PLAN-0009
-# constraint 3). The Linux row is the XDG rule spelled as data:
-# `$XDG_DATA_HOME` when set, else the literal default under `$HOME`.
+# else, the way CLIENTS and HARNESSES carry their rows. The Linux row is
+# the XDG rule spelled as data: `$XDG_DATA_HOME` when set, else the
+# literal default under `$HOME`.
 STORES: tuple[Store, ...] = (
     Store(
         platform="win32",
@@ -203,13 +203,14 @@ def _write(body: dict, *, env=None) -> None:
     drop-gone rewrite and a press's side entry run at once inside one
     process, and one shared temporary name would leave them writing over
     each other's bytes and replacing the roster with the mixture — a file
-    this build then cannot read, and constraint 5 forbids repairing. Any
+    this build then cannot read, and so may never overwrite. Any
     failure at any step leaves the old roster whole and the temporary
     file removed.
 
     The writable gate lives here rather than in the callers: every write
     path re-reads what is on disk and declines when the file is one this
-    build cannot read, so no caller can walk past constraint 5.
+    build cannot read, so no caller can overwrite bytes radialrig did not
+    write.
     """
     path = roster_path(env=env)
     if path is None:
@@ -244,8 +245,9 @@ def record_seen(root: Path, *, today: dt.date | None = None,
     in place. A new entry carries exactly `root` and `seen`, and is
     appended last.
 
-    The dry-run guard lives here so a caller stays one bare line. Both
-    surfaces call this: the CLI verbs, and Phase 4's manage surface.
+    The dry-run guard lives here so a caller stays one bare line. The
+    command line's verbs, the setup page and the manage page all call
+    this.
     """
     if dry_run:
         return
@@ -302,22 +304,21 @@ class ProjectState:
     skills: tuple[str, ...]    # sorted names any agent has, possibly empty
     # The client table name the connect record itself claims, whatever
     # the client's settings say about it: "" where there is no record,
-    # or where the record names no client this build's table carries
-    # (PLAN-0014 phase 3). `connected` answers whether the claim holds;
-    # this answers who it is about, so a mismatch can name the client
-    # whose settings drifted.
+    # or where the record names no client this build's table carries.
+    # `connected` answers whether the claim holds; this answers who it is
+    # about, so a mismatch can name the client whose settings drifted.
     claimed: str = ""
     # The same names, agent by agent: one pair per harness in map order,
     # the harness's name and the sorted names its record lists that
-    # still stand (PLAN-0015 phase 2). A skill installed for one agent
+    # still stand. A skill installed for one agent
     # and not another is a state a person chose, so the listing row, the
     # Status fact and the project page's lists all read this one tuple
     # rather than each folding the agents for itself. `skills` above is
     # its union, which is what the machine-readable line still prints.
     agents: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    # Whether an update would write something here (PLAN-0021 phase 1,
-    # Decided 6). `verify` leaves it False: the answer costs a read of
-    # the seed and of every skill, which the command line's listing does
+    # Whether an update would write something here. `verify` leaves it
+    # False: the answer costs a read of the seed and of every skill,
+    # which the command line's listing does
     # not pay; the manage page fills it from `update.behind` for the
     # projects it lists and reads it off this one state, so its listing
     # row and its project page agree with each other.
@@ -362,8 +363,8 @@ def _connection(root: Path) -> tuple[str, str]:
     The second is the record's own `client` value when it names a client
     this build's table carries, and "" otherwise — filled on the same
     read, before the checks that can turn the first answer into a
-    mismatch, so a mismatch still knows whose settings it is about
-    (PLAN-0014 phase 3). The record is parsed once for both.
+    mismatch, so a mismatch still knows whose settings it is about. The
+    record is parsed once for both.
     """
     body = cn.read_json(root / cn.CONNECT_REL)
     if body is cn.ABSENT:
@@ -380,7 +381,7 @@ def _connection(root: Path) -> tuple[str, str]:
         return CONNECTED_MISMATCH, client.name
     # Every entry the record claims, both servers on a record written
     # since the write server was registered and the read server alone on
-    # an older one (PLAN-0012 phase 1).
+    # an older one.
     entries = cn._recorded_entries(body)
     named = _named_copies(body)
     if not named or not entries:
@@ -441,11 +442,11 @@ def _skills(root: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
 def agents_agree(state: ProjectState) -> bool:
     """Whether every agent has the same skills, so one count tells it.
 
-    The rule both surfaces read (PLAN-0015 phase 2 prescription 5): the
-    command line's row and the page's Status fact say one count where
-    the lists match and one line per agent where they differ. A state
-    built without the per-agent pairs is read as agreeing, so a row
-    composed from the union alone still prints as it always has.
+    The rule both surfaces read: the command line's row and the page's
+    Status fact say one count where the lists match and one line per
+    agent where they differ. A state built without the per-agent pairs
+    is read as agreeing, so a row composed from the union alone prints
+    one count.
     """
     return len({names for _, names in state.agents}) <= 1
 
@@ -608,9 +609,9 @@ ROSTER_GONE = "ROSTER_GONE"          # verb: removed
 ROSTER_ORPHAN = "ROSTER_ORPHAN"      # verb: left
 ROSTER_UNPINNED = "ROSTER_UNPINNED"  # verb: left
 
-# The mismatch clause, on both surfaces (PLAN-0014 phase 3). A template
+# The mismatch clause, on both surfaces. A template
 # with the client's slot, filled from the client table at render time,
-# so no constant here names a client (constraint 5): the command line's
+# so no constant here names a client: the command line's
 # row says it as its connection facet and the manage page says it as
 # its connection fact, one sentence for one state. No period, because
 # the row joins its facets with semicolons and the page sets it beside
@@ -741,8 +742,8 @@ def _facts(state: ProjectState, trust=None) -> str:
     return "; ".join(facets)
 
 
-# Whether Codex trusts a project, as the command line's row says it
-# (PLAN-0026 phase 5). Codex loads a project's own servers only where it
+# Whether Codex trusts a project, as the command line's row says it.
+# Codex loads a project's own servers only where it
 # trusts the folder, so the untrusted row says what that costs. A
 # settings file that is missing or will not parse reads unknown, never
 # trusted.
@@ -841,9 +842,9 @@ def report_rows(states, found, trust=None) -> tuple[mnt.Disposition, ...]:
     render, so the column renderer needs nothing new. A mismatch row
     carries all three facets, not the mismatch alone, so the printed
     report and the machine-readable line say the same thing about the
-    same project. The command line passes `trust` (PLAN-0026 phase 5)
-    so its project rows also say whether Codex trusts each one; the
-    manage page passes none and its rows read as before.
+    same project. The command line passes `trust` so its project rows
+    also say whether Codex trusts each one; the manage page passes none
+    and its rows leave trust out.
     """
     rows: list[mnt.Disposition] = []
     for state in states:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from radialrig import authoring_server as a
 from radialrig import doc_txn as txn
 from radialrig import validate_docs as v
 from radialrig.doc_core import parse_frontmatter
+from radialrig.tests.helpers import blobs, isolate
 
 # Raised from 2,500 by owner ruling 2026-09-05, and to 4,000 by owner
 # ruling 2026-11-13 (SPEC-3, D-18 constraint 6).
@@ -73,24 +75,34 @@ def archived_text(rid: str, replaced_by: str = "none", last_verified: str = "202
     )
 
 
-@pytest.fixture()
-def corpus(tmp_path: Path, monkeypatch) -> Path:
-    """D-90 in force, D-91 depending on it. Committed."""
-    (tmp_path / "docs" / "decisions").mkdir(parents=True)
-    (tmp_path / "docs" / "archive").mkdir(parents=True)
-    write(tmp_path, "docs/decisions/D-90-test.md", record())
+@pytest.fixture(scope="module")
+def built_corpus(tmp_path_factory, empty_git_template) -> Path:
+    """The committed corpus, built once for the module; `corpus` copies it."""
+    root = tmp_path_factory.mktemp("authoring-corpus") / "corpus"
+    (root / "docs" / "decisions").mkdir(parents=True)
+    (root / "docs" / "archive").mkdir(parents=True)
+    write(root, "docs/decisions/D-90-test.md", record())
     write(
-        tmp_path, "docs/decisions/D-91-dependent.md",
+        root, "docs/decisions/D-91-dependent.md",
         record(
             rid="D-91", depends_on="D-90", ruling="Depends on D-90.",
             tail="\n## Why\n\nBecause D-90 says so.\n",
         ),
     )
-    for args in (
-        ["init", "-q", "-b", "master"], ["add", "-A"],
-        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"],
-    ):
-        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+    with pytest.MonkeyPatch.context() as mp:
+        isolate(mp, root.parent, empty_git_template)
+        for args in (
+            ["init", "-q", "-b", "master"], ["add", "-A"],
+            ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"],
+        ):
+            subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+    return root
+
+
+@pytest.fixture()
+def corpus(tmp_path: Path, monkeypatch, built_corpus) -> Path:
+    """D-90 in force, D-91 depending on it. Committed."""
+    shutil.copytree(built_corpus, tmp_path, dirs_exist_ok=True)
     monkeypatch.setattr(a, "ROOT", tmp_path)
     monkeypatch.setattr(a, "TODAY", TODAY)
     return tmp_path
@@ -121,14 +133,6 @@ def read(root: Path, rel: str) -> str:
 def fm(root: Path, rel: str) -> dict:
     parsed, _ = parse_frontmatter(read(root, rel))
     return parsed or {}
-
-
-def blobs(root: Path) -> dict[str, bytes]:
-    """Every byte under docs/, so a refusal can be shown to have moved none."""
-    return {
-        p.relative_to(root).as_posix(): p.read_bytes()
-        for p in sorted((root / "docs").rglob("*")) if p.is_file()
-    }
 
 
 # --- propose_record (SPEC-1 8.4) ---------------------------------------

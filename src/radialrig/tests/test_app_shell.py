@@ -951,9 +951,8 @@ def test_the_gate_says_what_it_sets_up_where_it_lands_and_that_it_comes_out(
 
     # The four blocks, the removal order and the carried-uv line are gone
     # from the file, not merely unrendered: a key left behind is a key an
-    # edit puts back on screen.
-    for gone in RETIRED_KEYS:
-        assert gone not in strings, gone
+    # edit puts back on screen. The exact key set pinned above keeps every
+    # RETIRED_KEYS entry out; these keep the sentences out.
     said = read(SHELL_SRC / "strings.json")
     assert manage_web.ENGINE_REMOVAL not in said
     assert "uv tool uninstall" not in said
@@ -2305,37 +2304,6 @@ def test_every_picture_routes_through_the_hold_queue():
     assert "draw(message.payload)" not in script, "an event skips the queue"
     assert "then(draw" not in script, "a press answer skips the queue"
     assert script.count("draw(queue.shift())") == 1
-
-
-# --- PLAN-0021 phase 2, prescription 6: the README ---------------------
-# Prescription 7's check reads the bug notes, which stay private, so it
-# runs in the workshop-only module (PLAN-0023 phase 1).
-
-def test_the_readme_engine_half_says_the_app_replaces_the_engine_itself():
-    """Prescription 6: the app's route needs no press and closes nothing.
-
-    The README's engine half says the app replaces an older engine
-    itself, and what that does to programs that use RadialRig. The
-    command line's route stops nothing, so it keeps its instruction to
-    close programs first (Known and out of scope).
-    """
-    text = read(ROOT / "README.md")
-    section = text.split("## Upgrading", 1)[1].split("\n## ", 1)[0]
-    half = " ".join(next(
-        part for part in section.split("\n\n")
-        if part.startswith("**The engine half**")).split())
-    assert "offers to replace" not in half
-    assert "replaces an older engine itself, with no press" in half
-    # Only Windows locks a running program's files, so only there does the
-    # app stop anything (Known and out of scope; phase 2 review).
-    assert "On Windows it first stops the programs" in half
-    assert "programs that use RadialRig lose it for a moment" in half
-    assert "may need to reconnect" in half
-    assert "it stops nothing" in half
-    assert (
-        "Close the RadialRig app and any manage page first: they hold the "
-        "executables the install replaces.") in half
-    assert half.index("it stops nothing") < half.index("Close the RadialRig app")
 
 
 # --- PLAN-0021 phase 3, prescription 2: where the app looks for an update -

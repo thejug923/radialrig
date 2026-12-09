@@ -1,13 +1,13 @@
 #!/bin/sh
-# The deb stand-in for NSIS_HOOK_POSTUNINSTALL — PLAN-0009 phase 4,
-# prescription 1.
+# The deb stand-in for NSIS_HOOK_POSTUNINSTALL, which dpkg runs after
+# the package's files are removed or replaced.
 #
 # On Windows that hook deletes the app's two own per-user directories
 # after the files are gone. This script cannot mirror that deletion:
 # it runs as root, once, for a package installed system-wide, and the
 # directories it would delete sit under each user's home. Reaching
 # into user homes from a maintainer script is exactly the shape
-# constraint 5 forbids — RadialRig never deletes a byte outside what
+# RadialRig forbids itself — it never deletes a byte outside what
 # this same process wrote — so nothing is deleted here.
 #
 # What this script can do is refuse to keep anything silently. On a

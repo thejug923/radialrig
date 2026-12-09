@@ -1,9 +1,9 @@
 """Umbrella command: `radialrig mount`, `unmount`, `upgrade`, `setup`.
 
-PLAN-0005 Phases 3 and 4. This module owns argument parsing, and the
-steps that unmount, unconnect, orphan removal and the two updates run,
-which the manage page's presses call too (PLAN-0025). Every verb, every
-path and every reason string comes from `radialrig.mount`, and every
+This module owns argument parsing, and the steps that unmount,
+unconnect, orphan removal and the two updates run, which the manage
+page's presses call too. Every verb, every path and every reason
+string comes from `radialrig.mount`, and every
 sentence around them from `radialrig.report`, so the local setup page
 renders the same content from the same functions rather than a copy of
 this text (D-34 point 3).
@@ -137,8 +137,6 @@ Exit code: 0 installed or removed, 3 something already stands at the
 target, 4 nothing to do, 5 something was left, 1 unreadable record.
 """
 
-ENGINE_HALF = report.ENGINE_HALF
-
 DRY_RUN_TAIL = report.DRY_RUN_TAIL
 
 OK = report.OK
@@ -147,19 +145,18 @@ REFUSED = report.REFUSED
 NOOP = report.NOOP
 PARTIAL = report.PARTIAL
 
-# The shared renderer. Kept as module names here because this module's
-# tests and Phase 3's callers reach for them by these names.
+# The shared renderer. Kept as a module name here because this module and
+# its tests reach for it by this name.
 render_block = report.render_block
 
 
 # What this run has printed through `_emit`. `main` clears it on entry
 # and reads it once the runner returns: a run that printed a report ends
-# on the engine line, and one that printed none does not (PLAN-0018
-# phase 1, Decided 1).
+# on the engine line, and one that printed none does not.
 _printed: list[str] = []
 
 # What this run said on stderr, through `_fail`, kept for the same event
-# the printed lines go into (PLAN-0018 phase 2).
+# the printed lines go into.
 _failed: list[str] = []
 
 
@@ -178,7 +175,7 @@ def _fail(message: str) -> int:
 
 def _record_run(args, argv: list[str], root, code: int | None = None, *,
                 error: BaseException | None = None) -> None:
-    """This run's one event (PLAN-0018 phase 2): the arguments as typed,
+    """This run's one event: the arguments as typed,
     the folder, the exit code, and every line `_emit` and `_fail` wrote.
     The log verb writes none, so reading the log never grows it."""
     if getattr(args, "command", None) == "log":
@@ -191,9 +188,9 @@ def _record_run(args, argv: list[str], root, code: int | None = None, *,
 
 
 # --- the steps the manage page shares ----------------------------------
-# PLAN-0025 phase 2, group 3. Unmount, unconnect, orphan removal and the
-# two updates each run as one step, which the verb and the manage page's
-# press both call: the step picks the rehearsal or the real run, calls
+# Unmount, unconnect, orphan removal and the two updates each run as one
+# step, which the verb and the manage page's press both call: the step
+# picks the rehearsal or the real run, calls
 # the engine, builds the report, prints it through the printer it is
 # given, keeps the roster's side entry after it, and picks the exit code.
 # What a surface makes of an error stays its own, so a step raises
@@ -299,9 +296,9 @@ def _cmd_unmount(args, root: Path) -> int:
 
 
 # --- upgrade ----------------------------------------------------------
-# The upgrade runs both kits in one step (PLAN-0021 phase 1; D-36 rule 2
-# as amended on 2026-10-02): the seeded files this project never edited,
-# then every skill it already has whose files are all in place and none
+# The upgrade runs both kits in one step (D-36 rule 2): the seeded files
+# this project never edited, then every skill it already has whose files
+# are all in place and none
 # edited, for each agent. It adds no skill and puts none back: a skill
 # one agent has that another lacks is a state a person chose, and the
 # report lists each agent's skills under that agent's label without a
@@ -609,10 +606,9 @@ def _cmd_projects(args, root: Path) -> int:
 # --- log --------------------------------------------------------------
 
 def _cmd_log(args, root: Path) -> int:
-    """Where the log is, and its last events (PLAN-0018 phase 2, Decided
-    5). Exit 0 with events printed, 4 when there is no log yet, 1 when
-    this platform has no folder for one. It writes no event of its own:
-    `_record_run` skips this verb."""
+    """Where the log is, and its last events. Exit 0 with events printed,
+    4 when there is no log yet, 1 when this platform has no folder for
+    one. It writes no event of its own: `_record_run` skips this verb."""
     path = al.log_path()
     if path is None:
         return _fail(report.LOG_NO_FOLDER)
@@ -643,10 +639,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subcommands = parser.add_subparsers(dest="command")
 
-    # PATH is a positional because these three verbs act on a project, and
+    # PATH is a positional because these verbs act on a project, and
     # the project is the direct object of the verb, the way `git init
-    # [directory]` takes one. `radialrig-validate --root` is a separate,
-    # already-shipped entry point and is not changed by this phase.
+    # [directory]` takes one. `radialrig-validate --root` is a separate
+    # entry point.
     def add_path(sub: argparse.ArgumentParser) -> None:
         sub.add_argument("path", nargs="?", default=".",
                          help="the project to act on (default: the working directory)")
@@ -818,7 +814,7 @@ def build_parser() -> argparse.ArgumentParser:
     manage_cmd.set_defaults(path=".")
 
     # log takes no PATH for the reason manage takes none: the log is
-    # this machine's, not one project's (PLAN-0018 phase 2).
+    # this machine's, not one project's.
     log_cmd = subcommands.add_parser(
         "log", help="where the log is, and its last 20 events")
     log_cmd.set_defaults(path=".")
@@ -920,22 +916,21 @@ def main(argv: list[str] | None = None) -> int:
         try:
             code = RUNNERS[args.command](args, root)
         except (OSError, mnt.WriteStopped, cn.WriteStopped) as exc:
-            # The last net (cli-connect-02): a file error no runner caught
+            # The last net: a file error no runner caught
             # is still one line on stderr, never a trace.
             code = _fail(str(exc))
     except Exception as exc:
         # A crash no net caught: the log keeps its traceback, and it goes
-        # on to the caller unchanged (PLAN-0018 phase 2).
+        # on to the caller unchanged.
         _record_run(args, argv, root, error=exc)
         raise
     if _printed:
-        # The engine line (PLAN-0018 phase 1): after a printed report,
-        # and only then. A page's own stream, the porcelain listing and
-        # the usage text never pass through `_emit`, so they end as they
-        # did.
+        # The engine line: after a printed report, and only then. A
+        # page's own stream, the porcelain listing and the usage text
+        # never pass through `_emit`, so they end without it.
         _emit([report.engine_line()])
     # The run's one event, once everything the person saw has been
-    # written (PLAN-0018 phase 2).
+    # written.
     _record_run(args, argv, root, code)
     return code
 

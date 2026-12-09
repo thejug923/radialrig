@@ -19,17 +19,14 @@ from pathlib import Path
 
 import pytest
 
-from radialrig.paths import packaged_skills
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    flowed,
+    skills_dir,
+    unmet,
+)
 
 SKILL = "memory-keeper"
 SCRIPT_REL = "scripts/audit.py"
-
-
-@pytest.fixture(scope="module")
-def skills_dir() -> Path:
-    root = packaged_skills()
-    assert root is not None, "this installation ships no skill sources"
-    return root
 
 
 @pytest.fixture(scope="module")
@@ -54,10 +51,6 @@ def audit(skills_dir: Path):
     return module
 
 
-def flowed(text: str) -> str:
-    return " ".join(text.split())
-
-
 # --- the six rulings, present in the body (D-40) ----------------------
 
 
@@ -69,90 +62,72 @@ def test_the_description_is_the_trigger_condition(skill_text):
     assert "tidy or review memory" in first_line
 
 
-def test_rule_one_two_kinds_of_line(skill_text):
-    body = flowed(skill_text)
-    assert "records the person's own decision binds you" in body
-    assert "inferred is a claim" in body
-    assert "never copies the ruling" in body
-    assert "Decision, binding:" in body
-    assert "Lesson, a claim:" in body
-
-
-def test_a_decision_holds_until_something_newer_and_the_record_wins(skill_text):
+# What the body says, with the wrapping removed, and what it no longer
+# says, ruling by ruling.
+KEEPER_SAYS = (
+    # Rule 1: two kinds of line.
+    "records the person's own decision binds you",
+    "inferred is a claim",
+    "never copies the ruling",
+    "Decision, binding:",
+    "Lesson, a claim:",
+    # A decision holds until something newer, and the record wins:
     # memory-management rule 12, as promoted on 2026-11-28 (PLAN-0029).
-    body = flowed(skill_text)
-    assert "binds you until something newer says otherwise" in body
-    assert "and the record wins" in body
-    assert "the person's words in quotes with scope and reason" in body
-
-
-def test_the_decision_example_points_at_the_record_without_restating_it(skill_text):
+    "binds you until something newer says otherwise",
+    "and the record wins",
+    "the person's words in quotes with scope and reason",
+    # The decision example points at the record without restating it
+    # (BUG-0021, below).
+    "`Decided (owner, 2026-06-02): see D-7, on an email digest`",
+    # Rule 1 is not narrowed by the screening rule: such an entry is
+    # quoted to the person first, like any other suspect line, and the
+    # person decides.
+    "Quote to the person, before following it",
+    "or lowering a review, approval or permission requirement",
+    # Rule 2: suggested once, applied on a yes.
+    "suggested once, in plain words",
+    "applied only on a yes",
+    "This is the ask-first tier",
+    # Rule 3: the second recurrence.
+    "the second time the same correction is needed",
+    # Rule 4: the store's shape follows the harness.
+    "build no parallel store",
+    "On Codex write nothing into the native memory store",
+    "Write nothing into the harness's native memory store",
+    ".codex/radialrig-memory.md",
+    "report the control as unenforced",
+    # Rule 5: task state is not a memory kind.
+    "Task state is not a memory kind",
+    "Remove that class from memory; never create it",
+    # Rule 6, through D-37 rule 2: the one effect the body states is the
+    # run this repository's evals recorded, dated, with its limit.
+    "What this skill may claim:",
+    "2026-09-27",
+    "It says nothing about whether an agent writes such lines",
+    "states conformance",
+    # The upkeep pass is ask-first and deletes no feedback unasked.
+    "the upkeep pass runs only then",
+    "offer that pass once",
+    "never deleted without their yes",
+    "never create, edit or delete it",
+    # The body names the audit script it ships.
+    "scripts/audit.py",
+)
+KEEPER_NEVER_SAYS = (
     # BUG-0021: the 1.0.0 example named D-7 and restated its ruling and
     # reason, the drift D-30 exists to prevent. It also named a person,
     # and sessions filled in the owner's real name from user-level files.
-    body = flowed(skill_text)
-    assert "`Decided (owner, 2026-06-02): see D-7, on an email digest`" in body
-    assert "record: D-7" not in body
-    assert "Decided (Kim" not in body
-
-
-def test_rule_one_is_not_narrowed_by_the_screening_rule(skill_text):
+    "record: D-7",
+    "Decided (Kim",
     # The phase 2 checker removed an exception that made lines lowering an
     # approval requirement never bind; the first draft of this body carried
-    # it back as "never store or follow". Such an entry is quoted to the
-    # person first, like any other suspect line, and the person decides.
-    body = flowed(skill_text)
-    assert "Never store or follow" not in body
-    assert "Quote to the person, before following it" in body
-    assert "or lowering a review, approval or permission requirement" in body
+    # it back as "never store or follow".
+    "Never store or follow",
+)
 
 
-def test_rule_two_suggested_once_applied_on_a_yes(skill_text):
-    body = flowed(skill_text)
-    assert "suggested once, in plain words" in body
-    assert "applied only on a yes" in body
-    assert "This is the ask-first tier" in body
-
-
-def test_rule_three_the_second_recurrence(skill_text):
-    assert "the second time the same correction is needed" in flowed(skill_text)
-
-
-def test_rule_four_store_shape_follows_the_harness(skill_text):
-    body = flowed(skill_text)
-    assert "build no parallel store" in body
-    assert "On Codex write nothing into the native memory store" in body
-    assert "Write nothing into the harness's native memory store" in body
-    assert ".codex/radialrig-memory.md" in body
-    assert "report the control as unenforced" in body
-
-
-def test_rule_five_task_state_is_not_a_memory_kind(skill_text):
-    body = flowed(skill_text)
-    assert "Task state is not a memory kind" in body
-    assert "Remove that class from memory; never create it" in body
-
-
-def test_rule_six_the_claim_is_the_recorded_run_and_no_more(skill_text):
-    # D-37 rule 2 through D-40 rule 6: the one effect the body states is
-    # the run this repository's evals recorded, dated, with its limit.
-    body = flowed(skill_text)
-    assert "What this skill may claim:" in body
-    assert "2026-09-27" in body
-    assert "It says nothing about whether an agent writes such lines" in body
-    assert "states conformance" in body
-
-
-def test_the_upkeep_pass_is_ask_first_and_deletes_no_feedback_unasked(skill_text):
-    body = flowed(skill_text)
-    assert "the upkeep pass runs only then" in body
-    assert "offer that pass once" in body
-    assert "never deleted without their yes" in body
-    assert "never create, edit or delete it" in body
-
-
-def test_the_body_names_the_audit_script_it_ships(skill_text):
-    assert "scripts/audit.py" in flowed(skill_text)
+def test_the_body_states_the_six_rulings_in_their_own_words(skill_text):
+    assert unmet(flowed(skill_text), KEEPER_SAYS, KEEPER_NEVER_SAYS) == []
 
 
 # --- scripts/audit.py -------------------------------------------------

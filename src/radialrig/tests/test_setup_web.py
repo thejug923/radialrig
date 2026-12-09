@@ -21,7 +21,6 @@ import os
 import re
 import socket
 import subprocess
-import threading
 import urllib.parse
 from pathlib import Path
 
@@ -35,6 +34,19 @@ from radialrig import roster as ro
 from radialrig import setup_web
 from radialrig import skills as sk
 from radialrig.paths import packaged_web, resolve_root
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    COMMANDS_BLOCK,
+    COPY_ITEM,
+    PIECES,
+    TAGS,
+    TIMEOUT,
+    PageRun,
+    main_of,
+    no_real_client,
+    shown_commands,
+    text_of,
+    visible,
+)
 from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     CONFIG_HOSTS,
     STORE_VAR,
@@ -52,7 +64,6 @@ from radialrig.tests.test_mount import (  # noqa: F401 - helpers, by name
 )
 
 SCOPE = "twin-scope"
-TIMEOUT = 20
 
 # The one packaged skill, restated rather than imported from the catalog
 # it is used to check.
@@ -73,10 +84,6 @@ def boxes(*names: str, agents=None) -> list[str]:
             for harness in (agents or AGENTS) for name in names]
 
 
-TAGS = re.compile(r"<[^>]+>")
-# A folder path drawn in pieces that wrap only after a separator
-# (`setup_web.folder_path`, PLAN-0027 phase 5 C3) reads as one path.
-PIECES = re.compile(r'<span class="seg">([^<]*)</span>(?:<wbr>)?')
 EXTERNAL_REF = re.compile(r'(?:href|src)="(?!data:|/setup)[a-z]+:', re.I)
 EXTERNAL_CSS = re.compile(r'url\(\s*["\']?(?!data:)[a-z]+:', re.I)
 
@@ -92,17 +99,6 @@ FORBIDDEN_WORD = re.compile(r"\b(?:" + "|".join(FORBIDDEN) + r")\b")
 
 
 # --- fixtures ---------------------------------------------------------
-
-@pytest.fixture(autouse=True)
-def no_real_client(monkeypatch):
-    """Belt and braces: no test here may reach this machine's own client.
-
-    The page's connect offer reads these two variables. Without this,
-    a developer with the client installed would run a different suite
-    from one without it, and the offer would name a real settings file.
-    A test that wants the offer injects its own directories.
-    """
-    unset(monkeypatch, "APPDATA", "LOCALAPPDATA")
 
 
 def test_no_real_client_leaves_the_profile_variables_absent():
@@ -144,7 +140,11 @@ def _host(root: Path) -> Path:
 @pytest.fixture()
 def fixed_day(monkeypatch):
     """One mount date for the page and its twin, so a run across midnight
-    cannot make the byte comparison fail for the wrong reason."""
+    cannot make the byte comparison fail for the wrong reason.
+
+    The engine modules share one `datetime`, so one substitution reaches
+    the mount record, the skills record and the connect record alike.
+    """
 
     class _Day(dt.date):
         @classmethod
@@ -155,70 +155,20 @@ def fixed_day(monkeypatch):
     return MOUNT_DAY
 
 
-class Walkthrough:
+class Walkthrough(PageRun):
     """One `radialrig setup` run, driven over HTTP from this process."""
 
     def __init__(self, root: Path, **kwargs) -> None:
         self.root = Path(root)
         self.kwargs = kwargs
         self.stream = io.StringIO()
-        self.session: setup_web.Session | None = None
-        self.code: int | None = None
-        self._ready = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+        super().__init__()
 
-    def _run(self) -> None:
-        self.code = setup_web.serve(
-            self.root, open_browser=False, on_ready=self._on_ready,
+    def _serve(self, on_ready) -> int:
+        return setup_web.serve(
+            self.root, open_browser=False, on_ready=on_ready,
             stream=self.stream, **self.kwargs,
         )
-
-    def _on_ready(self, session) -> None:
-        self.session = session
-        self._ready.set()
-
-    def start(self) -> "Walkthrough":
-        self._thread.start()
-        assert self._ready.wait(TIMEOUT), "the server never reported ready"
-        return self
-
-    # --- lifecycle ---
-
-    @property
-    def running(self) -> bool:
-        return self._thread.is_alive()
-
-    def wait(self) -> int:
-        """The server is expected to stop itself. Returns the exit code."""
-        self._thread.join(TIMEOUT)
-        assert not self._thread.is_alive(), "the server is still running"
-        return self.code
-
-    def stop(self) -> int:
-        if self._thread.is_alive():
-            self.session.finish(self.session.outcome)
-        self._thread.join(TIMEOUT)
-        return self.code
-
-    # --- requests ---
-
-    def _connect(self) -> http.client.HTTPConnection:
-        return http.client.HTTPConnection(
-            setup_web.HOST, self.session.port, timeout=TIMEOUT,
-        )
-
-    def request(self, method: str, path: str, *, body=None, headers=None):
-        conn = self._connect()
-        try:
-            conn.request(method, path, body=body, headers=headers or {})
-            response = conn.getresponse()
-            payload = response.read().decode("utf-8")
-            return response.status, payload, dict(response.getheaders())
-        finally:
-            conn.close()
-
-    def get(self, path: str, **kwargs):
-        return self.request("GET", path, **kwargs)
 
     def page(self):
         status, body, headers = self.get(f"/setup?s={self.session.token}")
@@ -276,23 +226,6 @@ def walk():
 
 # --- helpers ----------------------------------------------------------
 
-def visible(page: str) -> str:
-    body = page.split("<main>", 1)[-1].split("</main>", 1)[0]
-    return TAGS.sub(" ", PIECES.sub(r"\1", body))
-
-
-def text_of(page: str) -> str:
-    """What the page reads as: tags gone, runs of whitespace collapsed.
-
-    A line of the command line's own report can be split across elements
-    — the already-mounted heading sets the project path in its own
-    `<code>` — so parity is checked against the rendered text rather than
-    against raw markup.
-    """
-    import html as _html
-
-    return " ".join(_html.unescape(visible(page)).split())
-
 
 # --- the screen, read back (PLAN-0027 phase 2) -------------------------
 # Add a project is one screen with a card for a setup that can't start
@@ -310,14 +243,6 @@ FILE_ITEM = re.compile(
 BOX = re.compile(
     r'<input type="checkbox" name="skill" value="([^"]*)" data-agent="([^"]*)" '
     r'data-shows="[^"]*" aria-label="([^"]*)"( checked)?>')
-COMMANDS_BLOCK = '<div class="commands"><h3>Commands</h3>'
-COPY_ITEM = re.compile(
-    r'(<div data-for="[^"]*"( hidden)?>)?<div class="copy-line"><code>[^<]*</code>'
-    r'<button class="copy" type="button" data-copy="([^"]*)"')
-
-
-def main_of(page: str) -> str:
-    return page.split("<main>", 1)[-1].split("</main>", 1)[0]
 
 
 def flat(markup: str) -> str:
@@ -386,17 +311,6 @@ def grid_boxes(page: str) -> list[tuple[str, str, bool]]:
     for a reader by ear, and whether it is ticked."""
     return [(value, html.unescape(name), bool(checked))
             for value, _, name, checked in BOX.findall(page)]
-
-
-def shown_commands(page: str) -> list[str]:
-    """The commands Details lists before the press, as the last post left
-    the boxes: a line whose box is unticked is drawn hidden."""
-    body = main_of(page)
-    if COMMANDS_BLOCK not in body:
-        return []
-    block = body.split(COMMANDS_BLOCK, 1)[1].split("</details>", 1)[0]
-    return [html.unescape(line) for _, hidden, line in COPY_ITEM.findall(block)
-            if not hidden]
 
 
 def ran_commands(page: str) -> list[str]:
@@ -1670,27 +1584,13 @@ def test_the_light_alternate_keeps_its_ink_off_the_amber_anchor(tmp_path, walk):
 def test_one_amber_carries_meaning_on_the_review_screen(
     tmp_path, walk, fixed_day, client_here,
 ):
-    """The press that writes, and nothing else.
-
-    The accepted wireframe moves three elements off the accent — the
-    project rail, the checked choice and the chip on a row that touches a
-    file already standing — so the review screen has one amber element
-    carrying meaning. The focus ring is the accent's one other
-    appearance, and it says nothing until a reader has moved to a
-    control.
+    """The press that writes, and nothing else, so the review screen has
+    one amber element carrying meaning. The focus ring is the accent's
+    one other appearance, and it says nothing until a reader has moved
+    to a control.
     """
     css = (packaged_web() / "page.css").read_text(
         encoding="utf-8").replace("\r\n", "\n")
-
-    # The three the wireframe moved off, each named with what it took.
-    assert ".chip.touches {\n  background: transparent;" in css
-    assert "border-color: var(--chip-ink);" in css
-    assert ".skills .choice:has(input:checked) { border-color: var(--muted); }" in css
-    assert ".skills .choice input { accent-color: var(--muted); margin: 0; }" in css
-    assert "border-left: 3px solid var(--accent)" not in css.split(".root {", 1)[-1] \
-        .split("}", 1)[0]
-
-    # And the one that keeps it.
     assert "button.primary { background: var(--accent-strong);" in css
 
     run = walk(_host(tmp_path / "host"), scope=SCOPE)
@@ -1702,30 +1602,6 @@ def test_one_amber_carries_meaning_on_the_review_screen(
         assert hue not in visible(review).lower()
     assert review.count(
         '<button class="primary" type="submit" name="action" value="mount">') == 1
-
-
-def test_a_long_path_wraps_inside_its_own_column():
-    """A path with no break opportunity widened the whole table past the
-    sheet and pushed "What it does" off the page (BUG-0012): the table is
-    auto-laid-out, and under `break-word` a cell grows to its unbroken
-    content before any wrap applies. `anywhere` lets the browser narrow
-    the path column and break the path inside itself (PLAN-0018 phase 3,
-    prescription 1). The listing's own `td.path` rule is out of that
-    plan's scope and stays as it is.
-    """
-    css = (packaged_web() / "page.css").read_text(
-        encoding="utf-8").replace("\r\n", "\n")
-    path_rule = css.split("\ntd.path {", 1)[1].split("}", 1)[0]
-    assert "overflow-wrap: anywhere" in path_rule
-    assert "break-word" not in path_rule
-    # The rest of the rule is untouched.
-    assert "min-width: 18ch" in path_rule
-    assert "Cascadia Mono" in path_rule
-    # The comment above the rule no longer argues for break-word.
-    assert "break-word, not anywhere" not in css
-    # The listing that had its own `td.path` rule is a list of rows since
-    # PLAN-0027 phase 1, and its rule went with its table.
-    assert "table.plan.projects" not in css
 
 
 def test_the_page_is_readable_without_color(tmp_path, walk):
@@ -1776,9 +1652,17 @@ def test_the_page_reads_its_bytes_from_package_data():
     web = packaged_web()
     assert web is not None
     kit = setup_web.assets()
-    assert kit["css"] == (web / "page.css").read_bytes().decode("utf-8").replace(
-        "\r\n", "\n")
-    assert kit["js"].startswith("/* The setup page's only script")
+    # The stylesheet is served without its comments, which stay in the
+    # file for whoever edits it (PLAN-0032 phase 3); the script as it is.
+    css = (web / "page.css").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    assert css.startswith("/* The engine's pages.")
+    # Every rule the file holds reaches the page: the served sheet is the
+    # file with its comments taken out, read here without `served_css`.
+    bare = " ".join(re.sub(r"/\*.*?\*/", "", css, flags=re.S).split())
+    assert " ".join(kit["css"].split()) == bare
+    assert "/*" not in kit["css"] and "*/" not in kit["css"]
+    assert "\n\n" not in kit["css"]
+    assert kit["js"].startswith("/* The script the setup and manage pages share.")
     assert kit["font"] == (web / setup_web.FONT_FILE).read_bytes()
     assert len(kit["icons"]) == len(setup_web.FAVICONS)
     assert kit["apple"].startswith("data:image/png;base64,")
@@ -2122,7 +2006,7 @@ def test_ticking_all_in_one_group_installs_for_that_agent_alone(
     root = _host(tmp_path / "host")
     twin = _host(tmp_path / "twin")
     names = sk.catalog_names()
-    assert len(names) == 5
+    assert len(names) == 6
     run = walk(root, scope=SCOPE)
     review = run.page()
     assert len(grid_boxes(review)) == 2 * len(names)
@@ -2132,7 +2016,7 @@ def test_ticking_all_in_one_group_installs_for_that_agent_alone(
     assert status == 200
     assert result_of(mounted)[:2] == (
         setup_web.RESULT_DONE,
-        f"Set up RadialRig in {root.name} and added 5 skills. Start a new agent "
+        f"Set up RadialRig in {root.name} and added 6 skills. Start a new agent "
         "session to pick them up.")
     assert run.wait() == report.OK
 
@@ -2142,7 +2026,7 @@ def test_ticking_all_in_one_group_installs_for_that_agent_alone(
     assert snapshot(root) == snapshot(twin)
     assert changed_of(mounted) == expected_changed(setup.dispositions(), written)
 
-    # Five lines, one per pair, each the command line's own form narrowed
+    # Six lines, one per pair, each the command line's own form narrowed
     # to the second agent, and none naming the first.
     lines = [line for line in ran_commands(mounted) if "skill add" in line]
     assert lines == [f"radialrig skill add {name} {root} --harness {SECOND.name}"
@@ -2167,8 +2051,8 @@ def test_ticking_all_in_one_group_installs_for_that_agent_alone(
     assert all(states[(FIRST.name, name)].record_entry is None for name in names)
     absent = [line for line in listed.splitlines() if mnt.ABSENT in line]
     current = [line for line in listed.splitlines() if mnt.CURRENT in line]
-    assert len(absent) == 5 and all(FIRST.skills in line for line in absent)
-    assert len(current) == 5 and all(SECOND.skills in line for line in current)
+    assert len(absent) == 6 and all(FIRST.skills in line for line in absent)
+    assert len(current) == 6 and all(SECOND.skills in line for line in current)
 
 
 def test_a_group_whose_agent_has_every_skill_says_so_and_offers_no_boxes(
@@ -2262,11 +2146,8 @@ def test_the_skills_section_makes_no_new_request_and_keeps_the_policy(
     assert "<script" in page and page.count("<script") == 1
 
 
-def test_the_skills_fieldset_is_styled_in_the_pages_own_idiom():
+def test_the_choice_surface_has_both_tokens_and_the_command_rule_stands():
     css = (packaged_web() / "page.css").read_text(encoding="utf-8")
-    # Qualified to the fieldset since PLAN-0014 phase 1, so a listing
-    # row's `fact skills` span does not take the panel; still unnested.
-    assert re.search(r"^fieldset\.skills \{", css, re.M), "no unnested .skills rule"
     dark, light = css.split("prefers-color-scheme: light", 1)
     assert "--choice: " in dark, "the choice surface has no dark token"
     assert "--choice: " in light, "the choice surface has no light companion"

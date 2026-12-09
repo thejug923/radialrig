@@ -1,22 +1,27 @@
-/* The setup page's only script — PLAN-0005 Phase 4.
+/* The script the setup and manage pages share.
 
-   The page works without it: every control is a form the server answers.
-   This adds three conveniences and nothing that can change the outcome.
+   A page works without it: every control is a form the server answers.
+   This adds conveniences and nothing that can change the outcome.
 
-   1. Copy buttons for the next-step commands. The button is removed when
-      the browser has no clipboard API, so a dead control never shows.
-   2. A close beacon. Leaving the page tells the local server to stop, so
-      a walkthrough abandoned before the mount does not leave it running.
-      The server also stops on a terminal state and on Ctrl-C.
-   3. "Add all" at the head of a column of the skill grid on Add a
-      project, which ticks that agent's boxes and nothing else; the form
-      posts what is ticked. Details follows the boxes.
+   1. Copy buttons for the commands a page shows. The button is removed
+      when the browser has no clipboard API, so a dead control never shows.
+   2. Browse, which asks the desktop shell for its folder picker.
+   3. The press under the folder field, off until the field names a
+      folder, and the Details that holds the field, opened when a path
+      arrives in it.
+   4. On Add a project, the lines in Details follow the boxes, and "Add
+      all" at the head of a column of the skill grid ticks that agent's
+      boxes and nothing else; the form posts what is ticked.
+   5. Refresh, which brings Details back as the reader left it.
+   6. A close beacon. Leaving the page tells the local server to stop, so
+      a page abandoned part way does not leave it running. The server
+      also stops on a terminal state and on Ctrl-C.
 
    A page whose root carries a render id posts that id back with the
    close, so a server that stands rather than ends can tell a reload's
    close — sent by a document its own reload already replaced — from a
-   reader closing the page. A page with no such attribute posts the body
-   it has always posted, byte for byte. */
+   reader closing the page. A page with no such attribute posts the token
+   and the action alone. */
 
 (function () {
   "use strict";
@@ -65,11 +70,10 @@
   }
 
   /* The press under the folder field stays off until the field names a
-     folder (PLAN-0014 phase 1). The server renders it enabled, so a page
-     with no script keeps the bare submit it has always had, answered
-     with the listing; here the press follows the field's own `input`
-     event, which a typed path fires and the shell's picker dispatches
-     after writing the path it chose. */
+     folder. The server renders it enabled, so a page with no script
+     keeps a bare submit, answered with the listing; here the press
+     follows the field's own `input` event, which a typed path fires and
+     the shell's picker dispatches after writing the path it chose. */
   var field = document.getElementById("root");
   var press = field && field.form ? field.form.querySelector("button.primary") : null;
   if (field && press) {
@@ -81,7 +85,7 @@
   /* On Projects the field sits in Add a project's Details, closed until
      it is opened. The shell's menu can open the picker with it closed,
      and the path it writes would land out of sight, so a path arriving
-     opens the Details that holds the field (PLAN-0027 phase 5 review P1).
+     opens the Details that holds the field.
      A typed path arrives with it open already. */
   if (field && field.closest) {
     var holder = field.closest("details");
@@ -90,7 +94,7 @@
     }
   }
 
-  /* Add a project (PLAN-0027 phase 2). What Details lists follows the
+  /* Add a project. What Details lists follows the
      boxes: a skill's files and its command stand while its box is
      ticked, and the connection's while its box is. The server draws
      each line as the last post left the boxes and this keeps them in

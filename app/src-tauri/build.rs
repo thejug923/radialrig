@@ -1,4 +1,4 @@
-// D12: the app's two commands are declared here so that Tauri generates
+// The app's two commands are declared here so that Tauri generates
 // an allow-permission for each. Without the declaration the commands are
 // ungated and any document the window holds could invoke them; with it,
 // the capability file's local scope is what makes the engine's own page

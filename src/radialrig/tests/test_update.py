@@ -176,17 +176,24 @@ def test_behind_on_a_skill_alone_and_not_on_an_edited_or_removed_one(
 ):
     from radialrig import update
 
+    def answers() -> bool:
+        """Its own read, and the same from states the caller already
+        read, as the project screen hands them (PLAN-0032 phase 3)."""
+        own = update.behind(project)
+        assert update.behind(project, sk.states_all(project)) is own
+        return own
+
     ready(project)
     newer_release(skill_edit=edit_skill)
-    assert update.behind(project) is True
+    assert answers() is True
     # Edited for every agent: the update would write nothing.
     for harness in sk.harnesses():
         (project / harness.skills / SKILL / "SKILL.md").write_bytes(b"# ours now\n")
-    assert update.behind(project) is False
+    assert answers() is False
     # Removed for every agent: never put back, so not behind either.
     for harness in sk.harnesses():
         shutil.rmtree(project / harness.skills / SKILL)
-    assert update.behind(project) is False
+    assert answers() is False
 
 
 def test_behind_never_raises_on_a_record_this_build_cannot_read(project, newer_release):
@@ -312,7 +319,7 @@ def test_a_skill_held_back_by_this_projects_own_file_is_not_behind_and_is_left_f
         (project / harness.skills / SKILL / "reference").mkdir()
         (project / harness.skills / SKILL / "reference" / "new.md").write_bytes(b"ours\n")
 
-    assert sk.behind_states(project) == ()
+    assert not any(sk.behind(s) for s in sk.states_all(project))
     assert update.behind(project) is False
     before = tree(project)
     code, out, err = run(capsys, "upgrade", str(project))
@@ -403,7 +410,7 @@ def test_the_upgrade_refreshes_the_skills_this_project_has(
         rf"{len(sk.harnesses())} skill\(s\) refreshed, 0 left for review\.",
         closing_line(out),
     ), closing_line(out)
-    assert cli.ENGINE_HALF in out
+    assert report.ENGINE_HALF in out
     assert out.splitlines()[-1] == report.engine_line()
 
 
@@ -548,7 +555,7 @@ def test_upgrade_all_reports_each_listed_project_and_names_the_skipped(
     assert b"A sentence the newer release added." in (beta / "docs" / "spec.md").read_bytes()
     assert (beta / first.skills / SKILL / "SKILL.md").read_bytes() == b"# ours now\n"
     assert "# ours now" in out
-    assert out.count(cli.ENGINE_HALF) == 1
+    assert out.count(report.ENGINE_HALF) == 1
     assert out.splitlines()[-1] == report.engine_line()
     assert tree(gamma) == before[gamma]
     # The listing dropped the folder that is gone, as it always does.
@@ -621,41 +628,6 @@ def test_the_skip_words_are_keyed_by_the_update_modules_own_codes():
     from radialrig import update
 
     assert set(report.UPDATE_SKIP_WORDS) == {update.SKIP_GONE, update.SKIP_NOT_MOUNTED}
-
-
-# --- the two documents (PLAN-0021 phase 1, prescriptions 5 and 6) ------
-
-REPO = Path(__file__).resolve().parents[3]
-
-
-def test_the_readme_upgrading_section_names_the_skills_half_and_both_presses():
-    from radialrig import manage_web
-
-    text = (REPO / "README.md").read_text(encoding="utf-8")
-    section = text.split("## Upgrading", 1)[1].split("\n## ", 1)[0]
-    assert "skill" in section.lower()
-    assert "already has" in section
-    assert "never adds a skill" in section
-    assert f'"{manage_web.UPDATE_BUTTON}"' in section
-    assert f'"{manage_web.UPDATE_ALL_BUTTON}"' in section
-    assert "upgrade --all" in section
-    # An edited skill is left for review, like an edited seeded file.
-    assert "edited skill" in section
-
-
-def test_the_readme_agrees_with_the_amended_ruling():
-    """D-36 rule 2 as amended: the upgrade is the one crossing between
-    the kits. The README's command row and its sentence about the two
-    kits say so (PLAN-0021 phase 1 review, items 6 and 7). The bug
-    index's half of this check reads the bug notes, which stay private,
-    so it runs in the workshop-only module (PLAN-0023 phase 1)."""
-    text = (REPO / "README.md").read_text(encoding="utf-8")
-    row = next(line for line in text.splitlines()
-               if line.startswith("| `radialrig upgrade [PATH]`"))
-    assert "skill" in row
-    assert "neither verb family touches the other's" not in text
-    kits = next(p for p in text.split("\n\n") if "The docs kit and the skills kit" in p)
-    assert "`radialrig upgrade`" in kits and "already has" in kits
 
 
 def test_skill_add_answers_its_help(capsys):

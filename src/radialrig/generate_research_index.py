@@ -13,7 +13,7 @@ script prints each refusal and exits non-zero without writing.
 
 From a source checkout it also refreshes the packaged guidance copies
 under the package's data/ directory, which answer `get_guidance` on a host
-that carries no research tree (PLAN-0005 Phase 1 prescription 4).
+that carries no research tree.
 
 Run:  radialrig-index
 """
@@ -149,14 +149,15 @@ def main() -> None:
     if not (root / "research").is_dir():
         # A mounted host carries no research tree by design (D-32); refuse
         # in plain words rather than crash on the missing directory, and
-        # never create a directory in a host (constraint 5).
+        # never create a directory in a host.
         print(NO_TREE.format(root=root), file=sys.stderr)
         raise SystemExit(1)
     if not any(p.is_file() for p in (root / "research").rglob("guidance.md")):
         # A research/ directory with no guidance files is a project's own
         # tree, not this corpus: rendering here would fall back to the
         # packaged copies and overwrite the host's research/INDEX.md with
-        # a catalog of files the project does not hold (constraint 5).
+        # a catalog of files the project does not hold, and RadialRig never
+        # overwrites a byte it did not write.
         print(NO_GUIDANCE.format(root=root), file=sys.stderr)
         raise SystemExit(1)
     out = root / "research" / "INDEX.md"

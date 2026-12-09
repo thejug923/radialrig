@@ -1,6 +1,6 @@
 """`radialrig setup`: the guided installer, as a local web page.
 
-PLAN-0005 Phase 4. The page is the second install surface D-34 asks for,
+The page is the second install surface D-34 asks for,
 and it drives the same engine the command line drives: `is_mounted`,
 `read_manifest`, `mount_plan` and `mount` from `radialrig.mount`, with
 every verb, path and reason string rendered from `radialrig.report`. Neither surface holds
@@ -19,21 +19,19 @@ What the server is, exactly:
   inlined from package data, so the page makes no request of its own and
   the server can stop the moment the walkthrough ends.
 
-PLAN-0006 Phase 3 adds the second kit to the same page and to the same
-one press: a checkbox per packaged skill, unchecked to begin with. Since
-PLAN-0015 phase 3 there is a box per skill and agent, so a person
-installs a skill for one agent, the other, or both. The page gains no
+The second kit rides the same page and the same one press: a checkbox
+per packaged skill and agent, unchecked to begin with, so a person
+installs a skill for one agent, the other, or both. The page has no
 behavior the command line lacks — it sequences `mnt.mount` and then the
 skill kit's add per ticked pair, which is `radialrig mount` followed by
 `radialrig skill add <name> --harness <agent>`.
 
-PLAN-0027 phase 2 draws all of it as one screen, Add a project, which
+All of it is one screen, Add a project, which
 the app's page serves too: the folder in the heading, two sentences, the
 skill grid with a tick box per cell, the Connect box, the one press, and
 Details, which holds the two names, the files the press writes and every
 command it runs, in order. This module also holds the look every
-redesigned screen shares, which the manage page draws its own screens
-with.
+screen shares, which the manage page draws its own screens with.
 
 The process exit code is the outcome the page reached, over both kits:
 0 done, 3 a refusal that wrote nothing, 4 nothing to do, 5 something was
@@ -69,14 +67,13 @@ PAGE_PATH = "/setup"
 TOKEN_BYTES = 32
 MAX_BODY = 64 * 1024
 
-# The marker the review and already-mounted forms carry (PLAN-0017 phase
-# 4, setup-web-03). A post that carries it came from a form that drew the
-# boxes, so what it says about them — ticked or not — is what the reader
-# left. The refusal's Check again draws no box and carries no marker, and
-# says nothing about them.
+# The marker the ready and already-set-up forms carry. A post that
+# carries it came from a form that drew the boxes, so what it says about
+# them — ticked or not — is what the reader left. The refusal's Check
+# again draws no box and carries no marker, and says nothing about them.
 CHOICES_FIELD = "choices"
 
-# --- the render id (D8) -----------------------------------------------
+# --- the render id ----------------------------------------------------
 # A reload is not the page closing, but a browser cannot say so: the new
 # document's GET is served before the old document's `pagehide` fires its
 # close beacon, so a close always arrives last and a timer armed by it
@@ -95,12 +92,10 @@ CHOICES_FIELD = "choices"
 # otherwise a served-but-undelivered document would stale the one still
 # on screen and drop the only close this server will ever be sent.
 #
-# A close carrying no id at all is what a close has always been here, and
-# is honored unchanged: the desktop shell's own quiesce close posts none,
-# and neither does a probe typed at a terminal. The manage page carried
-# this apparatus first (PLAN-0008 phase 5); the setup page stands too,
-# between the review and the press, so it carries the same one
-# (PLAN-0017 phase 4, setup-web-05).
+# A close carrying no id at all is honored as a plain close: the desktop
+# shell's own quiesce close posts none, and neither does a probe typed at
+# a terminal. The setup page stands too, until its press, so it carries
+# the same apparatus as the manage page.
 RENDER_ATTR = "data-render"
 RENDER_FIELD = "render"
 
@@ -120,19 +115,15 @@ LAUNCH_SPENT = "spent"
 LAUNCH_INVALID = "invalid"
 
 # --- page copy --------------------------------------------------------
-# Every sentence this page says is a line of
-# `reports/ui-redesign-2026-11/wording.md`, where a change to a word is
-# made first (PLAN-0027). They are here, once, rather than inside the
+# Every sentence this page says is here, once, rather than inside the
 # builders below. Not one of them names a client, an agent or a skill: a
 # client's label arrives from the client table, an agent's from the
 # harness map and a skill's name from the catalog, so every line with one
 # in it is a template with a slot.
 
-# The masthead's brand, wording.md's shared chrome, the same on every
-# page this package serves (PLAN-0027 phase 2; it was "RadialRig Project
-# Setup" on this page alone). The endorsement reads on from the name,
-# inline, so the masthead says "RadialRig, a Radial 47 product"
-# (PLAN-0027 phase 4).
+# The masthead's brand, the same on every page this package serves. The
+# endorsement reads on from the name, inline, so the masthead says
+# "RadialRig, a Radial 47 product".
 TITLE = "RadialRig"
 ENDORSEMENT = ", a Radial 47 product"
 
@@ -145,7 +136,7 @@ GLYPH_STOP = "×"     # multiplication sign
 GLYPH_BACK = "←"     # leftwards arrow
 MIDDOT = "·"         # middle dot
 
-# The words every redesigned screen shares (wording.md section 2).
+# The words every screen shares.
 DETAILS_LABEL = "Details"
 COPY_LABEL = "Copy"
 SHOW_COMMANDS = "Show commands"
@@ -200,8 +191,7 @@ TAGS = {
     mnt.LEFT: TAG_KEPT,
 }
 
-# The skill grid (wording.md, Screen 3 "Skills"), which the project
-# screen and Add a project both draw.
+# The skill grid, which the project screen and Add a project both draw.
 SKILLS_HEAD = "Skills"
 ADD_ALL_LABEL = "Add all"
 ADD_ALL_NAME = "Add all skills for {agent}"
@@ -218,7 +208,7 @@ CELL_REASONS = {
     CELL_FILE: "A file is in the way",
 }
 
-# --- Add a project (wording.md, Screen 4) ------------------------------
+# --- Add a project ----------------------------------------------------
 
 # Ready to set up.
 SETUP_HEAD = "Set up RadialRig in {project}"
@@ -230,7 +220,7 @@ INTRO_KEEPS = "Your own files stay in place, and you can remove RadialRig later.
 SETUP_LABEL = "Set up project"
 CHECK_AGAIN_LABEL = "Check again"
 
-# The Connect box. Unticked to begin with (owner, 2026-11-20, issue #62):
+# The Connect box. Unticked to begin with:
 # the entries reach every session the client opens, and the sentence
 # under the box says so before it is ticked. The sessions it lists are
 # the one client's this build knows; a second client moves the list to
@@ -246,7 +236,7 @@ CONNECT_NAME_TAKEN = (
     "change Project name in Details, then press Refresh."
 )
 # The same, on a folder that is set up already, whose screen has no
-# Project name and no Refresh (PLAN-0027 phase 2 review F3).
+# Project name and no Refresh.
 CONNECT_NAME_TAKEN_SET_UP = (
     "{label} already has an entry under this project's name, so RadialRig "
     "can't connect it from here. Check Details to see what's in the way."
@@ -292,10 +282,10 @@ BLOCKED_SETTINGS = (
     "written."
 )
 BLOCKERS_HEAD = "What's in the way"
-# Details' reason for `.mcp.json`, the page's own (PLAN-0027 phase 2
-# review F6). The setup stops on that file when it isn't JSON, when it
-# isn't an object, when its servers aren't one, or when it is one file
-# on disk with another the setup writes; this says all of it, where the
+# Details' reason for `.mcp.json`, the page's own. The setup stops on
+# that file when it isn't JSON, when it isn't an object, when its servers
+# aren't one, or when it is one file on disk with another the setup
+# writes; this says all of it, where the
 # command line's reason names the first. That reason stays its own.
 MCP_REASON = (
     "this file isn't valid JSON, isn't laid out as settings, or is the same "
@@ -307,7 +297,7 @@ INSIDE_WHY = (
     "docs/decisions/{folder}/."
 )
 INSIDE_WHERE = "That project is at {path}"
-# The other way round (BUG-0024): the folder holds a set-up project.
+# The other way round: the folder holds a set-up project.
 HOLDS_SAID = (
     "{inner} is inside this folder and is already set up. Nothing was written.")
 HOLDS_WHY = (
@@ -371,8 +361,8 @@ BOTH_ONE = (
 BOTH_MANY = (
     "Start a new agent session for the skills, and fully quit and reopen "
     "{label} to use the connection.")
-# A setup whose first step ran and whose skills or connection did not
-# (PLAN-0027 phase 2 prescription 4): the line says what was set up and
+# A setup whose first step ran and whose skills or connection did not:
+# the line says what was set up and
 # what wasn't. A line saying nothing of a step was changed stands only
 # where that step refused, or failed and put back everything it wrote.
 SET_UP_NO_SKILLS = (
@@ -413,14 +403,14 @@ SKILLS_STOPPED = (
 # A ticked skill whose copy was edited after the screen was drawn: the
 # engine leaves it alone, and the line says so after whatever it added.
 KEPT_EDITED = "Left a skill copy you edited as it was."
-# The connection alone (wording.md, Screen 3's lines for the same press).
+# The connection alone, in the project screen's lines for the same press.
 CONNECTED_SAID = (
     "Connected {label}. Fully quit and reopen {label} to use the connection.")
 CONNECT_FAILED_SAID = "Couldn't connect {label}. Nothing was changed."
 CONNECT_STOPPED_SAID = (
     "Couldn't finish connecting {label}. Some of its settings may be left "
     "changed. Check Details for the list.")
-# After a press that connected while the client was open (BUG-0018). This
+# After a press that connected while the client was open. This
 # page has no Repair, so the line names where one is.
 # The project's screen in RadialRig, opened then, shows a lost link with
 # Repair on it, and Repair carries the before-press sentence.
@@ -442,16 +432,15 @@ CLOSED_RETRY = (
 # A stop the engine's own words say more about than the screen does.
 # The writers put back what they can on a file error and raise their
 # kit's own error, whose sentence names what could not be put back; the
-# page's outcome follows that sentence (PLAN-0016 phase 4, made exact by
-# PLAN-0017 phase 2). The manage page's own stop bodies still say this.
+# page's outcome follows that sentence. The manage page's own stop bodies
+# say this.
 PARTIAL_HEAD = "RadialRig stopped part way, and some of what it wrote may be left."
 # After a skill fault on the mount press the ticked connection is not
 # attempted. This sentence rides in the state's message for the activity
 # log; the screen says the same in its own result line.
 CONNECT_NOT_ATTEMPTED = "The registration was not attempted after that step."
 # How the engine ends a file error's sentence when nothing is left
-# changed (`mnt.stopped_sentence`), and how Details ends it instead
-# (PLAN-0027 phase 2 review F7).
+# changed (`mnt.stopped_sentence`), and how Details ends it instead.
 ENGINE_NO_WRITE = "; nothing was written"
 PAGE_NO_CHANGE = "; nothing was changed"
 
@@ -497,15 +486,15 @@ REFUSE_NOT_FOUND = (
     "Not found. {surface} serves one page and lists no directories."
 )
 # The generic boundary cannot know what the request wrote before it
-# failed, so it claims nothing about that (PLAN-0016 phase 4). Its last
-# slot names the log (PLAN-0018 phase 2), and is empty where this
-# platform keeps none, so the sentence reads as it always did there.
+# failed, so it claims nothing about that. Its last slot names the log,
+# and is empty where this platform keeps none, so the sentence ends at
+# the terminal there.
 INTERNAL = (
     "{surface} could not answer that request. The terminal that started "
     "{page} carries the detail.{log}"
 )
 
-# Where else to look (PLAN-0018 phase 2, BUG-0014). The refusal above
+# Where else to look. The refusal above
 # says it through its slot, after the terminal; the stop bodies below say
 # it as a line of their own, since a page carries no terminal to name.
 LOG_NOTE = "The log at {path} carries it too."
@@ -590,12 +579,11 @@ class PageState:
     # there is nothing to offer, which is what keeps the client's name
     # off a page that has no client behind it. After a press it is the
     # client the press connected, or one whose settings a connection that
-    # stopped partway left changed, with no rows (PLAN-0027 phase 2
-    # review F2).
+    # stopped partway left changed, with no rows.
     connect: tuple = ()
     client: object | None = None
     # What the screen needs to say a refusal or a partial result in its
-    # own words (PLAN-0027 phase 2). None of it changes what a press
+    # own words. None of it changes what a press
     # does: `why` is which refusal a CONFLICT state is, `parent` the
     # set-up project a refused folder is inside, `inner` the one a refused
     # folder holds, `withheld` the rows of a connection the plan refused
@@ -632,8 +620,8 @@ class Session:
         # never become a path fragment.
         self.skills: tuple = ()
         # The connect box, already filtered against the client table.
-        # Unticked to begin with, like the skills boxes (owner, 2026-11-20,
-        # issue #62): the client's entries reach every session it opens,
+        # Unticked to begin with, like the skills boxes: the client's
+        # entries reach every session it opens,
         # not just this project's, so the reader opts in after reading the
         # sentence that says so.
         self.connect: bool = False
@@ -718,7 +706,7 @@ class Session:
         a reader can see. An id that was never issued is stale for the
         same reason one that has been passed is — neither is the document
         standing now. An empty id is never stale: a close carrying none is
-        a close in the sense this page has always meant, and honoring it
+        a plain close, and honoring it
         is what the desktop shell's quiesce and a terminal probe both rely
         on.
         """
@@ -809,7 +797,7 @@ def _skill_plan(session: Session) -> tuple:
     The same composer the command line's --dry-run calls, and it raises
     the same refusals — which is why it runs before the mount does, so a
     blocked skill stops the whole press rather than half of it. One row
-    per path (PLAN-0015 constraint 4): an agent's record is one file
+    per path: an agent's record is one file
     however many skills the press names for that agent, and the engine
     reports it once per agent.
     """
@@ -846,7 +834,7 @@ def _add_checked(
     ticked box whose copy was edited posts like any other and is left
     alone; the finished page prints a command line per pair it wrote,
     not per pair it was asked for, so no line claims an add that never
-    happened (PLAN-0015 phase 3 prescription 2)."""
+    happened."""
     if plans is None:
         plans = _skill_plans(session)
     sk.write_add_plans(plans)
@@ -895,8 +883,7 @@ def _connect_plan(session: Session, client, *, drawn: bool = False) -> tuple:
     A press plans the connection only where its box is ticked. With
     `drawn`, the screen plans it as it is drawn, ticked or not, so a
     refusal stands in the box's place before any press rather than after
-    one (PLAN-0027 phase 2 review F1); the rows come back only where the
-    box is ticked, as they always have.
+    one; the rows come back only where the box is ticked.
     """
     if client is None or not (session.connect or drawn):
         return ()
@@ -907,7 +894,7 @@ def _connect_plan(session: Session, client, *, drawn: bool = False) -> tuple:
 def stopped_outcome(exc: BaseException) -> int:
     """The outcome a stop carries: PARTIAL when the writer's error, or
     the kit error wrapping it, names paths not put back; ERROR when the
-    tree stands as found (PLAN-0017 phase 2)."""
+    tree stands as found."""
     for candidate in (exc, exc.__cause__):
         if isinstance(candidate, (mnt.WriteStopped, cn.WriteStopped)):
             return report.PARTIAL if candidate.left else report.ERROR
@@ -930,7 +917,7 @@ def _connect_checked(
 
     A stop that left one of the client's own settings files changed
     still names the client, with no rows, so the after-press sentence
-    can ask whether it is open (PLAN-0027 phase 2 review F2). No line
+    can ask whether it is open. No line
     claims the connection from that: the rows are what a claim reads.
     """
     if client is None or not session.connect:
@@ -1068,13 +1055,13 @@ def compute_state(session: Session) -> PageState:
     try:
         if mnt.is_mounted(root):
             manifest = mnt.read_manifest(root)
-            # A mounted project used to be the end of the walkthrough.
-            # It still is, unless the screen draws a tick box for a skill
-            # this project does not already have, or a client on this
+            # A mounted project is the end of the walkthrough, unless the
+            # screen draws a tick box for a skill this project does not
+            # already have, or a client on this
             # machine is not registered with it: then there is one more
             # thing the page can do, and stopping would hide it. A skill
             # whose place is taken draws no box, so it keeps nothing
-            # standing (PLAN-0027 phase 2 review F4).
+            # standing.
             return PageState(
                 ALREADY, report.NOOP,
                 not _ticks(session, catalog) and client is None,
@@ -1126,7 +1113,7 @@ def perform_mount(session: Session) -> PageState:
     except cn.ConnectError as exc:
         # The offer could not be planned. The mount still runs, and the
         # engine's sentence rides to the page the way the skills press
-        # carries it (tests-06).
+        # carries it.
         client, failed = None, str(exc)
     try:
         result = mnt.mount(session.root, scope=session.scope, owner=session.owner)
@@ -1251,6 +1238,19 @@ APPLE_ICON = "apple-touch-icon.png"
 FONT_FILE = "fonts/SpaceGrotesk-Medium.woff2"
 
 
+# A comment in the stylesheet is for whoever edits page.css. Every
+# response carries the sheet inline, so it is served without them, and
+# without the blank lines they leave. page.css holds no string a `/*`
+# could open inside.
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+
+
+def served_css(css: str) -> str:
+    """page.css as every page carries it: no comments, no blank lines."""
+    lines = _CSS_COMMENT.sub("", css).split("\n")
+    return "".join(line.rstrip() + "\n" for line in lines if line.strip())
+
+
 @lru_cache(maxsize=1)
 def assets() -> dict:
     """Every byte the page carries, read once from package data.
@@ -1280,7 +1280,7 @@ def assets() -> dict:
         except OSError:
             return None
 
-    out["css"] = text("page.css")
+    out["css"] = served_css(text("page.css"))
     out["js"] = text("page.js")
     out["mark_dark"] = text("marks/radialrig-symbol-dark.svg").strip()
     out["mark_light"] = text("marks/radialrig-symbol-light.svg").strip()
@@ -1324,18 +1324,6 @@ def _attr(value) -> str:
     return html.escape(str(value), quote=True)
 
 
-def _chip(verb: str) -> str:
-    """An outlined chip marks a row that touches a file already standing.
-
-    Drawn by the manage page's plan and result tables, which stay until
-    PLAN-0027 phase 3 rebuilds them. Outlined rather than filled: the
-    screen's one amber is the press that writes.
-    """
-    touches = verb in (mnt.MERGED, mnt.APPENDED, mnt.CURRENT, mnt.LEFT)
-    cls = "chip touches" if touches else "chip"
-    return f'<span class="{cls}">{_esc(verb)}</span>'
-
-
 # The wrote-table's sentences for the codes the engine leaves empty.
 # On the command line "created <path>" is a whole line and needs no
 # tail; in a three-column table the empty cell reads as a hole. The page
@@ -1366,9 +1354,9 @@ def _worded(d, resolve) -> str:
 # path, a catalog name, an agent key or a client key made of these is the
 # same argument to cmd.exe and to bash, quoted or not.
 BARE_CHARS = "_./\\:~-"
-# The characters no one rule makes safe in both shells the page targets
-# (PLAN-0017 phase 4, setup-web-04). Double quotes stop cmd.exe splitting
-# on a space and do nothing more: `%` and `!` still expand inside them
+# The characters no one rule makes safe in both shells the page targets.
+# Double quotes stop cmd.exe splitting on a space and do nothing more:
+# `%` and `!` still expand inside them
 # there, `$` and a backtick still expand inside them in bash, a double
 # quote ends them, and each of `^ & | ; < > ' * ? ( )` means something to
 # one shell that a rule written for the other would leave bare.
@@ -1391,9 +1379,9 @@ def quoted(value: str) -> str:
     quote, a backtick, one of `$ % ^ & | ; < > ! ' * ? ( )` or a control
     character raises `Unquotable`: no one rule is safe for it in both
     shells, so every builder catches the raise and offers no copy line at
-    all rather than a line that runs something the reader did not type
-    (PLAN-0017 phase 4, setup-web-04). The manage page's command table
-    quotes its slots through this same function.
+    all rather than a line that runs something the reader did not type.
+    The manage page's command table quotes its slots through this same
+    function.
     """
     for ch in value:
         if ch in UNSAFE_CHARS or unicodedata.category(ch) == "Cc":
@@ -1423,7 +1411,7 @@ def mount_line(session: Session) -> str:
     slot goes through `quoted`: the project name starts as the folder's
     own name, so a folder with a space in it would otherwise put one into
     this line twice. A slot no quoting rule makes safe leaves no line at
-    all (setup-web-04).
+    all.
     """
     try:
         line = MOUNT_LINE.format(root=quoted(str(session.root)))
@@ -1437,9 +1425,9 @@ def mount_line(session: Session) -> str:
 
 
 def _command(text: str, *, name: str = "") -> str:
-    """The command frame the manage page's plan and result pages draw:
-    the line, and the button that copies it. `name` is the Copy button's
-    accessible name (PLAN-0014 phase 2)."""
+    """The command frame the manage page draws for a press that did not
+    run: the line, and the button that copies it. `name` is the Copy
+    button's accessible name."""
     named = f' aria-label="{_attr(name)}"' if name else ""
     return (
         f'<div class="cmd"><code>{_esc(text)}</code>'
@@ -1457,7 +1445,7 @@ def _form(session: Session, inner: str) -> str:
 
 
 def _choices() -> str:
-    """The marker a form that draws the boxes carries (setup-web-03).
+    """The marker a form that draws the boxes carries.
 
     Only the ready and already-set-up forms draw them, so only those two
     carry this; a refusal's form posts without it, and `_apply` then
@@ -1466,7 +1454,7 @@ def _choices() -> str:
     return f'<input type="hidden" name="{CHOICES_FIELD}" value="1">'
 
 
-# --- the look every redesigned screen shares (PLAN-0027) ---------------
+# --- the look every screen shares -------------------------------------
 # The pieces Projects, one project and Add a project are all drawn from:
 # a status as a mark and a word, a line a reader may copy, the one switch
 # for a screen's commands, the result line, and the skill grid's frame.
@@ -1508,10 +1496,10 @@ def show_commands() -> str:
 def result_line(tone: str, sentence: str, *, warning: str = "", check: str = "",
                 changed=(), notes=(), more: str = "") -> str:
     """The one line a press answers with, at the top of the screen it was
-    made on (PLAN-0027 phase 1 prescription 6).
+    made on.
 
     `tone` is `RESULT_DONE`, `RESULT_PARTLY` or `RESULT_FAILED`, and picks
-    the mark. `sentence` is the line from `wording.md`. `warning` is the
+    the mark. `sentence` is the line's own words. `warning` is the
     after-press sentence for a press that wrote the client's settings
     while it was open, and `check` the markup of the press it names, the
     manage page's Check again. Details opens on `notes`, each a sentence,
@@ -1586,7 +1574,7 @@ def skill_grid(heads: str, body: str) -> str:
     )
 
 
-# --- Add a project (PLAN-0027 phase 2) ---------------------------------
+# --- Add a project ----------------------------------------------------
 # One screen, served by `radialrig setup` and, inside the app, by the
 # manage page: a heading naming the folder, two sentences, the skill
 # grid, the Connect box, the one amber press, and Details. A folder that
@@ -1673,9 +1661,11 @@ def _closing(state: PageState, frame: Frame, said: str) -> str:
     return f'<p class="closing">{_esc(said)}</p>'
 
 
-def _is_set_up(session: Session) -> bool:
+def _is_set_up(root: Path) -> bool:
+    """Whether the folder carries its setup record, as `radialrig setup`
+    asks before it draws anything."""
     try:
-        return mnt.is_mounted(session.root)
+        return mnt.is_mounted(root)
     except OSError:
         return False
 
@@ -1735,10 +1725,7 @@ def _setup_grid(session: Session, catalog) -> tuple[str, tuple]:
         return "", ()
     harnesses = tuple(sk.HARNESSES.values())
     by = {(s.harness.name, s.name): s for s in catalog}
-    names: list[str] = []
-    for s in catalog:
-        if s.name not in names:
-            names.append(s.name)
+    names = list(dict.fromkeys(s.name for s in catalog))
     drawn: dict[tuple[str, str], tuple[str, str]] = {
         pair: _setup_cell(session, s) for pair, s in by.items()}
     body = ""
@@ -1790,7 +1777,7 @@ def _connect_key(client) -> str:
 
 
 def _running_before(client, paths) -> str:
-    """The before-press sentence while the client is open (BUG-0018)."""
+    """The before-press sentence while the client is open."""
     if not cn.is_running(client, paths):
         return ""
     return f'<p class="warn">{_esc(report.client_running_before(client))}</p>'
@@ -1951,7 +1938,7 @@ def press_commands(session: Session, state: PageState, boxes=None,
     Each is `(line, keys, shown)`: the boxes it follows, and whether the
     last post left one of them ticked. A line with no key always runs. A
     command with no safe spelling is left out rather than drawn as an
-    empty frame (setup-web-04).
+    empty frame.
     """
     out: list[tuple[str, tuple, bool]] = []
     if state.kind == REVIEW:
@@ -1983,9 +1970,8 @@ def ran_commands(session: Session, state: PageState) -> tuple[str, ...]:
     connection where it was made.
 
     A step that did not land earns no line, so no line claims an add or a
-    connection that never happened (PLAN-0015 phase 3 prescription 2), and
-    a command with no safe spelling is left out (setup-web-04). Running
-    these lines does what the press did.
+    connection that never happened, and a command with no safe spelling
+    is left out. Running these lines does what the press did.
     """
     out: list[str] = []
     if state.kind == MOUNTED:
@@ -2070,8 +2056,7 @@ def _review_body(session: Session, state: PageState, frame: Frame = PLAIN) -> st
         + offer.files
         + commands
     )
-    # The two sentences on lines of their own, as mockup 04-add-project
-    # sets them (PLAN-0027 phase 5).
+    # The two sentences on lines of their own.
     intro = (f"{_esc(INTRO_ADDS.format(agents=_agents_said()))}<br>\n"
              f"{_esc(INTRO_KEEPS)}")
     return (
@@ -2099,7 +2084,7 @@ def _review_body(session: Session, state: PageState, frame: Frame = PLAIN) -> st
 def _already_body(session: Session, state: PageState, frame: Frame = PLAIN) -> str:
     """A folder that is already set up: what it has, and what it can
     still be given from here, the skills it lacks or, when it has every
-    skill, the connection (PLAN-0027 phase 2 prescription 3)."""
+    skill, the connection."""
     grid, boxes = _setup_grid(session, state.catalog)
     only_connect = not boxes and state.client is not None
     offer = _offer(session, state, press=only_connect)
@@ -2107,7 +2092,7 @@ def _already_body(session: Session, state: PageState, frame: Frame = PLAIN) -> s
     commands = _command_items(
         press_commands(session, state, boxes, offer.client), always=only_connect)
     # A withheld connection's sentence sends the reader to Details, so
-    # Details stands for it even where nothing else is offered (review F3).
+    # Details stands for it even where nothing else is offered.
     details = _settings(
         (show_commands() if commands else "")
         + _file_items(session, state, boxes, offer)
@@ -2142,7 +2127,7 @@ def folder_path(path) -> str:
     Each piece up to and including a separator is one the line can't
     split, with a break offered after it, so "lap-notes" never wraps into
     "lap-" and "notes", which read as two names. A piece wider than the
-    whole line still wraps inside itself (PLAN-0027 phase 5, C3)."""
+    whole line still wraps inside itself."""
     pieces = [piece for piece in re.split(r"(?<=[\\/])", str(path)) if piece]
     return "<wbr>".join(f'<span class="seg">{_esc(piece)}</span>' for piece in pieces)
 
@@ -2156,8 +2141,7 @@ def stopped_card(frame: Frame, *, head: str, path, said: str,
     the way behind Details, and the next step. No control forces past a
     refusal, because the command line has none. The card is the state's
     whole message, so it is the live region too. `code` is a file name
-    the sentence holds, set as code there, as mockup 04-add-conflict sets
-    `.mcp.json` (PLAN-0027 phase 5, C2).
+    the sentence holds, such as `.mcp.json`, set as code there.
     """
     sentence = _esc(said)
     if code:
@@ -2187,7 +2171,7 @@ def _setup_word(session: Session) -> str:
     """The heading of a card: the setup it stopped, or, where the folder
     is set up already and the press was adding to it, the folder's name."""
     name = _project_word(session.root)
-    return name if _is_set_up(session) else SETUP_HEAD.format(project=name)
+    return name if _is_set_up(session.root) else SETUP_HEAD.format(project=name)
 
 
 def _check_again(session: Session) -> str:
@@ -2267,8 +2251,8 @@ def _engine_notes(state: PageState, *, log: bool) -> tuple[str, ...]:
     The engine ends a file error's sentence "nothing was written" both
     where the stop came before any write and where its writer put back
     every file it wrote, and the page can't tell the two apart. So
-    Details says "nothing was changed", which is true of both (PLAN-0027
-    phase 2 review F7). The log keeps the engine's words."""
+    Details says "nothing was changed", which is true of both. The log
+    keeps the engine's words."""
     said = state.message
     if said.endswith(CONNECT_NOT_ATTEMPTED):
         said = said[: -len(CONNECT_NOT_ATTEMPTED)].rstrip()
@@ -2300,10 +2284,10 @@ def _client_label(state: PageState) -> str:
 
 def _running_after(state: PageState, frame: Frame) -> str:
     """The after-press sentence, for a press that connected while the
-    client was open (BUG-0018): a restart alone can lose the change. The
+    client was open: a restart alone can lose the change. The
     same for a connection that stopped partway and left the client's
-    settings changed, which carries its client for this (PLAN-0027 phase
-    2 review F2), as the app asks of the same press."""
+    settings changed, which carries its client for this, as the app asks
+    of the same press."""
     client = state.client
     if client is None or not (state.connect or state.left):
         return ""
@@ -2336,8 +2320,8 @@ def setup_said(session: Session, state: PageState, *, switch: bool = True) -> Sa
     """What the Set up project press did, as one result line.
 
     The line says what was set up and, where the press's skills or its
-    connection did not land, what wasn't (PLAN-0027 phase 2 prescription
-    4). Details carries the next step with its command, every command the
+    connection did not land, what wasn't. Details carries the next step
+    with its command, every command the
     press ran, the engine's own sentence about a step that stopped, and
     every file the press changed. The app lands on the project's screen
     with this same line; that screen has its own Show commands box, so it
@@ -2376,13 +2360,14 @@ def setup_said(session: Session, state: PageState, *, switch: bool = True) -> Sa
     if not state.missed and state.outcome == report.PARTIAL:
         tone = RESULT_PARTLY
         sentence += " " + KEPT_EDITED
-    step, validate = report.next_step(session.root)
+    git = report.under_git(session.root)
+    step, validate = report.next_step(session.root, git)
     return Said(
         tone, sentence,
         notes=_engine_notes(state, log=bool(state.missed)),
         changed=_changed(state.dispositions, state.skills, state.connect),
         more=(f"<p>{_esc(step)}</p>" + copy_line(validate)
-              + _git_item(report.mount_git_line(session.root))
+              + _git_item(report.mount_git_line(session.root, git))
               + _ran_items(ran_commands(session, state), switch=switch)),
     )
 
@@ -2463,7 +2448,7 @@ def _added_body(session: Session, state: PageState, frame: Frame = PLAIN) -> str
 
 def log_said() -> str:
     """The log line as a paragraph of a stop body, or nothing where this
-    platform keeps no log (PLAN-0018 phase 2). The manage page's stop
+    platform keeps no log. The manage page's stop
     bodies draw it, so the sentence lives once."""
     line = log_line()
     return f'<p class="said">{_esc(line)}</p>' if line else ""
@@ -2510,8 +2495,8 @@ def document(
 
     Everything outside `<main>` is the same for every page this package
     serves — the same inlined kit, the same masthead, the same one
-    endorsement with the installed engine's stamp beside it (PLAN-0018
-    phase 1), the same script — so a second surface wraps its own body
+    endorsement with the installed engine's stamp beside it, the same
+    script — so a second surface wraps its own body
     in this rather than growing a second copy that can drift from it.
     """
     kit = assets()
@@ -2614,8 +2599,8 @@ class SetupHandler(BaseHTTPRequestHandler):
     # sentences rather than through a second copy of them.
     surface = SURFACE
     page_name = PAGE_NAME
-    # The log's name for this surface (PLAN-0018 phase 2), in the words
-    # Constraint 3 fixes; a subclass serving another page says its own.
+    # The log's name for this surface, in the log's fixed words; a
+    # subclass serving another page says its own.
     log_surface = al.SETUP_PAGE
     # How a row becomes a sentence in the log, for a state that carries
     # rows and no report lines of its own. The mount kit's table here;
@@ -2628,10 +2613,10 @@ class SetupHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # noqa: A003 - quiet by design
         return
 
-    # --- the log (PLAN-0018 phase 2) ------------------------------------
+    # --- the log ------------------------------------------------------
     # Every press leaves one event, and every error the boundary catches
     # leaves one with its traceback. Both are wrapped whole: the log is a
-    # trace of the page, never a condition on it (Invariant 1).
+    # trace of the page, never a condition on it.
 
     def _pressed(self, fields) -> str:
         """What this post pressed, for the log. Every post on this page
@@ -2755,7 +2740,7 @@ class SetupHandler(BaseHTTPRequestHandler):
         # The boxes are read only off a post from a form that drew them,
         # which is what the marker says. The refusal's Check again draws
         # none and carries no marker, so it says nothing about them and
-        # what the reader ticked before the refusal stands (setup-web-03).
+        # what the reader ticked before the refusal stands.
         if CHOICES_FIELD in fields:
             session.skills = _skill_pairs(fields.get("skill") or [])
             # The one connect box, filtered against the client table the
@@ -2871,7 +2856,7 @@ class SetupHandler(BaseHTTPRequestHandler):
         connection with bytes still arriving, which on Windows is a reset
         (WinError 10053) that can discard the answer already buffered on
         the client. So a refused post is read to its declared length
-        first, bounded by what this page ever accepts (tests-02).
+        first, bounded by what this page ever accepts.
         """
         self._read_form(min(max(length, 0), MAX_BODY))
 
@@ -2912,8 +2897,7 @@ class SetupHandler(BaseHTTPRequestHandler):
 
         if self._stale_close(fields):
             # A close from a document this session has already replaced —
-            # a reload's — is dropped and answered, and the server stands
-            # (setup-web-05).
+            # a reload's — is dropped and answered, and the server stands.
             return self._send(200, b"", "text/plain; charset=utf-8")
         action = (fields.get("action") or ["survey"])[0]
         if action == "close":
@@ -2946,8 +2930,11 @@ def run_server(httpd, session: Session, *, on_ready=None) -> int:
     Ctrl-C stops the server here and travels on to the caller, which owns
     the line it prints for one.
     """
+    # A twentieth of a second between checks for shutdown, not the half
+    # second the standard library waits: a stop then takes about 0.05 s.
     worker = threading.Thread(
-        target=httpd.serve_forever, name="radialrig-setup", daemon=True,
+        target=httpd.serve_forever, kwargs={"poll_interval": 0.05},
+        name="radialrig-setup", daemon=True,
     )
     worker.start()
 
@@ -2990,7 +2977,7 @@ def serve(
         return report.ERROR
     httpd.daemon_threads = True
     session.port = httpd.server_port
-    # The page's own two events (PLAN-0018 phase 2): serving, and
+    # The page's own two events: serving, and
     # stopped. The port and never the URL: the URL carries the launch
     # token.
     al.record(al.SETUP_PAGE, f"started on {HOST}:{session.port}", folder=str(root))

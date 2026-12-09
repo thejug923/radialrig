@@ -1,74 +1,83 @@
-# The desktop shell
+# The desktop app
 
-This directory holds the RadialRig desktop shell, a Radial 47
-product. The shell is a Tauri v2 window. The toolkit is pinned by
-PLAN-0008 constraint 11. The shell never bundles the engine
-(constraint 2). It installs the engine with uv, checking the package
-against a digest it carries first, starts it, and then shows the pages
-the engine itself serves.
+This folder holds the RadialRig desktop app, a Radial 47 product. It's
+a Tauri v2 window that never bundles the engine. Instead it checks the
+engine package against a checksum it carries, installs it with uv,
+starts it, and shows the pages the engine serves.
 
 ## What is here
 
-- `src/index.html` and `src/bootstrap.js` — the bootstrap screen.
-  This is the one screen the shell draws itself, because it runs
-  before there is an engine to draw anything. It shows the consent
-  gate, a progress line, and any stop the run reaches.
-- `src/strings.json` — every sentence the shell says. Three readers
-  share this one file: the Rust reads it with `serde_json`, the
-  bootstrap page fetches it, and the pytest hold reads it with
-  `json.loads`.
-- `src/bootstrap.json` — the pins. The uv version, the two archive
-  addresses, the archive checksum, the package source, the Python
-  pin, and the oldest engine this shell drives.
-- `src/styles.css`, `src/marks/`, `src/fonts/` — the paint and the
+- `src/index.html` and `src/bootstrap.js`: the first-run screen. It's
+  the only screen the app draws itself, since it runs before the engine
+  is installed. It lists what will be installed and waits for your
+  go-ahead, then shows the install's progress and any error that stops
+  it.
+- `src/strings.json`: every sentence the app shows, shared by the Rust
+  code, the first-run screen and the Python tests.
+- `src/bootstrap.json`: the pinned values. The uv version and the
+  addresses and checksums of its downloads, the engine package's
+  address and checksum, the Python version, and the oldest engine this
+  app works with.
+- `src/styles.css`, `src/marks/`, `src/fonts/`: the styling and the
   shipped assets. The colors are copied from
-  `src/radialrig/data/web/page.css` and a test holds them level.
-- `src-tauri/src/` — the Rust. `main.rs` builds the window,
-  `strings.rs` and `config.rs` read the two compiled-in files,
-  `bootstrap.rs` runs the install steps, `attach.rs` starts the
-  engine and follows the address it prints, and `picker.rs` is the
-  folder picker that writes a picked path into the engine page's
-  own folder field.
-- `src-tauri/` also holds the Tauri config, the capability file,
-  and the icon. The icon is the shipped 512 px dark rounded square
-  repacked into `icon.ico`, downscaled only (constraint 7).
+  `src/radialrig/data/web/page.css`, and a test keeps them in step.
+- `src-tauri/src/`, the Rust source:
+  - `main.rs` builds the window and wires the pieces together.
+  - `strings.rs` and `config.rs` read `strings.json` and
+    `bootstrap.json`, which are compiled into the app.
+  - `bootstrap.rs` runs the install steps.
+  - `attach.rs` starts the engine and opens the address it prints.
+  - `picker.rs` opens the folder picker and writes the chosen path into
+    the engine page's folder field.
+  - `holders.rs` finds and stops the programs holding the engine's
+    files, so the engine can be replaced while they run.
+  - `update.rs` checks for a newer release and installs it when you
+    confirm.
+  - `removal.rs` runs when the app is uninstalled on Windows, and
+    removes the one Path entry the app added.
+- `src-tauri/installer/`: the Windows installer hooks and signing
+  script, and the deb package's remove scripts.
+- `src-tauri/` also holds the Tauri config, the capability file, and
+  the icons.
 
-## The pytest hold
+## Tests
 
-`src/radialrig/tests/test_app_shell.py` checks this tree from the
-outside. It pins the key set of `strings.json`, sweeps every
-sentence for the words the brand forbids, checks the pins, holds
-the window name level across the four files Tauri needs it in, and
-checks that no color is invented for this window. Run it with the
-rest of the suite:
+`src/radialrig/tests/test_app_shell.py` checks this folder from the
+outside. It checks the keys and wording in `strings.json`, checks
+`bootstrap.json`, makes sure the window name matches across the four
+files Tauri needs it in, and makes sure the window uses only colors
+from `page.css`. Run it with the rest of the Python suite:
 
 ```
 uv run --no-sync --with pytest pytest -q
 ```
 
+Run the Rust tests with `cargo test` from `src-tauri/`.
+
 ## Toolchain
 
-- Rust and cargo (built with rustc 1.97.0).
-- tauri-cli v2 (`cargo install tauri-cli --version "^2"`; built
-  with v2.11.4).
-- Visual Studio Build Tools with the Windows SDK (the MSVC
-  linker).
-- WebView2 runtime. Windows 11 already ships it.
-- NSIS. The Tauri bundler downloads it on first build, so there is
+- Rust and cargo.
+- tauri-cli v2 (`cargo install tauri-cli --version "^2"`).
+- On Windows, Visual Studio Build Tools with the Windows SDK, for the
+  MSVC linker, and the WebView2 runtime, which Windows 11 already ships.
+- NSIS. The Tauri bundler downloads it on the first build, so there is
   no separate install.
 
 ## Build
 
-Run from this directory:
+Run from this folder:
 
 ```
 cargo tauri build
 ```
 
-The per-user NSIS installer, signed through `installer/sign.ps1`, lands
-at `src-tauri/target/release/bundle/nsis/RadialRig_<version>_x64-setup.exe`.
-It installs under `%LOCALAPPDATA%` and asks for no admin rights
-(constraint 4). That signing step needs the Windows SDK, the Microsoft
-client library and an `az login`; `reports/signing-runbook-2026-09-03.md`
-names all three and the build stops with one sentence when any is
-missing.
+The per-user Windows installer, signed through `installer/sign.ps1`,
+lands at `src-tauri/target/release/bundle/nsis/RadialRig_<version>_x64-setup.exe`.
+It installs under `%LOCALAPPDATA%` and asks for no admin rights. The
+signing step needs the Windows SDK, Microsoft's Artifact Signing client
+library and an `az login`, and the build stops with one sentence when
+any of them is missing. [FORKING.md](../FORKING.md) says how to sign
+with your own account or build unsigned.
+
+The Linux deb and AppImage are built by
+`.github/workflows/release-linux.yml`.

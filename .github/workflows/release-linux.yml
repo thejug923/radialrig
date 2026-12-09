@@ -1,6 +1,6 @@
 name: release-linux
 
-# PLAN-0009 phase 4, prescriptions 1 and 2: the AppImage and the deb,
+# The AppImage and the deb,
 # built inside a ubuntu:22.04 container on whichever runner is current,
 # never on the ubuntu-22.04 runner image. The container sets the glibc
 # floor, so the assets serve both first targets and the floor stops
@@ -28,7 +28,7 @@ on:
       - ".github/workflows/release-linux.yml"
 
 # The same file runs in the private workshop and in the public
-# repository, whose pull requests target `main` (PLAN-0023). The two
+# repository, whose pull requests target `main`. The two
 # cache steps run only when GitHub reports the repository private,
 # because a public repository's caches can be restored by any run there,
 # a fork's pull request included. A payload without the field reads as
@@ -66,7 +66,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # The installer is fetched at one rustup version from the official
       # distribution host and checked against the sha256 published
-      # beside it before it runs (2026-09-27 review, A-13), the same
+      # beside it before it runs, the same
       # shape as the GTK plugin step below. A mismatch fails the step.
       # To move the pin, read the version from
       # https://static.rust-lang.org/rustup/release-stable.toml, then
@@ -116,7 +116,7 @@ jobs:
             app/src-tauri/target
           key: cargo-ubuntu2204-${{ hashFiles('app/src-tauri/Cargo.lock') }}
           restore-keys: cargo-ubuntu2204-
-      # Issue 18. linuxdeploy copies the container's libwayland (1.20)
+      # linuxdeploy copies the container's libwayland (1.20)
       # into usr/lib, AppRun puts that directory first on the library
       # path, and host Mesa built against a newer wayland fails to load.
       # WebKit then aborts on every rolling distribution. libwayland
@@ -131,7 +131,7 @@ jobs:
       #
       # The script is fetched at one commit and checked against the
       # sha256 recorded here before anything is appended to it or made
-      # executable (PLAN-0017 phase 6, release-ci-01): it runs with the
+      # executable: it runs with the
       # AppDir open, and every digest this workflow records is computed
       # after it has run, so nothing downstream could catch a changed
       # script. A mismatch fails the step. To move the pin, read the
@@ -149,7 +149,7 @@ jobs:
           echo "$GTK_PLUGIN_SHA256  $CACHE/linuxdeploy-plugin-gtk.sh" | sha256sum -c -
           cat >> "$CACHE/linuxdeploy-plugin-gtk.sh" <<'PATCH'
 
-          # RadialRig issue 18: the host graphics stack supplies wayland.
+          # RadialRig: the host graphics stack supplies wayland.
           # A bundled copy older than the host Mesa breaks EGL.
           rm -fv "${APPDIR:?}"/usr/lib/libwayland-*.so*
           PATCH
@@ -157,7 +157,7 @@ jobs:
       - name: Build the two bundles
         working-directory: app/src-tauri
         run: cargo tauri build --bundles appimage,deb
-      # Issue 18 regression guard. Extract the built image, print
+      # The libwayland regression guard. Extract the built image, print
       # usr/lib, and fail if any libwayland file is inside. This catches
       # the regression in CI without an Arch machine.
       - name: Refuse an AppImage that carries libwayland
@@ -182,8 +182,8 @@ jobs:
       # built-from.json records the commit this run built from and the
       # engine pin that commit carries, and the checksums cover it. The
       # release script refuses bundles whose record is not the commit
-      # being released (PLAN-0022 phase 1): v0.1.7 shipped bundles from
-      # an older commit, pinned to a wheel it was not released with.
+      # being released, so a release never ships bundles from an older
+      # commit, pinned to a wheel it was not released with.
       - name: Collect the assets and their digests
         run: |
           VERSION=$(jq -r .version app/src-tauri/tauri.conf.json)

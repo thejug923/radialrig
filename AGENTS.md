@@ -52,9 +52,10 @@ not as a file to open.
   when the tools are absent. Load the guidance a trigger matches and
   stop (D-31).
 - `src/radialrig/validate_docs.py` — mechanical checks (C1–C7).
-- `README.md` — written for people: installing a release, the fork-only
-  rule, and the values a fork changes to make the build its own. Open it
-  when the task is a fork's own build.
+- `README.md` — written for people: installing a release and the
+  fork-only rule.
+- `FORKING.md` — the values a fork changes to make the build its own.
+  Open it when the task is a fork's own build.
 
 ## Checks before a merge
 

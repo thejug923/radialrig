@@ -1,4 +1,4 @@
-//! U5 `removal.rs`: taking back the one Path entry this app ever added.
+//! `removal.rs`: taking back the one Path entry this app ever added.
 //!
 //! The uninstaller runs this before it deletes anything, by starting the
 //! app's own binary with one hidden flag. There is no window and no
@@ -15,8 +15,8 @@
 //! two remainders — the one cut from the value on this machine and the
 //! one cut from the value this app wrote — differ by a single byte, then
 //! something else edited the Path after this app wrote it, and cutting a
-//! span out of a value we no longer recognise is exactly what constraint
-//! 5 forbids. That case refuses and says so.
+//! span out of a value we no longer recognise would write over bytes
+//! this app did not write. That case refuses and says so.
 
 use std::path::{Path, PathBuf};
 
@@ -129,7 +129,7 @@ fn locate(value: &str, dir: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// U5's table: one outcome, one key.
+/// The outcome table: one outcome, one key.
 fn key_of(outcome: &Removal) -> &'static str {
     match outcome {
         Removal::NoRecord => strings::UNINSTALL_PATH_ABSENT,
@@ -164,7 +164,7 @@ fn said<'a>(words: &'a strings::Words, key: &str) -> &'a str {
 /// `main` out of the same context the window runs on, so it is the
 /// directory name `app_data_dir()` resolves under `%APPDATA%`. A build
 /// made under another identifier with `--config` reads its own record
-/// and never this app's (PLAN-0021 phase 2, prescription 1).
+/// and never this app's.
 fn record_at(identifier: &str) -> Option<PathBuf> {
     std::env::var("APPDATA")
         .ok()
@@ -201,8 +201,8 @@ pub fn run(identifier: &str, quiet: bool) -> i32 {
         .and_then(|at| std::fs::read_to_string(at).ok())
         .and_then(|text| bootstrap::parse_record(&text));
 
-    // The record is resolved first, and a run without one ends here. U5:
-    // with no record, nothing is read from the Path. Reading the value
+    // The record is resolved first, and a run without one ends here.
+    // With no record, nothing is read from the Path. Reading the value
     // anyway would put this flow one edit away from acting on a segment
     // it never wrote, and there is nothing it could do with what it read.
     let record = match record {
@@ -216,7 +216,7 @@ pub fn run(identifier: &str, quiet: bool) -> i32 {
     };
 
     // The read's own failure is the one sentence that says the read did
-    // not work; a write that refuses later says its own (app-shell-02).
+    // not work; a write that refuses later says its own.
     let (key, detail, code) = match bootstrap::read_user_path() {
         Err(_) => (strings::UNINSTALL_PATH_ERROR, String::new(), STOPPED),
         Ok((kind, value)) => {
@@ -267,8 +267,8 @@ fn after_take(record: &PathRecord, wrote: Result<(), ()>) -> (&'static str, Stri
 /// the read returned. Deleting the value entity is refused: the reader
 /// this flow uses cannot tell a missing value from an existing empty one,
 /// so a record of a segment is never proof that this app created the
-/// value it sat in, and removing an entity on that guess is the shape
-/// constraint 5 forbids.
+/// value it sat in, and removing an entity on that guess could remove
+/// something this app did not write.
 fn take(kind: u32, value: &str) -> Result<(), ()> {
     bootstrap::write_user_path(kind, value).map_err(|_| ())?;
     bootstrap::announce();
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn the_record_is_read_under_the_identifier_it_is_given() {
-        // PLAN-0021 phase 2, prescription 1. A proof build's identifier
+        // A proof build's identifier
         // names its own folder, and nothing of the shipped one is left in
         // the path it reads.
         let data = Path::new("scratch-profile").join("Roaming");
@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn a_write_that_did_not_take_names_the_entry_it_left() {
-        // app-shell-02. The read worked and the decision was to take the
+        // The read worked and the decision was to take the
         // entry out; the one write refused. That is not a read failure,
         // and the entry is still on the Path with nothing else on the
         // machine naming it once the uninstaller deletes the record, so
@@ -530,7 +530,7 @@ mod tests {
         assert!(words.uninstall_notice.contains("{detail}"));
     }
 
-    // The notice under every line, as the box says it (PLAN-0027 phase 4).
+    // The notice under every line, as the box says it.
     // It must be true both for someone who followed Remove RadialRig's
     // steps, where this uninstall is the last one and the engine, uv and
     // its Python are already gone, and for someone who uninstalled the app

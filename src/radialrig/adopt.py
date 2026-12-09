@@ -1,6 +1,6 @@
 """The adopt flow: rebuild a lost mount record from standing files.
 
-BUG-0001. A project whose `.radialrig/mount.json` is gone while the
+A project whose `.radialrig/mount.json` is gone while the
 seeded files stand is outside the verb lifecycle: mount refuses on the
 standing files, unmount and upgrade refuse on the missing record. This
 module writes a fresh record for such a project, and it writes only the
@@ -10,8 +10,7 @@ The record is rebuilt from evidence, never from a claim. A path is
 recorded as the mount's own only when its bytes match what this build's
 seed would have written, proven by hash; every other adopted path is
 recorded as this project's own, which unmount never deletes and upgrade
-never silently rewrites. This is constraint 5's boundary for adopt, the
-owner's ruling of 2026-08-22 (PLAN-0008).
+never silently rewrites.
 
 The seed carries tokens — scope, owner, date — so the comparison needs
 the original mount's values. Adopt recovers the date from the standing
@@ -115,7 +114,7 @@ def _adopt_created(target: Path, entry: mnt.SeedEntry, context: dict[str, str]):
         return None, mnt.Disposition(entry.rel, mnt.ABSENT, mnt.ADOPT_ABSENT)
     data = mnt._render(entry.source, context) if entry.source else b""
     seed_hash = mnt._sha256(data)
-    # As it stands, or with CRLF read as LF (BUG-0011): a checkout that
+    # As it stands, or with CRLF read as LF: a checkout that
     # rewrote the endings and changed no word is the mount's own file.
     matched = mnt.matches_recorded(target.read_bytes(), seed_hash)
     # The recorded hash is the seed's, never the standing file's: a file
@@ -145,7 +144,7 @@ def _adopt_agents(target: Path, context: dict[str, str], rel: str = mnt.AGENTS_R
     section = mnt._section_bytes(context, rel)
     start, end = found
     # The section is the seed's as it stands, or with CRLF read as LF
-    # after a checkout rewrote the endings (BUG-0011). The prefix check
+    # after a checkout rewrote the endings. The prefix check
     # reads the same way. The recorded hash is the LF digest, as every
     # record keeps it, so a later checkout that puts LF back still
     # matches; the file's own bytes are what unmount finds standing.
@@ -191,7 +190,7 @@ def _adopt_mcp(target: Path):
     if servers[mnt.SERVER_KEY] == entry:
         # The keys are claimed only on the same proof every other claim
         # takes: the whole file matches a file a mount creates fresh, as
-        # it stands or with CRLF read as LF (BUG-0011). Two such files
+        # it stands or with CRLF read as LF. Two such files
         # exist: the one written today,
         # holding both servers, and the one a mount wrote before the
         # write server was registered, holding the read server alone.
@@ -220,7 +219,7 @@ def _adopt_mcp(target: Path):
         return recorded, mnt.Disposition(rel, mnt.LEFT, mnt.ADOPT_MCP_UNPROVEN)
     # A key this shape did not write is the project's own: the record
     # marks it host-owned, and unmount leaves it standing. The hash is
-    # the LF digest, as every record keeps it (BUG-0011).
+    # the LF digest, as every record keeps it.
     recorded = mnt.WrittenFile(
         path=rel, mode=mnt.MERGED, sha256=mnt._sha256(mnt._lf(raw)),
         file_created=False, keys=(), written=False,
@@ -237,7 +236,7 @@ def adopt_plan(
 ) -> AdoptPlan:
     """What `adopt` would record here. Writes nothing. A folder inside a
     mounted project is refused as a mount there is: the record adopt
-    writes would make it a second one (BUG-0024). A file error while
+    writes would make it a second one. A file error while
     reading is `mount.WriteStopped` with nothing left."""
     root = root.resolve()
     try:
@@ -311,7 +310,7 @@ def _adopt_plan(root: Path, *, scope, owner, today) -> AdoptPlan:
                 if d.path in claimed_rels and d.verb == mnt.CURRENT else d
                 for d in rows]
 
-    # BUG-0002 (owner ruling 2026-09-05). A record needs evidence that a
+    # A record needs evidence that a
     # mount ran here: a row from a seeded doc file, which only a mount
     # writes, edited or not; the fenced route map in AGENTS.md, eighty
     # lines only a mount writes and which mount refuses to write twice,

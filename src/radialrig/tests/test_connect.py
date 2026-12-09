@@ -38,6 +38,9 @@ from radialrig import mount as mnt
 from radialrig import report
 from radialrig import roster as ro
 from radialrig import setup_web
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    unset,
+)
 from radialrig.tests.test_mount import (  # noqa: F401 - helpers, by name
     MOUNT_DAY,
     _make_project,
@@ -66,16 +69,6 @@ def store_row() -> ro.Store:
 
 
 STORE_VAR = store_row().sources[0].var
-
-
-def unset(monkeypatch, *names: str) -> None:
-    """Take each variable out of the environment, set or not.
-
-    Absent, not empty: conftest.py points the profile variables at
-    folders under tmp_path, and a caller here wants them gone instead.
-    """
-    for name in names:
-        monkeypatch.delenv(name, raising=False)
 
 
 def clear_store_env(monkeypatch) -> None:
@@ -741,7 +734,9 @@ def test_an_unresolvable_read_command_is_an_environment_error(
     code, out, err = run(capsys, "connect", CLIENT, str(project))
     assert code == 1
     assert out == ""
-    assert "uv tool install radialrig" in err
+    assert 'uv tool install "radialrig @ <the wheel address>"' in err
+    # D-39 rule 2: the bare name installs whatever PyPI holds under it.
+    assert "uv tool install radialrig" not in err
     # BUG-0010: the install replaces executables a running app holds.
     assert (
         "close the RadialRig app and any manage page before that install, "
@@ -1093,9 +1088,14 @@ def test_a_recorded_region_that_names_no_registered_key_removes_nothing(
 
 def test_every_connect_code_has_a_wording():
     """A code missing from REASONS renders as the bare code. This is the
-    one trap the closed vocabulary has, stated once."""
-    assert mnt.CONNECT_CODES
-    for code in mnt.CONNECT_CODES:
+    one trap the closed vocabulary has, stated once. The codes are read
+    out of the source rather than trusted to a list, so a code declared
+    and used is checked whether or not anyone remembered to list it."""
+    source = Path(mnt.__file__).read_text(encoding="utf-8")
+    declared = re.findall(r"^(CONNECT_[A-Z_]+)\s*=", source, re.M)
+    assert declared
+    for name in declared:
+        code = getattr(mnt, name)
         assert code in mnt.REASONS, code
         text = mnt.reason_text(mnt.Disposition("p", mnt.LEFT, code, "mcpServers.k"))
         assert text != code, code
@@ -1107,15 +1107,6 @@ def test_a_code_with_no_wording_renders_as_the_bare_code():
     row = mnt.Disposition("p", mnt.LEFT, "NO_SUCH_CODE", "mcpServers.k")
     assert "NO_SUCH_CODE" not in mnt.REASONS
     assert mnt.reason_text(row) == "NO_SUCH_CODE"
-
-
-def test_every_connect_code_is_in_the_closed_set():
-    """The trap the test above cannot see: a code declared, used, and left
-    out of `CONNECT_CODES` renders as the bare code and is never checked.
-    The set is read out of the source rather than trusted."""
-    source = Path(mnt.__file__).read_text(encoding="utf-8")
-    declared = set(re.findall(r"^(CONNECT_[A-Z_]+)\s*=", source, re.M))
-    assert declared == set(mnt.CONNECT_CODES)
 
 
 def test_the_client_name_and_label_live_only_in_the_client_table():
@@ -1144,9 +1135,9 @@ def test_the_client_name_and_label_live_only_in_the_client_table():
         and id(node) not in documents
         and (client.name in node.value or client.label in node.value)
     ]
-    # The four fields of the one table row, and nothing else anywhere.
+    # The three fields of the one table row, and nothing else anywhere.
     assert sorted(naming) == sorted(
-        [client.name, client.label, client.restart, client.reach])
+        [client.name, client.label, client.restart])
     for module in (report, setup_web):
         rendered = Path(module.__file__).read_text(encoding="utf-8")
         assert client.name not in rendered
@@ -1297,7 +1288,6 @@ def test_a_write_that_stops_names_the_copy_not_put_back(
     changed = {path for path in before if path.read_bytes() != before[path]}
     assert changed == {landed}
     assert not cn.record_path(project).exists()
-
 
 
 # --- PLAN-0017 phase 7 (tests-05): the reversal is all-or-nothing too --

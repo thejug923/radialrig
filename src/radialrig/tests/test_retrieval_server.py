@@ -17,6 +17,9 @@ from pathlib import Path
 import pytest
 
 from radialrig import retrieval_server as rs
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    write,
+)
 
 # check_docs runs C6 against the real date. A fixed fixture date went
 # stale 90 days on and turned two C5 tests red on 2026-10-31, so the
@@ -51,12 +54,6 @@ def root(tmp_path, monkeypatch) -> Path:
     (tmp_path / "docs" / "archive").mkdir(parents=True)
     monkeypatch.setattr(rs, "ROOT", tmp_path)
     return tmp_path
-
-
-def write(root: Path, rel: str, text: str) -> None:
-    p = root / rel
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
 
 
 # --- get_ruling ---------------------------------------------------------

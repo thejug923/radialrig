@@ -1,11 +1,11 @@
 """The skills kit: add and remove packaged agent skills on a host project.
 
-D-36 and PLAN-0006 Phase 2. A skill is an instruction document a harness
+D-36. A skill is an instruction document a harness
 reads, so an installed skill lands where its harness looks — behind the
 map in `HARNESSES`, one row per harness. No function below branches on a
 harness name: every one of them takes a `Harness`, and a second harness
 costs one entry in that map. The row carries the plain name a page or a
-report shows for it, so no sentence anywhere has to (PLAN-0015).
+report shows for it, so no sentence anywhere has to.
 
 The kit borrows the mount's ethics wholesale and its lifecycle not at
 all. Borrowed: a closed report vocabulary (`mount.VERBS`, the reason
@@ -35,7 +35,6 @@ can be checked against the package directly.
 from __future__ import annotations
 
 import datetime as dt
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -71,7 +70,7 @@ _CLAUDE_CODE = Harness(
     record=".claude/radialrig-skills.json",
 )
 
-# Codex reads project skills from `.agents/skills/` (PLAN-0013 phase 2);
+# Codex reads project skills from `.agents/skills/`;
 # Claude Code reads only `.claude/skills/`, so the two trees never meet.
 _CODEX = Harness(
     name="codex",
@@ -162,6 +161,12 @@ SKILL_CATALOG: tuple[SkillEntry, ...] = (
         version="1.0.1",
         summary="Decides where agent memory notes belong and tidies them when asked.",
         files=("SKILL.md", "scripts/audit.py"),
+    ),
+    SkillEntry(
+        name="record-checkup",
+        version="1.0.0",
+        summary="Re-checks the project's records against its code and reports what drifted.",
+        files=("SKILL.md",),
     ),
 )
 
@@ -276,19 +281,9 @@ def read_record(root: Path, harness: Harness | None = None) -> dict | None:
     path = record_path(root, harness)
     if not path.is_file():
         return None
-    try:
-        body = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise _unreadable(harness.record, exc) from exc
-    except (ValueError, RecursionError) as exc:
-        # As in `mount.read_manifest`: JSONDecodeError and
-        # UnicodeDecodeError are ValueErrors, so a record in any other
-        # encoding, a number past Python's integer limit and text nested
-        # past the reader's depth all get the same refusal rather than a
-        # traceback (PLAN-0022 phase 3).
-        raise SkillError(
-            f"{harness.record} does not parse as JSON: {exc}; nothing was written"
-        ) from exc
+    body = mnt.read_json_record(
+        path, harness.record, error=SkillError, suffix="; nothing was written",
+        on_os_error=lambda exc: _unreadable(harness.record, exc))
     return _readable_record(root, harness, body)
 
 
@@ -327,24 +322,15 @@ def _readable_record(root: Path, harness: Harness, body) -> dict:
     A skill's name is checked too, before any path: a record that names
     no `dir` has its folder inferred from the name, so the name must be
     one folder name, and the inferred folder takes the same checks as a
-    recorded one (PLAN-0022 phase 2, SKL-002). Every skill in the record
+    recorded one. Every skill in the record
     is checked, not only the one asked for.
     """
-    if not isinstance(body, dict):
-        raise SkillError(f"{harness.record} does not hold a JSON object")
-    schema = body.get("schema")
-    if not isinstance(schema, int):
-        raise SkillError(f"{harness.record} carries no readable schema number")
-    if schema > SKILLS_SCHEMA:
-        raise SkillError(
-            f"this skills record was written by a newer radialrig "
-            f"(schema {schema}); install that version, or remove "
-            f"{harness.skills}/ and {harness.record} yourself"
-        )
+    mnt.check_schema(body, harness.record, SKILLS_SCHEMA, error=SkillError, kind="skills",
+                     remedy=f"remove {harness.skills}/ and {harness.record} yourself")
 
     # Every entry is checked as the record holds it: the lookups below
     # pass over an entry whose name is not text, so a check made after
-    # them would never see one (PLAN-0022 phase 3).
+    # them would never see one.
     raw = body.get("skills")
     for entry in raw if isinstance(raw, list) else []:
         if not (isinstance(entry, dict) and isinstance(entry.get("name"), str)):
@@ -614,22 +600,10 @@ class SkillState:
         )
 
 
-def skill_state(
-    root: Path, name: str, *, harness: Harness | None = None,
-    record: dict | None = None,
-) -> SkillState:
-    """The state of one skill on this project. Reads; writes nothing."""
-    harness = harness or default_harness()
-    root = Path(root).resolve()
-    if record is None:
-        record = read_record(root, harness)
-    return _state(root, harness, name, record)
-
-
 def states(root: Path, *, harness: Harness | None = None) -> tuple[SkillState, ...]:
     """Every skill this package ships, then every skill the record names
     that it no longer ships. Nothing is hidden because a release dropped
-    it: state 7 is still removable."""
+    it: a skill the package no longer ships is still removable."""
     harness = harness or default_harness()
     root = Path(root).resolve()
     record = read_record(root, harness)
@@ -680,7 +654,7 @@ def _state(root: Path, harness: Harness, name: str, record: dict | None) -> Skil
         data = _read_bytes(root, path) if on_disk else None
         rel = packaged_rels.get(path)
         # As the file stands, or with CRLF read as LF: a git checkout
-        # that rewrote the endings is not an edit (BUG-0011).
+        # that rewrote the endings is not an edit.
         matches_record = bool(
             on_disk and path in recorded_hashes
             and mnt.matches_recorded(data, recorded_hashes[path])
@@ -747,15 +721,6 @@ class AddResult:
         return self.left == 0
 
 
-def add_plan(
-    root: Path, name: str, *, harness: Harness | None = None,
-    today: dt.date | None = None,
-) -> AddResult:
-    """What `add` would write here. Writes nothing, raises the same
-    refusals, and returns the same result object."""
-    return _compose_add(root, name, harness=harness, today=today)
-
-
 def add(
     root: Path, name: str, *, harness: Harness | None = None,
     today: dt.date | None = None,
@@ -792,7 +757,7 @@ def add_plans(
     page's boxes fall between them — a group with some boxes ticked is
     neither — and they go through the same composer, so the record
     threads through the names of one harness on the page exactly as it
-    does on the command line (PLAN-0015 phase 3).
+    does on the command line.
     """
     return _compose_adds(root, tuple(names), targets=targets, today=today)
 
@@ -842,7 +807,7 @@ def write_add_plans(results) -> None:
 def _write_adds(results) -> None:
     """Every result's payload and removals, in one `_write_all`.
 
-    The removals ride in the same call as the writes (skills-roster-02):
+    The removals ride in the same call as the writes:
     a file a later release dropped goes as its replacement lands, or
     neither does. A subdirectory of the skill left holding nothing goes
     afterwards without a line of its own, as `remove` takes such a
@@ -882,8 +847,7 @@ def add_all(
     and every tree is written in one all-or-nothing write, so a refusal
     or a fault in any tree stops the whole press with nothing changed.
     The surfaces call this, never `add` bare: a project one vendor's
-    agent works in is a project the other vendor's agent works in too
-    (PLAN-0013 phase 2).
+    agent works in is a project the other vendor's agent works in too.
     """
     results = add_all_plan(root, name, targets=targets, today=today)
     write_add_plans(results)
@@ -907,7 +871,7 @@ def add_catalog(
     root: Path, *, targets=None, today: dt.date | None = None,
 ) -> tuple[AddResult, ...]:
     """Install every packaged skill this project lacks, for every harness
-    in the map or the given ones: `skill add --all` (PLAN-0015).
+    in the map or the given ones: `skill add --all`.
 
     Composed whole before the first byte and written in one all-or-
     nothing write, as `add_all` is: a refusal for any skill in any tree
@@ -1009,8 +973,8 @@ def _compose_add(
         else:
             dispositions.append(mnt.Disposition(path, mnt.CREATED, mnt.SKILL_ADDED))
 
-    # A path the record names that this release no longer ships
-    # (skills-roster-02). Its bytes still match the record — an edited
+    # A path the record names that this release no longer ships. Its
+    # bytes still match the record — an edited
     # one stopped the add above with the rest of the skill, since the
     # files are one unit — so it goes in the same write as its
     # replacement, and the tree never holds two versions of one skill.
@@ -1141,18 +1105,18 @@ def _edited_diffs(root: Path, state: SkillState, version: str) -> tuple[str, ...
 
 
 # --- refresh ----------------------------------------------------------
-# The upgrade's skills half (PLAN-0021 phase 1; D-36 rule 2 as amended
-# on 2026-10-02). For each agent, every skill the record lists comes up
-# to the packaged version when, and only when, a plain add would write
+# The upgrade's skills half (D-36 rule 2). For each agent, every skill
+# the record lists comes up to the packaged version when, and only when,
+# a plain add would write
 # it without touching a byte of this project's own: all of its files in
 # place, none edited. Everything else the record lists is reported as
 # left as it is. The refresh reads the record, never the catalog, for
 # what to act on: a skill the project lacks is never added, and one
-# whose files the person removed is never put back (Invariant 2).
+# whose files the person removed is never put back.
 
 
 def behind(state: SkillState) -> bool:
-    """Whether an update would write this skill (Decided 6): the package
+    """Whether an update would write this skill: the package
     ships it, every recorded file is on disk matching the record, the
     bytes are not the packaged ones, and nothing holds the write back.
 
@@ -1169,12 +1133,6 @@ def behind(state: SkillState) -> bool:
         state.packaged is not None and state.clean and not state.current
         and not state.foreign_files
     )
-
-
-def behind_states(root: Path, *, targets=None) -> tuple[SkillState, ...]:
-    """Every skill, for every harness in the map or the named ones, that
-    `behind` says an update would write. Reads; writes nothing."""
-    return tuple(s for s in states_all(root, targets=targets) if behind(s))
 
 
 @dataclass(frozen=True)
@@ -1514,8 +1472,8 @@ def remove_all(root: Path, name: str, *, targets=None) -> tuple[RemovePlan, ...]
     A harness whose record does not name the skill answers `installed
     False` and is left alone; the caller decides whether that is the
     whole answer. Every harness's plan is composed before the first
-    byte moves, and every tree is reversed in one all-or-nothing write
-    (skills-roster-05): a record the second harness cannot read, or a
+    byte moves, and every tree is reversed in one all-or-nothing write:
+    a record the second harness cannot read, or a
     file it holds locked, stops the whole press with every tree as
     found, and the one sentence raised is the whole report — there is
     nothing removed to describe.

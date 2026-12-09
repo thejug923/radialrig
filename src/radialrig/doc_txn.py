@@ -1,10 +1,9 @@
 """Transaction core for the authoring write path.
 
 The substrate the three verbs in SPEC-3 (docs/spec-authoring-tools.md)
-are built on, ruled by D-18 and executed by PLAN-0003 Phase 2. It knows
-nothing about rulings, modes or archive entries: it takes a set of file
-operations, proves they add no validator failure, and lands them all or
-lands none.
+are built on, ruled by D-18. It knows nothing about rulings, modes or
+archive entries: it takes a set of file operations, proves they add no
+validator failure, and lands them all or lands none.
 
 Parsing and truth selection come from doc_core; the checks come from
 validate_docs. Neither is reimplemented here (D-18 constraint 7).
@@ -161,10 +160,9 @@ def _archive_overwrite(
     each put a new file into the archive. A Write's path or a Move's
     destination that names a file on disk whose bytes decode, or a key
     git HEAD carries, is refused before anything is staged, so an
-    uncommitted entry is never replaced with no git copy to restore
-    (mcp-servers-03). A file there that does not decode holds no record
-    a reader can see; a write at its path is the repair PLAN-0016 phase 3
-    proved, and stays open.
+    uncommitted entry is never replaced with no git copy to restore. A
+    file there that does not decode holds no record a reader can see; a
+    write at its path is its repair, and stays open.
     """
     for op in ops:
         rel = op.path if isinstance(op, Write) else op.dst
@@ -235,10 +233,12 @@ def _stage_copy(root: Path, tmp: Path, ops: Sequence[Op]) -> Path:
     """A copy of `docs/` with the change applied. The live tree is untouched.
 
     Nothing outside `docs/` is copied: `validate` looks a link target there
-    up in the live tree, which no verb writes (BUG-0023).
+    up in the live tree, which no verb writes.
     """
     copy = tmp / "corpus"
-    shutil.copytree(root / DOCS, copy / DOCS)
+    # `shutil.copy` keeps content and mode bits and skips the timestamps
+    # `copy2` would also copy, which no check reads.
+    shutil.copytree(root / DOCS, copy / DOCS, copy_function=shutil.copy)
     _perform(copy, ops)
     return copy
 
@@ -250,8 +250,7 @@ def _baseline_for_copy(
 
     C5 compares by path. Without this a retirement would look like a brand
     new file at the archive path, and the in-force-to-archived transition
-    and the `id` behind it would go unchecked — the same silence the
-    `--root` defect produced, arriving by another route.
+    and the `id` behind it would go unchecked.
     """
     moved = dict(baseline)
     for op in ops:
@@ -275,8 +274,7 @@ def _rekey(lines: Sequence[str], ops: Sequence[Op]) -> list[str]:
     as added. The same mapping _baseline_for_copy applies to baseline
     keys applies here to the line's key: the path in the validator's
     `CHECK (name) <path>:` prefix. Message text is left as it is, so
-    another record's line that quotes the moved path keeps it
-    (docs-engine-03).
+    another record's line that quotes the moved path keeps it.
     """
     out = list(lines)
     for op in ops:

@@ -26,6 +26,7 @@ import pytest
 import radialrig
 from radialrig import cli
 from radialrig import mount as mnt
+from radialrig import report
 from radialrig.paths import packaged_seed
 from radialrig.tests.test_mount import (  # noqa: F401 - fixtures are used by name
     EXPECTED,
@@ -972,7 +973,7 @@ def test_the_report_documents_the_engine_half(project, capsys):
     mnt.mount(project, today=MOUNT_DAY)
     assert cli.main(["upgrade", str(project)]) == 0
     out = capsys.readouterr().out
-    assert cli.ENGINE_HALF in out
+    assert report.ENGINE_HALF in out
     assert 'uv tool install "radialrig @' in out
     # BUG-0010: the install replaces executables a running app holds.
     assert (

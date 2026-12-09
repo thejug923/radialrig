@@ -56,6 +56,11 @@ from pathlib import Path
 import pytest
 
 from radialrig.paths import packaged_skills
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    flowed,
+    skills_dir,
+    unmet,
+)
 
 SKILL = "session-handoff"
 SCRIPT_REL = "scripts/handoff.py"
@@ -145,13 +150,6 @@ every_skill = pytest.mark.parametrize("skill", SKILL_NAMES)
 
 
 # --- fixtures ---------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def skills_dir() -> Path:
-    root = packaged_skills()
-    assert root is not None, "this installation ships no skill sources"
-    return root
 
 
 @pytest.fixture(scope="module")
@@ -460,14 +458,15 @@ def test_the_skill_stays_inside_the_pinned_budget(skills_dir, skill):
 # here: agreeing with each other is not enough, because a wrong bump
 # applied to both would agree with itself.
 #
-# session-handoff keeps its own named pin below; these are the three
-# skills mediated in this release, each carrying the major bump its
-# rewrite earned.
+# Each mediated skill, carrying the version its last change earned under
+# D-37: a rewrite bumps the major.
 PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
     ("plan-review", "3.1.0"),
     ("promotion-gate", "3.1.0"),
     ("toolkit-standards", "4.0.0"),
     ("memory-keeper", "1.0.1"),
+    ("session-handoff", "3.5.0"),
+    ("record-checkup", "1.0.0"),
 )
 
 
@@ -508,13 +507,16 @@ PROMOTION_DISABLES = (
     "-X DELETE",
     "allow_force_pushes",
 )
+# What the gate skill's body says, with the wrapping removed.
+PROMOTION_SAYS = (
+    "documents the enabling direction only",
+    PROMOTION_ENABLES,
+    "No disabling command appears here",
+)
 
 
 def test_the_gate_skill_documents_re_enabling_host_protection(skills_dir):
-    body = flowed(document(skills_dir, PROMOTION_SKILL))
-    assert "documents the enabling direction only" in body
-    assert PROMOTION_ENABLES in body
-    assert "No disabling command appears here" in body
+    assert unmet(flowed(document(skills_dir, PROMOTION_SKILL)), PROMOTION_SAYS) == []
 
 
 def test_no_gate_skill_byte_documents_disabling_host_protection(skills_dir):
@@ -563,63 +565,71 @@ PLAN_OPEN_ENDED_RULES = (
     "Two dry rounds",
     "full depth",
 )
+# Issue #84: a plan carried a "never" the owner had not said, graded
+# nowhere, and it went into force without his seeing it. So the skill
+# holds each prescription to the decision it rests on.
+PLAN_HOLDS_EACH_PRESCRIPTION = (
+    "Also hold each prescription against the decision it rests on",
+    "is filed as ungraded",
+    "or a call with a recommendation, never a rewrite",
+)
 
 
-def test_the_plan_skill_states_its_scope_and_stops_after_two_rounds(
+def test_the_plan_skill_states_its_scope_holds_each_prescription_and_stops_after_two_rounds(
     skills_dir,
 ):
     body = flowed(document(skills_dir, PLAN_SKILL))
-    for phrase in PLAN_SCOPED_RULES:
-        assert phrase in body, phrase
+    says = PLAN_SCOPED_RULES + PLAN_HOLDS_EACH_PRESCRIPTION
+    assert unmet(body, says, PLAN_OPEN_ENDED_RULES) == []
 
 
-def test_the_plan_skill_holds_each_prescription_to_its_decision(skills_dir):
-    # Issue #84: a plan carried a "never" the owner had not said, graded
-    # nowhere, and it went into force without his seeing it.
-    body = flowed(document(skills_dir, PLAN_SKILL))
-    assert "Also hold each prescription against the decision it rests on" in body
-    assert "is filed as ungraded" in body
-    assert "or a call with a recommendation, never a rewrite" in body
+# --- session-handoff: what the body says, and the footer --------------
 
-
-def test_the_plan_skill_drops_the_open_ended_round_rules(skills_dir):
-    body = flowed(document(skills_dir, PLAN_SKILL))
-    for phrase in PLAN_OPEN_ENDED_RULES:
-        assert phrase not in body, phrase
-
-
-# --- session-handoff: the version and the footer ----------------------
-
-
-def test_the_rewrite_ships_as_version_three(skill_text):
-    # D-37: a rewrite-class change bumps the major, and this rewrite
-    # replaces the source's 2.x text section for section. The minor
-    # moved when the kickoff prompt's bytes moved into the script; the
-    # patch moved when the footer literal caught up to the frontmatter,
-    # and again when the retention docstring was scrubbed of an imported
-    # comparison claim and the template's frozen wrap and "Re verify"
-    # were repaired, and again when every command line started naming
-    # the script from the project root. The minor moved again when the
-    # consent table named its precedence and the done-condition became
-    # the script's own check, and again when the standing constraints
-    # gained a source per line, the kickoff prompt sent the reader back
-    # to those sources, and the word count became information. The minor
-    # moved again when a recorded pass on unchanged code could stand in
-    # for rerunning the tests at pickup, and again when the request line
-    # kept to the user's quoted words and the decisions marked what the
-    # session chose (issue #86).
-    _, nested, _ = frontmatter(skill_text)
-    assert nested["version"] == "3.5.0"
-
-
-def test_the_handoff_keeps_the_users_words_apart_from_the_sessions_choices(skill_text):
+# What SKILL.md says, with the wrapping removed, each with the reason it
+# is pinned. The version is pinned in PINNED_VERSIONS above.
+HANDOFF_SAYS = (
     # Issue #86: a handoff once recorded "designed from scratch" as the
     # user's request when the session had chosen it, and the next session
-    # held the user to it.
+    # held the user to it. The handoff keeps the user's words apart from
+    # the session's choices.
+    "<one sentence: only what the user asked, their key words quoted>",
+    "Quote the user's words for each of their decisions",
+    "as the session's choice",
+    # The pickup prompt's exception reads a commit and a clean tree from
+    # the record; a record that never states them can never qualify, so
+    # the template asks for both, at the time the tests ran.
+    "for tests, the commit and if the tree was clean",
+    # One home for the kickoff prompt's bytes: the script. When the
+    # template also sat in SKILL.md, each agent retyped it from prose and
+    # the user was handed a differently wrapped prompt every session.
+    "handoff.py kickoff",
+    # D-37 rule 6. Stated by action class rather than by section, which
+    # is what closes the gap the source left around the ignore line.
+    "Consent runs in three tiers",
+    "Ask first",
+    "deleting a handoff; killing anything this session did not start",
+    # D-37 rule 7: nothing in the handoff directory is ever deleted.
+    "Nothing in that directory is ever deleted",
+    "handoffs/archive/",
+    # D-37 rule 8: where the host tracks the directory, the control is
+    # reported unenforced rather than written and hoped for.
+    "reports the control as unenforced",
+)
+# D-37 rule 5, read in any case: the person drives the handoff.
+HANDOFF_SAYS_IN_ANY_CASE = (
+    "offer this once",
+    "never run it unasked",
+    "never read your own transcript",
+    "never measure context",
+)
+# The kickoff template lives only in the script.
+HANDOFF_NEVER_SAYS = ("Fresh session pickup",)
+
+
+def test_the_handoff_skill_says_what_its_rulings_require(skill_text):
     body = flowed(skill_text)
-    assert "<one sentence: only what the user asked, their key words quoted>" in body
-    assert "Quote the user's words for each of their decisions" in body
-    assert "as the session's choice" in body
+    assert unmet(body, HANDOFF_SAYS, HANDOFF_NEVER_SAYS) == []
+    assert unmet(body.lower(), HANDOFF_SAYS_IN_ANY_CASE) == []
 
 
 def test_the_footer_template_names_the_version_the_frontmatter_ships(skill_text):
@@ -716,14 +726,6 @@ def test_the_kickoff_prompt_lets_a_recorded_pass_stand_on_unchanged_code(handoff
         assert phrase in block, phrase
 
 
-def test_the_template_asks_each_test_run_for_its_commit_and_tree(skill_text):
-    # The prompt's exception reads a commit and a clean tree from the
-    # record; a record that never states them can never qualify, so the
-    # handoff template has to ask for both, at the time the tests ran.
-    body = flowed(skill_text)
-    assert "for tests, the commit and if the tree was clean" in body
-
-
 def test_the_open_session_guidance_carries_the_same_exception():
     # The memory-management guidance orders the same test step on opening
     # any session. A prompt that excused the rerun while the guidance still
@@ -737,55 +739,6 @@ def test_the_open_session_guidance_carries_the_same_exception():
     assert "running basic tests" in text
     for phrase in RECORDED_PASS_TERMS:
         assert phrase in text, phrase
-
-
-def test_the_kickoff_template_lives_only_in_the_script(skill_text):
-    # One home for the bytes. When the template also sat in SKILL.md,
-    # each agent retyped it from prose and the user was handed a
-    # differently wrapped prompt every session.
-    assert "Fresh session pickup" not in skill_text
-    assert "handoff.py kickoff" in flowed(skill_text)
-
-
-def flowed(text: str) -> str:
-    """The text with line wrapping removed, for phrase assertions.
-
-    The shipped file is wrapped for reading; a rule that happens to
-    straddle a line break is the same rule, and a test that failed on
-    the rewrap would be pinning the margin rather than the behaviour.
-    """
-    return " ".join(text.split())
-
-
-def test_the_skill_offers_the_handoff_and_never_fires_it(skill_text):
-    # D-37 rule 5, in the shipped text: the human drives the handoff.
-    body = flowed(skill_text).lower()
-    assert "offer this once" in body
-    assert "never run it unasked" in body
-    assert "never read your own transcript" in body
-    assert "never measure context" in body
-
-
-def test_the_skill_states_all_three_consent_tiers(skill_text):
-    # D-37 rule 6. Stated by action class rather than by section, which
-    # is what closes the gap the source left around the ignore line.
-    body = flowed(skill_text)
-    assert "Consent runs in three tiers" in body
-    assert "Ask first" in body
-    assert "deleting a handoff; killing anything this session did not start" in body
-
-
-def test_the_skill_states_retention_as_a_move(skill_text):
-    # D-37 rule 7: nothing in the handoff directory is ever deleted.
-    body = flowed(skill_text)
-    assert "Nothing in that directory is ever deleted" in body
-    assert "handoffs/archive/" in body
-
-
-def test_the_skill_states_the_ignore_rule_honestly(skill_text):
-    # D-37 rule 8: where the host tracks the directory, the control is
-    # reported unenforced rather than written and hoped for.
-    assert "reports the control as unenforced" in flowed(skill_text)
 
 
 # --- scripts/handoff.py -----------------------------------------------

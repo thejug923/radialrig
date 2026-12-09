@@ -202,6 +202,22 @@ def test_a_container_job_that_runs_the_suite_marks_the_workspace_safe_system_wid
                 f"{name} job {job} runs the suite in a container without a system-wide mark"
 
 
+def test_every_job_that_runs_the_suite_installs_ripgrep_first():
+    """The archive-exclusion tests measure the recorded glob with ripgrep
+    and skip where it is missing (D-04). Every job that runs the suite
+    installs it in an earlier step, so those tests run in CI too."""
+    suites = 0
+    for job, body in jobs(read("docs-gardening.yml")).items():
+        listed = steps(body)
+        at = next((i for i, step in enumerate(listed) if "pytest" in step), None)
+        if at is None:
+            continue
+        suites += 1
+        assert any("ripgrep" in step for step in listed[:at]), \
+            f"job {job} runs the suite before installing ripgrep"
+    assert suites == 3, f"expected the three engine jobs, found {suites}"
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_the_workflows_decide_without_naming_a_repository(name):
     """Prescription 1: the same file serves both repositories, so it

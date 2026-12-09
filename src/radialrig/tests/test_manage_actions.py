@@ -45,6 +45,11 @@ from radialrig import setup_web
 from radialrig import skills as sk
 from radialrig._shell import split_command
 from radialrig.paths import ROOT_ENV
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    COMMANDS_BLOCK,
+    COPY_ITEM,
+    shown_commands,
+)
 from radialrig.tests.test_manage_web import (  # noqa: F401 - helpers, by name
     CLIENT,
     GET_FORM,
@@ -68,7 +73,6 @@ from radialrig.tests.test_manage_web import (  # noqa: F401 - helpers, by name
     status_band,
     navigations,
     roster_file,
-    rows,
     run,
     text_of,
     view,
@@ -79,7 +83,7 @@ from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     roaming_config,
     store_config,
 )
-from radialrig.tests.test_setup_web import UNSAFE
+from radialrig.tests.test_setup_web import UNSAFE, fixed_day  # noqa: F401 - fixed_day is a fixture
 from radialrig.tests.test_mount import (  # noqa: F401 - helpers, by name
     MOUNT_DAY,
     _make_project,
@@ -105,24 +109,6 @@ CHOSEN = {setup_web.CHOICES_FIELD: "1"}
 
 # --- fixtures ---------------------------------------------------------
 
-@pytest.fixture()
-def fixed_day(monkeypatch):
-    """One date for the page and its twin.
-
-    The engine modules share one `datetime`, so one substitution reaches
-    the mount record, the skills record and the connect record alike, and
-    a run that crosses midnight cannot fail a byte comparison for the
-    wrong reason.
-    """
-
-    class _Day(dt.date):
-        @classmethod
-        def today(cls):
-            return MOUNT_DAY
-
-    monkeypatch.setattr(mnt.dt, "date", _Day)
-    return MOUNT_DAY
-
 
 def _host(root: Path) -> Path:
     """A project that already has the two files a mount merges into, so
@@ -138,11 +124,16 @@ def _host(root: Path) -> Path:
 
 # --- helpers ----------------------------------------------------------
 
-def press(run_, fields: dict, *, confirm: bool = False) -> dict:
-    """One press, as the form the page would have posted."""
+def press(run_, fields: dict, *, confirm: bool = False,
+          origin: str = manage_web.PROJECT) -> dict:
+    """One press. A confirm press is the form a screen posts: it names
+    the screen it was made on (`from`), the project's unless `origin`
+    says otherwise. Without `confirm` it is a press no screen posts,
+    which writes nothing and draws the screen its action belongs to."""
     out = {"token": run_.session.token, **fields}
     if confirm:
         out["confirm"] = "yes"
+        out["from"] = origin
     return out
 
 
@@ -160,25 +151,31 @@ AGENT = next(iter(sk.HARNESSES))
 
 
 def says(page: str, lines) -> None:
-    """Every line the command line printed reads back off the page.
+    """Every line the command line printed reads back off the press's
+    result line (PLAN-0027 phase 1).
 
-    Whitespace is collapsed on both sides because the row block is drawn
-    as a table here and padded into columns there. The words, their order
-    and the row they belong to are the same either way. The engine line
-    the command line ends on is skipped: the page carries the version in
-    its masthead, outside the text read here (PLAN-0018 phase 1).
+    Its Details carry each of the report's sentences as the terminal
+    wrote it, and each file a row says the press changed, under the word
+    the screens use for what happened to it. Whitespace is collapsed on
+    both sides, because the terminal pads its rows into columns. The
+    engine line the command line ends on is skipped: the page carries the
+    version in its masthead (PLAN-0018 phase 1).
     """
-    said = text_of(page)
+    found = result_of(page)
+    assert found is not None, "the press brought back no result line"
+    details = found[3]
     for line in lines:
         wanted = " ".join(line.split())
-        if wanted and wanted != report.engine_line():
-            assert wanted in said, wanted
-
-
-def expected_rows(dispositions) -> list[tuple[str, str, str]]:
-    return [
-        (d.verb, d.path, manage_web._reason(d)) for d in dispositions
-    ]
+        if not wanted or wanted == report.engine_line():
+            continue
+        verb, _, rest = wanted.partition(" ")
+        if verb in mnt.VERBS:
+            tag = manage_web.TAGS.get(verb)
+            if tag:
+                path = rest.split(" ")[0]
+                assert f"{path} {manage_web.MIDDOT} {tag}" in details, wanted
+            continue
+        assert wanted in details, wanted
 
 
 def clear(env: dict) -> None:
@@ -293,10 +290,8 @@ def test_a_page_skill_add_and_remove_match_the_engine_byte_for_byte(
     status, done, _ = run_.post(press(run_, add, confirm=True))
     assert status == 200
     results = sk.add_all(twin, SKILL)
-    written = [d for r in results for d in r.dispositions]
     assert tree(page_root) == tree(twin)
     assert snapshot(page_root) == snapshot(twin)
-    assert rows(done) == expected_rows(written)
     says(done, [line.replace(str(twin), str(page_root))
                 for line in report.skill_add_reports(results)])
 
@@ -308,9 +303,7 @@ def test_a_page_skill_add_and_remove_match_the_engine_byte_for_byte(
     status, gone, _ = run_.post(press(run_, drop, confirm=True))
     assert status == 200
     plans = sk.remove_all(twin, SKILL)
-    removed = [d for p in plans for d in p.dispositions]
     assert tree(page_root) == tree(twin)
-    assert rows(gone) == expected_rows(removed)
     says(gone, [line.replace(str(twin), str(page_root))
                 for line in report.skill_remove_reports(plans)])
 
@@ -329,23 +322,26 @@ def test_a_page_press_naming_an_agent_matches_the_narrowed_engine_byte_for_byte(
 
     add = {"action": manage_web.SKILL_ADD, "root": str(page_root), "skill": SKILL,
            "harness": AGENT}
-    assert run_.post(press(run_, add))[0] == 200
+    status, screen, _ = run_.post(press(run_, add))
+    assert status == 200
     assert tree(page_root) == tree(twin), "the plan press wrote something"
+    # The screen draws the press's command beside it, narrowed to the agent.
+    assert f"radialrig skill add {SKILL} {page_root} --harness {AGENT}" in commands_on(screen)
     status, done, _ = run_.post(press(run_, add, confirm=True))
     assert status == 200
     results = sk.add_all(twin, SKILL, targets=(AGENT,))
     assert [r.harness.name for r in results] == [AGENT]
     assert tree(page_root) == tree(twin)
     assert snapshot(page_root) == snapshot(twin)
-    assert rows(done) == expected_rows([d for r in results for d in r.dispositions])
     says(done, [line.replace(str(twin), str(page_root))
                 for line in report.skill_add_reports(results)])
-    assert f"radialrig skill add {SKILL} {page_root} --harness {AGENT}" in commands_on(done)
 
     every = {"action": manage_web.SKILL_ADD_ALL, "root": str(page_root),
              "harness": AGENT}
-    assert run_.post(press(run_, every))[0] == 200
+    status, screen, _ = run_.post(press(run_, every))
+    assert status == 200
     assert tree(page_root) == tree(twin), "the plan press wrote something"
+    assert f"radialrig skill add --all {page_root} --harness {AGENT}" in commands_on(screen)
     status, done, _ = run_.post(press(run_, every, confirm=True))
     assert status == 200
     results = sk.add_catalog(twin, targets=(AGENT,))
@@ -362,22 +358,21 @@ def test_a_page_press_naming_an_agent_matches_the_narrowed_engine_byte_for_byte(
     written = [d for r in results if not r.current for d in r.dispositions]
     assert len(written) == len(set(written))
     assert [d.path for d in written].count(sk.harness_for(AGENT).record) == 1
-    assert rows(done) == expected_rows(written)
     says(done, [line.replace(str(twin), str(page_root))
                 for line in report.skill_add_all_report(results)])
-    assert text_of(done).count("Added ") == 1
-    assert f"radialrig skill add --all {page_root} --harness {AGENT}" in commands_on(done)
+    assert result_of(done)[3].count("Added ") == 1
     for harness in sk.HARNESSES.values():
         assert (page_root / harness.skills).is_dir() == (harness.name == AGENT)
 
     drop = {"action": manage_web.SKILL_REMOVE, "root": str(page_root),
             "skill": SKILL, "harness": AGENT}
+    assert f"radialrig skill remove {SKILL} {page_root} --harness {AGENT}" in commands_on(done)
     status, gone, _ = run_.post(press(run_, drop, confirm=True))
     assert status == 200
     plans = sk.remove_all(twin, SKILL, targets=(AGENT,))
     assert tree(page_root) == tree(twin)
-    assert rows(gone) == expected_rows([d for p in plans for d in p.dispositions])
-    assert f"radialrig skill remove {SKILL} {page_root} --harness {AGENT}" in commands_on(gone)
+    says(gone, [line.replace(str(twin), str(page_root))
+                for line in report.skill_remove_reports(plans)])
 
 
 # --- the connect kit --------------------------------------------------
@@ -439,14 +434,12 @@ def test_a_page_connect_and_unconnect_match_the_engine_byte_for_byte(
     says(undone, expected)
 
     # The client's own restart line is last, as it is on the terminal.
-    said = text_of(undone)
+    said = result_of(undone)[3]
     restart = cn.CLIENTS[CLIENT].restart
     assert said.index(report.CONNECT_CLEAN_TAIL) < said.index(restart)
 
 
-def test_a_wrote_table_fills_the_cells_the_command_line_leaves_empty(
-    tmp_path, env, client_here, manage, fixed_day,
-):
+def test_a_wrote_table_fills_the_cells_the_command_line_leaves_empty():
     """The page's own sentences for the codes the engine leaves wordless.
 
     On the command line "created <path>" is a whole line; in a
@@ -465,25 +458,8 @@ def test_a_wrote_table_fills_the_cells_the_command_line_leaves_empty(
     }
     for code in setup_web.WROTE_REASONS:
         assert mnt.REASONS[code] == "", code
-
-    root = _host(tmp_path / "page-host")
-    mnt.mount(root, scope=SCOPE)
-    run_ = manage()
-
-    add = {"action": manage_web.SKILL_ADD, "root": str(root), "skill": SKILL}
-    status, done, _ = run_.post(press(run_, add, confirm=True))
-    assert status == 200
-    said = text_of(done)
-    assert setup_web.WROTE_REASONS[mnt.SKILL_ADDED] in said
-    assert setup_web.WROTE_REASONS[mnt.SKILL_RECORD_WRITTEN] in said
-    assert '<td class="why"></td>' not in done
-
-    fields = {"action": manage_web.CONNECT, "root": str(root),
-              "client": CLIENT}
-    status, done, _ = run_.post(press(run_, fields, confirm=True))
-    assert status == 200
-    assert setup_web.WROTE_REASONS[mnt.CONNECT_RECORD_WRITTEN] in text_of(done)
-    assert '<td class="why"></td>' not in done
+        row = mnt.Disposition("p", mnt.CREATED, code, "")
+        assert manage_web._reason(row) == setup_web.WROTE_REASONS[code], code
 
 
 # --- the entry whose project is gone ----------------------------------
@@ -501,13 +477,14 @@ def test_a_page_orphan_removal_matches_the_engine_byte_for_byte(
     client_here.write_bytes(original)
 
     run_ = manage()
-    fields = {"action": manage_web.ORPHAN, "client": CLIENT, "key": key}
+    fields = {"action": manage_web.ORPHAN, "client": CLIENT,
+              "root": str(tmp_path / "vanished")}
     assert run_.post(press(run_, fields))[0] == 200
     assert client_here.read_bytes() == original, "the plan press wrote something"
 
     expected = report.orphan_report(
         orphan.remove_plan(CLIENT, key), resolve=orphan.reason_text)
-    status, done, _ = run_.post(press(run_, fields, confirm=True))
+    status, done, _ = run_.post(press(run_, fields, confirm=True, origin=manage_web.ROSTER))
     assert status == 200
     page_bytes = client_here.read_bytes()
     assert key not in page_bytes.decode("utf-8")
@@ -519,61 +496,57 @@ def test_a_page_orphan_removal_matches_the_engine_byte_for_byte(
     assert client_here.read_bytes() == page_bytes
     says(done, expected)
 
-    # Both refusals read as the command line's, and neither writes.
+    # A folder that stands again, and one no entry names: neither writes.
     client_here.write_bytes(original)
     standing = _make_project(tmp_path / "standing").resolve()
     loose_entry(client_here, f"{PREFIX}live", standing)
     guarded = client_here.read_bytes()
-
-    status, refused, _ = run_.post(press(
-        run_, {"action": manage_web.ORPHAN, "client": CLIENT,
-               "key": "someone-elses"}, confirm=True))
-    assert status == 200
-    said = text_of(refused)
-    assert report.ORPHAN_REFUSAL_HEAD in said
-    assert report.orphan_outside_prefix(cn.CLIENTS[CLIENT]) in said
-
-    status, alive, _ = run_.post(press(
-        run_, {"action": manage_web.ORPHAN, "client": CLIENT,
-               "key": f"{PREFIX}live"}, confirm=True))
-    assert status == 200
-    said = text_of(alive)
-    assert report.ORPHAN_REFUSAL_HEAD in said
-    assert report.orphan_root_alive(cn.CLIENTS[CLIENT], str(standing)) in said
-    assert client_here.read_bytes() == guarded
+    for root, tone in ((standing, manage_web.RESULT_FAILED),
+                       (tmp_path / "never-listed", manage_web.RESULT_DONE)):
+        status, page, _ = run_.post(press(
+            run_, {"action": manage_web.ORPHAN, "client": CLIENT, "root": str(root)},
+            confirm=True, origin=manage_web.ROSTER))
+        assert status == 200
+        assert result_of(page)[0] == tone, root
+        assert client_here.read_bytes() == guarded, root
 
 
 # --- the first press is a rehearsal -----------------------------------
 
-def test_the_plan_state_writes_nothing(
+def test_a_press_without_confirm_writes_nothing_and_draws_its_screen(
     tmp_path, env, client_here, command, capsys, manage, fixed_day,
 ):
+    """PLAN-0032 phase 3: the old plan page is gone, and a press posted
+    without `confirm`, which no screen posts outside Confirm a big change,
+    still writes nothing. It draws the screen its action belongs to: the
+    project's for a press on one project, Projects for a Clean up."""
     root = _host(tmp_path / "host")
     assert run(capsys, "mount", str(root))[0] == report.OK
     assert run(capsys, "skill", "add", SKILL, str(root))[0] == report.OK
     assert run(capsys, "connect", CLIENT, str(root))[0] == report.OK
-    key = f"{PREFIX}old"
-    loose_entry(client_here, key, tmp_path / "vanished")
+    drop_entry(client_here, record_of(root)["key"])
+    loose_entry(client_here, f"{PREFIX}old", tmp_path / "vanished")
 
     before = tree(root)
     config = client_here.read_bytes()
     run_ = manage()
-    for fields in (
-        {"action": manage_web.UNMOUNT, "root": str(root)},
-        {"action": manage_web.SKILL_ADD, "root": str(root), "skill": SKILL},
-        {"action": manage_web.SKILL_ADD_ALL, "root": str(root), "harness": AGENT},
-        {"action": manage_web.SKILL_REMOVE, "root": str(root), "skill": SKILL},
-        {"action": manage_web.CONNECT, "root": str(root), "client": CLIENT},
-        {"action": manage_web.UNCONNECT, "root": str(root), "client": CLIENT},
-        {"action": manage_web.ORPHAN, "client": CLIENT, "key": key},
+    for fields, screen in (
+        ({"action": manage_web.UNMOUNT, "root": str(root)}, "project"),
+        ({"action": manage_web.SKILL_ADD, "root": str(root), "skill": SKILL}, "project"),
+        ({"action": manage_web.SKILL_ADD_ALL, "root": str(root), "harness": AGENT}, "project"),
+        ({"action": manage_web.SKILL_REMOVE, "root": str(root), "skill": SKILL}, "project"),
+        ({"action": manage_web.CONNECT, "root": str(root), "client": CLIENT}, "project"),
+        ({"action": manage_web.UNCONNECT, "root": str(root), "client": CLIENT}, "project"),
+        ({"action": manage_web.REPAIR, "root": str(root)}, "project"),
+        ({"action": manage_web.ORPHAN, "client": CLIENT,
+          "root": str(tmp_path / "vanished")}, "projects"),
     ):
         status, page, _ = run_.post(press(run_, fields))
         assert status == 200, fields
         assert tree(root) == before, fields
         assert client_here.read_bytes() == config, fields
-        # And it says what the confirm press would do, beside its command.
-        assert 'name="confirm"' in page, fields
-        assert f'data-copy="{action_of(fields).command}"' in page, fields
+        assert screen_of(page) == screen, fields
+        assert result_of(page) is None, fields
 
 
 # --- the roster side entry --------------------------------------------
@@ -598,7 +571,6 @@ def test_actions_maintain_the_roster_side_entry(
         # The already-done exits first, while the project still stands.
         ({"action": manage_web.CONNECT, "root": str(standing),
           "client": CLIENT}, standing),
-        ({"action": manage_web.UNMOUNT, "root": str(untouched)}, untouched),
         ({"action": manage_web.UNCONNECT, "root": str(untouched),
           "client": CLIENT}, untouched),
         # Then the real runs, each reversing the last.
@@ -611,6 +583,14 @@ def test_actions_maintain_the_roster_side_entry(
         clear(env)
         assert run_.post(press(run_, fields, confirm=True))[0] == 200, fields
         assert roots(env) == [str(root)], fields
+
+    # The unmount's already-done exit is its runner's, which the removal's
+    # sequence runs: the one-press unmount asks its dry run first and runs
+    # nothing on a project with nothing to take out.
+    clear(env)
+    manage_web.RUNNERS[manage_web.UNMOUNT](
+        manage_web.Action(manage_web.UNMOUNT, root=str(untouched)), dry_run=False)
+    assert roots(env) == [str(untouched)]
 
     # The two skill verbs, on a project the roster has never heard of.
     quiet = _make_project(tmp_path / "quiet").resolve()
@@ -634,19 +614,20 @@ def test_a_refusal_offers_no_force_affordance(tmp_path, env, manage):
 
     run_ = manage()
     fields = {"action": manage_web.SKILL_ADD, "root": str(root), "skill": SKILL}
-    for posted in (press(run_, fields), press(run_, fields, confirm=True)):
-        status, refused, _ = run_.post(posted)
-        assert status == 200
-        said = text_of(refused)
-        assert report.refusal_head(1) in said
-        assert report.SKILL_FOREIGN_TAIL in said
-        assert mnt.REASONS[mnt.SKILL_DIR_FOREIGN] in said
-        # Nothing here presses again. The command line has no force flag,
-        # so the page carries no control that stands in for one.
-        body = main_of(refused)
-        assert 'method="post"' not in body
-        assert 'name="confirm"' not in body
-        assert tree(root) == before, "the refusal wrote something"
+    status, refused, _ = run_.post(press(run_, fields, confirm=True))
+    assert status == 200
+    tone, _, _, details = result_of(refused)
+    assert tone == manage_web.RESULT_FAILED
+    assert report.refusal_head(1) in details
+    assert report.SKILL_FOREIGN_TAIL in details
+    assert mnt.REASONS[mnt.SKILL_DIR_FOREIGN] in details
+    # Nothing in the line presses again. The command line has no force
+    # flag, so the line carries no control that stands in for one.
+    line = re.search(r'<div class="result [a-z]+" role="status" aria-live="polite">.*?</div>'
+                     r"(?:<details>.*?</details>)?</div>", main_of(refused), re.S).group(0)
+    assert "<form" not in line
+    assert 'name="confirm"' not in line
+    assert tree(root) == before, "the refusal wrote something"
 
 
 # --- the already-done exits -------------------------------------------
@@ -661,8 +642,6 @@ def test_already_done_exits_read_as_the_clis(
 
     run_ = manage()
     for fields, argv in (
-        ({"action": manage_web.UNMOUNT, "root": str(untouched)},
-         ("unmount", str(untouched))),
         ({"action": manage_web.UNCONNECT, "root": str(untouched),
           "client": CLIENT}, ("unconnect", CLIENT, str(untouched))),
         ({"action": manage_web.CONNECT, "root": str(connected),
@@ -673,6 +652,17 @@ def test_already_done_exits_read_as_the_clis(
         code, out, err = run(capsys, *argv)
         assert (code, err) == (report.NOOP, ""), (fields, out)
         says(done, out.splitlines())
+
+    # The unmount's is its runner's, which the removal's sequence runs:
+    # the one-press unmount asks its dry run first and says the files are
+    # gone in its own words.
+    state = manage_web.RUNNERS[manage_web.UNMOUNT](
+        manage_web.Action(manage_web.UNMOUNT, root=str(untouched)), dry_run=False)
+    code, out, err = run(capsys, "unmount", str(untouched))
+    assert (code, err) == (report.NOOP, "")
+    assert state.outcome == report.NOOP
+    assert [line for line in out.splitlines() if line != report.engine_line()] == [
+        line for line in state.lines if line]
 
 
 # --- the project view -------------------------------------------------
@@ -708,10 +698,7 @@ def test_the_project_view_offers_only_what_the_facts_leave(
 
     page = opened()
     said = text_of(page)
-    # The state is the status band, the grid and the connection row; a
-    # press's rows are the only table of today's kind, and none is here.
-    assert rows(page) == []
-    assert '<table class="plan' not in main_of(page)
+    # The state is the status band, the grid and the connection row.
     assert status_band(page) == [("ok", "RadialRig is working in this project.", "")]
     cells = grid_cells(page)
     assert {cells[(SKILL, h.label)] for h in sk.HARNESSES.values()} == {("on", "On")}
@@ -787,7 +774,10 @@ def test_a_press_with_a_hole_in_it_names_no_command(
     for fields in (
         {"action": manage_web.UNMOUNT, "root": ""},
         {"action": manage_web.SKILL_ADD, "root": str(root), "skill": ""},
-        {"action": manage_web.ORPHAN, "client": CLIENT, "key": ""},
+        {"action": manage_web.ORPHAN, "client": CLIENT, "root": ""},
+        # A holed press on a folder this disk doesn't carry: the page that
+        # says it did not run, which draws the press's own command line.
+        {"action": manage_web.SKILL_ADD, "root": str(tmp_path / "never-was"), "skill": ""},
     ):
         for confirm in (False, True):
             status, page, _ = run_.post(press(run_, fields, confirm=confirm))
@@ -797,11 +787,17 @@ def test_a_press_with_a_hole_in_it_names_no_command(
                 assert not copied.endswith(" "), (fields, copied)
             assert tree(root) == before, (fields, confirm)
 
-    # A press that really did fail still says so, in its own head.
+    # A press that really did fail still says so, on its result line.
     status, failed, _ = run_.post(press(
         run_, {"action": manage_web.SKILL_ADD, "root": str(root), "skill": ""},
         confirm=True))
-    assert manage_web.ACTION_FAILED_HEAD in text_of(failed)
+    assert result_of(failed)[0] == manage_web.RESULT_FAILED
+    # And on a folder that is gone, in its own head, with no command.
+    status, gone, _ = run_.post(press(
+        run_, {"action": manage_web.SKILL_ADD, "root": str(tmp_path / "never-was"),
+               "skill": ""}, confirm=True))
+    assert manage_web.ACTION_FAILED_HEAD in text_of(gone)
+    assert COPY.findall(main_of(gone)) == []
     assert run_.running
 
 
@@ -848,7 +844,7 @@ def test_a_press_that_names_no_project_never_reaches_this_directory(
         run_, {"action": manage_web.UNMOUNT, "root": str(here)}, confirm=True))
     assert status == 200
     assert not mnt.is_mounted(here)
-    assert manage_web.ROSTER_HEAD not in text_of(done)
+    assert screen_of(done) == "project"
     assert run_.running
 
 
@@ -873,27 +869,36 @@ def test_every_dispatched_action_has_a_command_row(
     run_ = manage()
     seen: set[str] = set()
     for fields in (
-        {"action": manage_web.SKILL_ADD, "root": str(root), "skill": SKILL},
-        {"action": manage_web.SKILL_REMOVE, "root": str(root), "skill": SKILL},
+        # The grid's presses name the agent their column is for.
+        {"action": manage_web.SKILL_ADD, "root": str(root), "skill": SKILL,
+         "harness": AGENT},
+        {"action": manage_web.SKILL_REMOVE, "root": str(root), "skill": SKILL,
+         "harness": AGENT},
         # The whole-catalog row (PLAN-0015 phase 2), narrowed to the one
         # agent a page press names; its command says so.
         {"action": manage_web.SKILL_ADD_ALL, "root": str(root), "harness": AGENT},
         {"action": manage_web.CONNECT, "root": str(root), "client": CLIENT},
         {"action": manage_web.UNCONNECT, "root": str(root), "client": CLIENT},
-        {"action": manage_web.ORPHAN, "client": CLIENT, "key": key},
+        # Clean up names the gone folder, and its line names the entry.
+        {"action": manage_web.ORPHAN, "client": CLIENT,
+         "root": str(tmp_path / "vanished")},
         # The two update presses (PLAN-0021 phase 1): one project, and
         # every listed project.
         {"action": manage_web.UPDATE, "root": str(root)},
         {"action": manage_web.UPDATE_ALL},
         {"action": manage_web.UNMOUNT, "root": str(root)},
     ):
-        # The first press carries the command it runs: today's plan page,
-        # or, for the big changes, Confirm a big change behind its
-        # switch (PLAN-0027 phase 3). The confirm press then runs.
-        status, plan, _ = run_.post(press(run_, fields))
+        # The command stands on the screen the press is made from, which
+        # a press without `confirm` draws, or, for the big changes, on
+        # Confirm a big change behind its switch (PLAN-0027 phase 3). The
+        # confirm press then runs.
+        status, screen, _ = run_.post(press(run_, fields))
         assert status == 200, fields
-        assert f'data-copy="{action_of(fields).command}"' in plan, fields
-        status, _, _ = run_.post(press(run_, fields, confirm=True))
+        line = action_of({**fields, "key": key} if fields["action"] == manage_web.ORPHAN
+                         else fields).command
+        assert f'data-copy="{line}"' in screen, fields
+        origin = manage_web.ROSTER if fields["action"] == manage_web.ORPHAN else manage_web.PROJECT
+        status, _, _ = run_.post(press(run_, fields, confirm=True, origin=origin))
         assert status == 200, fields
         seen.add(fields["action"])
     assert seen == set(manage_web.COMMANDS)
@@ -918,8 +923,8 @@ def test_every_dispatched_action_has_a_command_row(
     # do, because each is several verbs and the view names every one of
     # them beside its button. The repair (PLAN-0014 phase 3) is
     # `COMMANDS[UNCONNECT]` then `COMMANDS[CONNECT]`, filled with the
-    # client the record claims and the root: its plan page and its
-    # report page carry both, in that order, in full.
+    # client the record claims and the root: the project's screen draws
+    # both beside its Repair, in that order, in full.
     assert set(manage_web.SEQUENCES) == {manage_web.REVERSAL, manage_web.REPAIR}
     assert not set(manage_web.SEQUENCES) & set(manage_web.COMMANDS)
     crossed = _host(tmp_path / "crossed")
@@ -937,10 +942,13 @@ def test_every_dispatched_action_has_a_command_row(
     ]
     assert [act.command for act in manage_web.repair_steps(facts)] == both
     repair = {"action": manage_web.REPAIR, "root": str(crossed)}
-    for confirm in (False, True):
-        status, page, _ = run_.post(press(run_, repair, confirm=confirm))
-        assert status == 200, confirm
-        assert commands_on(page) == both, confirm
+    status, screen, _ = run_.post(press(run_, repair))
+    assert status == 200
+    drawn = commands_on(screen)
+    first = drawn.index(both[0])
+    assert drawn[first:first + 2] == both
+    status, _, _ = run_.post(press(run_, repair, confirm=True))
+    assert status == 200
     assert ro.verify(crossed).connected == CLIENT
 
 
@@ -974,10 +982,21 @@ def test_every_command_over_a_spaced_path_parses_as_one_argument(
         {"action": manage_web.ORPHAN, "client": CLIENT, "key": key},
         {"action": manage_web.UNMOUNT, "root": str(root)},
     ):
-        status, done, _ = run_.post(press(run_, fields, confirm=True))
+        # The line stands on the screen the press is made from, which a
+        # press without `confirm` draws; Clean up's is on Projects, where
+        # it names the gone folder.
+        posted = fields
+        origin = manage_web.PROJECT
+        if fields["action"] == manage_web.ORPHAN:
+            posted = {"action": manage_web.ORPHAN, "client": CLIENT,
+                      "root": str(tmp_path / "vanished")}
+            origin = manage_web.ROSTER
+        status, screen, _ = run_.post(press(run_, posted))
         assert status == 200, fields
         line = action_of(fields).command
-        assert line in commands_on(done), fields
+        assert line in commands_on(screen), fields
+        status, _, _ = run_.post(press(run_, posted, confirm=True, origin=origin))
+        assert status == 200, fields
         # Every field the press named is one whole argument of that line.
         parts = arguments(line)
         assert parts[0] == "radialrig", fields
@@ -1023,28 +1042,12 @@ def test_every_command_over_a_spaced_path_parses_as_one_argument(
 # hold them. What the app adds is where a setup lands: the new project's
 # own screen, carrying the press's one result line (prescription 3).
 
-COMMANDS_BLOCK = '<div class="commands"><h3>Commands</h3>'
-COPY_ITEM = re.compile(
-    r'(<div data-for="[^"]*"( hidden)?>)?<div class="copy-line"><code>[^<]*</code>'
-    r'<button class="copy" type="button" data-copy="([^"]*)"')
-
 
 def screen_kind(page: str) -> str:
     """Which screen a page is, by its root element: `setup`, `project` or
     `projects`, whatever state it is in."""
     found = re.search(r'<div class="screen ([a-z]+)[" ]', main_of(page))
     return found.group(1) if found else ""
-
-
-def shown_commands(page: str) -> list[str]:
-    """The commands Details lists before the press, as the last post left
-    the boxes: a line whose box is unticked is drawn hidden."""
-    body = main_of(page)
-    if COMMANDS_BLOCK not in body:
-        return []
-    block = body.split(COMMANDS_BLOCK, 1)[1].split("</details>", 1)[0]
-    return [html.unescape(line) for _, hidden, line in COPY_ITEM.findall(block)
-            if not hidden]
 
 
 def ran_commands(page: str) -> list[str]:
@@ -1136,8 +1139,8 @@ def test_add_a_project_in_the_app_matches_the_cli_three_verb_sequence(
         path = html.unescape(path)
         if path != cn.CONNECT_REL and not Path(path).is_absolute():
             assert path in printed, path
-        assert tag in (manage_web.TAG_ADDED, manage_web.TAG_UPDATED), tag
-    assert (cn.CONNECT_REL, manage_web.TAG_ADDED) in listed_
+        assert tag in (setup_web.TAG_ADDED, manage_web.TAG_UPDATED), tag
+    assert (cn.CONNECT_REL, setup_web.TAG_ADDED) in listed_
 
     # The connection, on the one root that can hold it: out by the command
     # line, then in again by it, to the same bytes the press left.
@@ -2906,33 +2909,6 @@ def test_an_update_all_press_answers_in_the_reports_code_and_lines(
 
 # --- BUG-0018: the warning reaches the page before the press -------------
 
-def test_an_open_client_is_named_on_the_plan_before_the_confirm_press(
-    tmp_path, env, client_here, command, capsys, manage, fixed_day,
-):
-    from radialrig.tests.test_connect import plant_lock
-
-    client = cn.CLIENTS[CLIENT]
-    root = _host(tmp_path / "page-host")
-    mnt.mount(root, scope=SCOPE)
-    cn.connect(root, CLIENT)
-    plant_lock(client_here)
-    ahead = report.client_running_before(client)
-
-    run_ = manage()
-    fields = {"action": manage_web.UNCONNECT, "root": str(root), "client": CLIENT}
-    status, plan, _ = run_.post(press(run_, fields))
-    assert status == 200
-    said = text_of(plan)
-    assert ahead in said
-    assert said.index(ahead) < said.index(manage_web.CONFIRM_LABEL)
-
-    status, done, _ = run_.post(press(run_, fields, confirm=True))
-    assert status == 200
-    key = cn.entry_key(client, SCOPE)
-    assert report.unconnect_running_after(
-        client, (key, key + cn.WRITE_KEY_SUFFIX)) in text_of(done)
-
-
 # --- one press, one result line (PLAN-0027 phase 1) ----------------------
 # A small change runs on its one press and brings back the screen it was
 # made on, with one line at the top saying what happened (prescriptions 6
@@ -3104,14 +3080,17 @@ def test_each_small_change_runs_on_one_press_and_answers_on_its_screen(
         page_record, page_config)
     assert [what for what, _, _ in logged(before)] == ["press connect confirm"]
 
-    # A confirm press with no `from` still lands on today's result page,
-    # which the plan pages post.
+    # A confirm press with no `from` (PLAN-0032 phase 3) is answered as a
+    # one-press change from the screen its action belongs to: the
+    # project's, with its line.
     fields = {"action": manage_web.SKILL_ADD, "root": str(root), "skill": other,
               "harness": first.name}
-    today = pressed(run_, fields, confirm=True)
-    assert result_of(today) is None
-    assert screen_of(today) == ""
-    assert manage_web.DONE_CAPTION in text_of(today)
+    status, today, _ = run_.post({"token": run_.session.token, **fields, "confirm": "yes"})
+    assert status == 200
+    assert screen_of(today) == "project"
+    assert result_of(today)[:2] == (
+        manage_web.RESULT_DONE,
+        f"Added {other} for {first.label}. Start a new agent session to pick it up.")
     assert run_.running
 
 
