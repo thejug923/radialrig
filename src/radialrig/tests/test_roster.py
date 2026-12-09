@@ -712,7 +712,6 @@ def test_report_rows_carry_the_pinned_wordings(tmp_path, command):
         f"see {record}; no skills")
     assert ro.mismatch_clause(unknown) == ro.UNKNOWN_CLIENT_CLAUSE.format(file=record)
     assert "{label}" not in ro.reason_text(row)
-    assert not hasattr(ro, "_connected")
 
     gone = ro.ProjectState(
         root=r"C:\dev\gone", exists=False, mounted=False,

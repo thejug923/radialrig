@@ -1,21 +1,21 @@
 """The mount routine: lay the seed onto a host project, and nothing else.
 
-PLAN-0005 Phases 2 and 3. The seed is the exact file set a mount writes:
-SEED_FILES below is that list, and it is the only list. `radialrig mount`,
-`radialrig unmount` and `radialrig upgrade` are thin surfaces over the
-functions here; Phase 4's local web page drives the same functions, so
-neither surface holds behavior the other cannot reach (D-34 point 3).
-That is why none of this lives in cli.py.
+The seed is the exact file set a mount writes: SEED_FILES below is that
+list, and it is the only list. `radialrig mount`, `radialrig unmount`
+and `radialrig upgrade` are thin surfaces over the functions here; the
+local setup and manage pages drive the same functions, so neither
+surface holds behavior the other cannot reach (D-34 point 3). That is
+why none of this lives in cli.py.
 
 Four host files are merged rather than created — `AGENTS.md` gains a
 fenced section, `CLAUDE.md` gains a fenced import of it (Claude Code
 reads CLAUDE.md and not AGENTS.md), `.mcp.json` gains two server keys,
 `.codex/config.toml` gains a fenced section holding the same two servers
-for Codex (PLAN-0013) — and existing content is never overwritten. The mount registers the retrieval server and the
-authoring server side by side (D-18 constraint 6, owner ruling
-2026-09-04), so capture is on from the first session. The authoring
-server stops at the working tree; it comes out when the owner removes
-its one entry, and the seeded route map says so.
+for Codex — and existing content is never overwritten. The mount
+registers the retrieval server and the authoring server side by side
+(D-18 constraint 6), so capture is on from the first session. The
+authoring server stops at the working tree; it comes out when the owner
+removes its one entry, and the seeded route map says so.
 
 One invariant carries the whole reversal story: **a mount only ever
 inserts.** Every byte a mount adds to a file the host already had lives
@@ -61,18 +61,17 @@ HASH_NAME = "sha256"
 MCP_REL = ".mcp.json"
 AGENTS_REL = "AGENTS.md"
 # Claude Code loads CLAUDE.md and not AGENTS.md; the mount appends one
-# fenced region importing the route map (PLAN-0013 phase 3).
+# fenced region importing the route map.
 CLAUDE_REL = "CLAUDE.md"
 # Codex reads its project servers from this file, not from .mcp.json;
-# the mount appends one fenced region holding the same two servers
-# (PLAN-0013 phase 1).
+# the mount appends one fenced region holding the same two servers.
 CODEX_REL = ".codex/config.toml"
 SPEC_REL = "docs/spec.md"
 SEED_SECTION_SOURCE = "AGENTS.section.md"
 CLAUDE_SECTION_SOURCE = "CLAUDE.section.md"
 CODEX_SECTION_SOURCE = "codex.config.section.toml"
 # The fenced section and the seeded rulebook cite each other, so an
-# upgrade moves both or neither (BUG-0004).
+# upgrade moves both or neither.
 UPGRADE_PAIR: tuple[str, str] = (AGENTS_REL, SPEC_REL)
 
 FENCE_BEGIN = "<!-- radialrig:begin -->"
@@ -115,7 +114,7 @@ class MountError(RuntimeError):
 
 class WriteStopped(MountError):
     """A file error stopped a verb, and the tree stands as found unless
-    `left` says otherwise (PLAN-0017 phase 2).
+    `left` says otherwise.
 
     `path` is the file the error names, the `reason` argument the system's
     words for it, and `left` the paths whose original bytes could not be
@@ -174,7 +173,7 @@ class InsideMountedProject(MountError):
     A second mount there starts a second rulebook, and every session
     started beneath it resolves to it and stops seeing the outer project's
     records. A project with several parts keeps one mount at its root, as
-    the seeded SPEC-1 section 2 says (issue #65).
+    the seeded SPEC-1 section 2 says.
     """
 
     def __init__(self, root: Path, parent: Path) -> None:
@@ -187,8 +186,7 @@ class HoldsMountedProject(MountError):
     """The host holds a project RadialRig already mounted.
 
     The same two rulebooks `InsideMountedProject` refuses, reached the
-    other way round: the part first, and the whole project after it
-    (BUG-0024).
+    other way round: the part first, and the whole project after it.
     """
 
     def __init__(self, root: Path, inner: Path) -> None:
@@ -247,11 +245,11 @@ SEED_FILES: tuple[SeedEntry, ...] = (
 )
 
 SEED_PATHS: tuple[str, ...] = tuple(e.rel for e in SEED_FILES)
-# Every path a mount writes, the manifest included. Phases 3 and 4 read
-# this rather than re-deriving it.
+# Every path a mount writes, the manifest included. MOUNT_DIRS below
+# reads this rather than re-deriving it.
 WRITTEN_PATHS: tuple[str, ...] = tuple(sorted((*SEED_PATHS, MANIFEST_REL)))
 
-# What unmount trusts a record to claim (PLAN-0022 phase 2, MNT-003).
+# What unmount trusts a record to claim.
 # The record is a file in the project, so a cloned project can ship one
 # and anyone can edit one. A mount writes only the seed list's (path,
 # mode) pairs, and creates only the directories strictly between the
@@ -276,7 +274,7 @@ LEGACY_DIRS: tuple[str, ...] = (
 
 # --- reason codes -----------------------------------------------------
 # A closed set. The codes are what tests assert on; the wording lives in
-# REASONS so the command line and Phase 4's page cannot drift apart.
+# REASONS so the command line and the pages cannot drift apart.
 
 MOUNT_CREATED = "MOUNT_CREATED"
 MOUNT_APPENDED = "MOUNT_APPENDED"
@@ -305,14 +303,13 @@ LEFT_MCP_KEY_GONE = "LEFT_MCP_KEY_GONE"
 LEFT_MCP_RESERIALIZED = "LEFT_MCP_RESERIALIZED"
 LEFT_MCP_AMBIGUOUS = "LEFT_MCP_AMBIGUOUS"
 LEFT_MCP_HOST_OWNED = "LEFT_MCP_HOST_OWNED"
-# A record claim a mount never makes (PLAN-0022 phase 2): named, and
+# A record claim a mount never makes: named, and
 # nothing at that path changed.
 LEFT_NOT_SEEDED = "LEFT_NOT_SEEDED"
 LEFT_DIR_NOT_SEEDED = "LEFT_DIR_NOT_SEEDED"
 LEFT_MCP_UNTRUSTED = "LEFT_MCP_UNTRUSTED"
 LEFT_MCP_NOT_ALL_OURS = "LEFT_MCP_NOT_ALL_OURS"
-# A key written twice: re-serializing would keep one of the two
-# (PLAN-0022 phase 3).
+# A key written twice: re-serializing would keep one of the two.
 LEFT_MCP_REPEATED_KEY = "LEFT_MCP_REPEATED_KEY"
 ABSENT_ALREADY_GONE = "ABSENT_ALREADY_GONE"
 
@@ -367,7 +364,7 @@ SKILL_NOT_PACKAGED = "SKILL_NOT_PACKAGED"
 SKILL_RECORD_WRITTEN = "SKILL_RECORD_WRITTEN"
 SKILL_RECORD_DROPPED = "SKILL_RECORD_DROPPED"
 
-# --- connect kit codes (PLAN-0007 Phase 2) ----------------------------
+# --- connect kit codes ------------------------------------------------
 # The connect kit registers this project with an MCP client's own
 # settings file. Separate lifecycle, separate record; nothing here
 # couples the two. What is shared is the vocabulary: one closed set of
@@ -396,7 +393,7 @@ CONNECT_RESERIALIZED = "CONNECT_RESERIALIZED"
 CONNECT_RECORD_DROPPED = "CONNECT_RECORD_DROPPED"
 CONNECT_RECORD_UNPROVEN = "CONNECT_RECORD_UNPROVEN"
 
-# --- adopt kit codes (BUG-0001) ---------------------------------------
+# --- adopt kit codes --------------------------------------------------
 # The adopt flow rebuilds a lost mount record from standing files. Same
 # arrangement as the kits above: the vocabulary lives here, the logic
 # lives in adopt.py, and the dependency runs one way only — adopt.py
@@ -418,26 +415,6 @@ ADOPT_MCP_NO_KEY = "ADOPT_MCP_NO_KEY"
 ADOPT_MCP_UNPARSED = "ADOPT_MCP_UNPARSED"
 ADOPT_ABSENT = "ADOPT_ABSENT"
 ADOPT_RECORD_WRITTEN = "ADOPT_RECORD_WRITTEN"
-
-ADOPT_CODES: tuple[str, ...] = (
-    ADOPT_MATCHED, ADOPT_EDITED, ADOPT_SECTION_MATCHED, ADOPT_SECTION_EDITED,
-    ADOPT_SECTION_UNPROVEN, ADOPT_DATE_UNPROVEN, ADOPT_EMPTY_UNPROVEN,
-    ADOPT_NO_FENCE, ADOPT_FENCES_BROKEN, ADOPT_MCP_SEED_ENTRY,
-    ADOPT_MCP_UNPROVEN, ADOPT_MCP_PROJECT, ADOPT_MCP_NO_KEY,
-    ADOPT_MCP_UNPARSED, ADOPT_ABSENT, ADOPT_RECORD_WRITTEN,
-)
-
-# Every CONNECT_* code above, so a test can assert each one has a
-# wording. A code missing from REASONS renders as the bare code.
-CONNECT_CODES: tuple[str, ...] = (
-    CONNECT_CREATED, CONNECT_MERGED, CONNECT_MERGED_RESERIALIZED,
-    CONNECT_CURRENT, CONNECT_ENTRY_STALE, CONNECT_KEY_HOST_OWNED,
-    CONNECT_UNPARSED, CONNECT_RECORD_OTHER_KEY, CONNECT_RECORD_WRITTEN,
-    CONNECT_RESTORED, CONNECT_EXCISED_REGION,
-    CONNECT_LEFT_HOST_OWNED, CONNECT_KEY_GONE, CONNECT_ENTRY_CHANGED,
-    CONNECT_UNPARSED_LEFT, CONNECT_AMBIGUOUS, CONNECT_RESERIALIZED,
-    CONNECT_RECORD_DROPPED, CONNECT_RECORD_UNPROVEN,
-)
 
 REASONS: dict[str, str] = {
     MOUNT_CREATED: "",
@@ -675,8 +652,8 @@ def reason_text(d: Disposition, own: dict[str, str] | None = None) -> str:
 
     A wording that names `{detail}` is filled from the disposition's
     detail field, which is how a version number rides into a line
-    without a second renderer. No wording written before this rule
-    existed carries a brace, so every one of them resolves as it did.
+    without a second renderer. A wording with no brace in it is used as
+    it stands.
     """
     text = own.get(d.code) if own is not None else None
     if text is None:
@@ -714,7 +691,7 @@ class WrittenFile:
     # a record that wrote nothing still says it looked: a `written: false`
     # record carrying `entries` was judged by a build that knew every
     # seed key, and upgrade reads a key absent from its file as the
-    # owner's removal (mount-01). Read by nothing as a discriminator.
+    # owner's removal. Read by nothing as a discriminator.
     held: tuple[str, ...] | None = None
 
     def as_json(self) -> dict:
@@ -784,15 +761,6 @@ class MountResult:
         out.extend(self.held)
         out.append(Disposition(MANIFEST_REL, CREATED, MOUNT_CREATED))
         return tuple(sorted(out, key=lambda d: d.path))
-
-
-@dataclass(frozen=True)
-class MountSurvey:
-    """What a mount would do here. Writes nothing; Phases 3 and 4 render it."""
-
-    mounted: bool
-    conflicts: tuple[str, ...] = ()
-    merges: tuple[str, ...] = ()  # existing host files a mount would edit
 
 
 @dataclass(frozen=True)
@@ -871,8 +839,8 @@ def _recorded_form(data: bytes, recorded: object) -> bytes | None:
 
     The record holds the sha256 of the LF bytes the mount wrote. A git
     checkout with `core.autocrlf=true` rewrites those files with CRLF
-    without changing a word, so a byte-exact comparison read every
-    seeded file on such a machine as a user edit (BUG-0011). The rule,
+    without changing a word, so a byte-exact comparison would read every
+    seeded file on such a machine as a user edit. The rule,
     stated once for every verb that compares: the file is unchanged when
     its bytes as they stand, or with CRLF read as LF, hash to the record.
     A real edit still differs both ways. The LF reading counts only when
@@ -893,7 +861,7 @@ def _recorded_form(data: bytes, recorded: object) -> bytes | None:
 
 
 def matches_recorded(data: bytes, recorded: object) -> bool:
-    """Whether `data` is the bytes a record's digest names (BUG-0011)."""
+    """Whether `data` is the bytes a record's digest names."""
     return _recorded_form(data, recorded) is not None
 
 
@@ -902,7 +870,7 @@ def _held_region(data: bytes, region: bytes) -> bytes:
     flipped when only the flipped form is present.
 
     The region a merge records is the text it spliced in, in the host's
-    own endings; a checkout that rewrote the file's endings (BUG-0011)
+    own endings; a checkout that rewrote the file's endings
     no longer holds it byte for byte, but holds it with every `\n` read
     as `\r\n`, or the reverse. The caller counts, splices and excises
     the form found in the file as it stands, so no byte outside the
@@ -937,10 +905,10 @@ def installed_version() -> str:
 def version_stamp() -> str:
     """`radialrig <version>`: the one stamp every surface shows.
 
-    PLAN-0018 phase 1 (BUG-0013). `--version` prints it, the command
-    line's engine line and both pages' masthead carry it, and the two
-    servers announce the same version, so a stale mount record and a
-    stale engine can be told apart on any of them.
+    `--version` prints it, the command line's engine line and both
+    pages' masthead carry it, and the two servers announce the same
+    version, so a stale mount record and a stale engine can be told apart
+    on any of them.
     """
     return f"radialrig {installed_version()}"
 
@@ -1090,38 +1058,58 @@ def _refuse_nested(root: Path) -> None:
         raise HoldsMountedProject(root, inner)
 
 
-def read_manifest(root: Path) -> dict:
-    """The mount manifest as JSON. Raises MountError when there is none."""
-    path = root / MANIFEST_REL
-    if not path.is_file():
-        raise NotMounted(root)
+def read_json_record(path: Path, rel: str, *, error, on_os_error, suffix: str = ""):
+    """A record file the kits keep, as JSON, or the kit's own refusal.
+
+    `on_os_error` turns a file that will not read into the kit's error;
+    a file that reads but does not parse gets `error` with the record's
+    path and the parser's words, then `suffix`.
+    """
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
-        raise _stopped(exc, root=root) from exc
+        raise on_os_error(exc) from exc
     except (ValueError, RecursionError) as exc:
         # JSONDecodeError and UnicodeDecodeError are both ValueErrors:
         # JSON is UTF-8, so a record in any other encoding does not parse
         # as JSON either, and every verb answers it with the same refusal
         # rather than a traceback. So do a number past Python's integer
         # limit, a plain ValueError, and text nested past the reader's
-        # depth, which it answers with RecursionError (PLAN-0022 phase 3).
-        raise MountError(f"{MANIFEST_REL} does not parse as JSON: {exc}") from exc
+        # depth, which it answers with RecursionError.
+        raise error(f"{rel} does not parse as JSON: {exc}{suffix}") from exc
+
+
+def check_schema(body, rel: str, newest: int, *, error, kind: str, remedy: str) -> None:
+    """Refuse a record that is no JSON object, carries no schema number,
+    or was written by a newer build. The record's kit names its error,
+    what kind of record it is, and what a person can do instead."""
+    if not isinstance(body, dict):
+        raise error(f"{rel} does not hold a JSON object")
+    schema = body.get("schema")
+    if not isinstance(schema, int):
+        raise error(f"{rel} carries no readable schema number")
+    if schema > newest:
+        raise error(
+            f"this {kind} record was written by a newer radialrig (schema {schema}); "
+            f"install that version, or {remedy}"
+        )
+
+
+def read_manifest(root: Path) -> dict:
+    """The mount manifest as JSON. Raises MountError when there is none."""
+    path = root / MANIFEST_REL
+    if not path.is_file():
+        raise NotMounted(root)
+    return read_json_record(
+        path, MANIFEST_REL, error=MountError,
+        on_os_error=lambda exc: _stopped(exc, root=root))
 
 
 def _readable_manifest(root: Path) -> dict:
     """The manifest, refusing a schema this build cannot act on."""
     manifest = read_manifest(root)
-    if not isinstance(manifest, dict):
-        raise MountError(f"{MANIFEST_REL} does not hold a JSON object")
-    schema = manifest.get("schema")
-    if not isinstance(schema, int):
-        raise MountError(f"{MANIFEST_REL} carries no readable schema number")
-    if schema > MANIFEST_SCHEMA:
-        raise MountError(
-            f"this mount record was written by a newer radialrig (schema {schema}); "
-            f"install that version, or remove .radialrig/ and the seeded paths yourself"
-        )
+    check_schema(manifest, MANIFEST_REL, MANIFEST_SCHEMA, error=MountError, kind="mount",
+                 remedy="remove .radialrig/ and the seeded paths yourself")
     rels: list[str] = []
     files = manifest.get("files")
     if isinstance(files, list):
@@ -1145,7 +1133,7 @@ def one_line(text: str) -> str:
     """Text as it may stand in one line of a report or a refusal. A path,
     a key or a name can come from a record a project carries, so a
     character that would start a line of its own, steer the terminal or
-    hide itself is shown as its escape (PLAN-0022 phase 3)."""
+    hide itself is shown as its escape."""
     return "".join(
         ch.encode("unicode_escape").decode("ascii")
         if unicodedata.category(ch) in _UNSHOWN else ch
@@ -1314,7 +1302,7 @@ def _codex_without_write(section: bytes) -> bytes:
 # take the region. `APPEND_RESULT_CHECKS`: the composed file came out
 # right. `APPEND_OPT_OUTS`: (is this region the seed's opted-out form,
 # the seed's region in that form). A path with no row is judged on its
-# fence alone, as AGENTS.md always was.
+# fence alone, as AGENTS.md is.
 APPEND_HOST_CHECKS = {CODEX_REL: _codex_host_free}
 APPEND_RESULT_CHECKS = {CODEX_REL: _codex_result_ok}
 APPEND_OPT_OUTS = {CODEX_REL: (_codex_opted_out, _codex_without_write)}
@@ -1454,7 +1442,7 @@ def _locate_section(data: bytes, rel: str = AGENTS_REL) -> tuple[int, int] | Non
     """(start, end) of the fenced region, or None when the fences are not
     exactly one balanced pair at a line start. `end` covers the newline
     that closes the fence, `\n` or `\r\n` after a checkout rewrote the
-    endings (BUG-0011), so the slice is the whole section as it stands
+    endings, so the slice is the whole section as it stands
     and reads as what the mount wrote once CRLF is read as LF. `rel`
     picks the fence pair: each appended file has its own (FENCES)."""
     begin, close = (m.encode("utf-8") for m in FENCES[rel])
@@ -1483,10 +1471,10 @@ def _separator_length(
     too.
 
     The mount writes each separator as one `\n`; a `\r\n` unit exists
-    only after a checkout rewrote the file's endings (BUG-0011). The
-    `\r` before such a `\n` may still be the host's own last byte, as
-    in a host ending in a bare `\r` (review 2026-09-05), so no reading
-    that takes a `\r` is trusted on the bytes alone: every reading of
+    only after a checkout rewrote the file's endings. The `\r` before
+    such a `\n` may still be the host's own last byte, as in a host
+    ending in a bare `\r`, so no reading that takes a `\r` is trusted on
+    the bytes alone: every reading of
     the units as `\n` or `\r\n` is tried, and the one whose remainder
     hashes to the pre-mount record, as it stands or with CRLF read as
     LF, is the count. With no such reading, only `\n` bytes count, so a
@@ -1526,7 +1514,8 @@ def _agents_payload(
     the file. Two variants would be two texts to keep in step, and
     unmount would have to know which one it wrote. The same composer
     serves every appended seed file: `rel` picks the fence pair, the
-    source, and any further check the file must pass (APPEND_CHECKS).
+    source, and any further check the file must pass (APPEND_HOST_CHECKS
+    and APPEND_RESULT_CHECKS).
     """
     section = _section_bytes(context, rel)
     host_ok = APPEND_HOST_CHECKS.get(rel)
@@ -1567,15 +1556,6 @@ def _compose_appended(root: Path, context: dict[str, str], rel: str) -> tuple[by
         section_sha256=_sha256(section), pre_mount_sha256=pre,
         newline_added=newline_added,
     )
-
-
-def _survey_context() -> dict[str, str]:
-    """A context that renders every appended section the way a mount
-    would, for a survey that only asks whether the file takes it."""
-    return {
-        "SCOPE": "", "OWNER": "", "DATE": "",
-        "TOOL_CMD": SERVER_COMMAND, "WRITE_TOOL_CMD": WRITE_SERVER_COMMAND,
-    }
 
 
 # --- the .mcp.json splice ---------------------------------------------
@@ -1701,14 +1681,6 @@ def _indent_unit(text: str, open_at: int, close_at: int) -> str:
     return "  "
 
 
-def _mcp_insert_region(
-    text: str, entry: dict, *, key: str = SERVER_KEY, container: str = "mcpServers",
-) -> tuple[int, str] | None:
-    """(offset, region) for one entry. The one-key face of the composer
-    below, kept because the connect kit and the tests call it this way."""
-    return _mcp_insert_entries(text, {key: entry}, container=container)
-
-
 def _mcp_insert_entries(
     text: str, entries: dict[str, dict], *, container: str = "mcpServers",
 ) -> tuple[int, str] | None:
@@ -1767,14 +1739,6 @@ def _mcp_insert_entries(
     block = f'"{container}": {{{eol}{inner}{unit}{body}{eol}{inner}}}'
     region = eol + inner + block + (eol + outer if empty else ",")
     return root_open + 1, region
-
-
-def _splice_mcp(
-    text: str, loaded: dict, entry: dict, *,
-    key: str = SERVER_KEY, container: str = "mcpServers",
-) -> tuple[str, str] | None:
-    """The one-key face of `_splice_mcp_entries`."""
-    return _splice_mcp_entries(text, loaded, {key: entry}, container=container)
 
 
 def _splice_mcp_entries(
@@ -1846,7 +1810,7 @@ def _mcp_payload(root: Path) -> McpMerge:
     if not missing:
         # Every seed key stands: nothing to write, and `entries` is the
         # empty dict rather than nothing, so the record says this build
-        # judged every key (mount-01).
+        # judged every key.
         return McpMerge(data=None, file_created=False, keys=(), written=False,
                         insert=None, entry=entry, reserialized=False,
                         sha256=_sha256(raw), held=held)
@@ -1895,48 +1859,6 @@ def _dump_manifest(body: dict) -> bytes:
 
 
 # --- survey and mount -------------------------------------------------
-
-def survey(root: Path) -> MountSurvey:
-    """What a mount would find here. Writes nothing."""
-    root = root.resolve()
-    if is_mounted(root):
-        return MountSurvey(mounted=True)
-    conflicts: list[str] = []
-    merges: list[str] = []
-    for entry in SEED_FILES:
-        target = root / entry.rel
-        if entry.mode == CREATED:
-            if target.exists():
-                conflicts.append(entry.rel)
-            continue
-        if not target.exists():
-            continue
-        if entry.mode == APPENDED and _host_holds(root, entry.rel):
-            continue
-        merges.append(entry.rel)
-        if entry.mode == APPENDED:
-            # The same composition the mount runs, result check included,
-            # so the survey and the mount give one answer for one file.
-            try:
-                _agents_payload(root, _survey_context(), entry.rel)
-            except MountConflict:
-                conflicts.append(entry.rel)
-        elif entry.rel == MCP_REL:
-            try:
-                loaded = json.loads(target.read_bytes().decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                conflicts.append(entry.rel)
-                continue
-            if not isinstance(loaded, dict) or not isinstance(
-                loaded.get("mcpServers", {}), dict
-            ):
-                conflicts.append(entry.rel)
-    return MountSurvey(
-        mounted=False,
-        conflicts=tuple(sorted(set(conflicts))),
-        merges=tuple(sorted(merges)),
-    )
-
 
 def _compose_mount(
     root: Path, *, scope: str, owner: str, day: str, version: str,
@@ -2112,10 +2034,10 @@ def _write_all(root: Path, payload: dict[str, bytes], removals=()) -> None:
     not be put back, and anything else is re-raised as itself. The
     manifest goes after every other path: it is also a corpus-root
     marker, and a marker standing in front of a missing seed would
-    resolve a corpus with no rulebook (mount-02).
+    resolve a corpus with no rulebook.
 
     `removals` are paths taken out after the writes, in the same
-    transaction and put back by the same restore (PLAN-0017 phase 5): a
+    transaction and put back by the same restore: a
     file a later release dropped goes as its replacement lands, or
     neither does. The caller keeps the two sets apart; a path in both
     would be restored to the bytes this call wrote.
@@ -2263,7 +2185,7 @@ def _unmount_agents(target: Path, rel: str, entry: dict):
         return Disposition(rel, LEFT, LEFT_FENCES_BROKEN), None
     start, end = found
     # The section as it stands, or with CRLF read as LF after a checkout
-    # rewrote the endings (BUG-0011), must be the one the record hashed,
+    # rewrote the endings, must be the one the record hashed,
     # or that section in its opted-out form (APPEND_OPT_OUTS), which is
     # still the mount's. The reversal below works on the file as it
     # stands: every byte outside the fence, CR included, is the
@@ -2311,7 +2233,7 @@ def _unmount_mcp(target: Path, rel: str, entry: dict):
     # Every route below removes only what the record claims, so the
     # claims are checked first, by every route's field at once: a record
     # claiming anything a mount never writes is not trusted for this
-    # file at all (PLAN-0022 phase 2).
+    # file at all.
     claims = _mcp_claims_not_ours(entry)
     if claims:
         return (Disposition(rel, LEFT, LEFT_MCP_UNTRUSTED, ", ".join(claims)),
@@ -2340,7 +2262,7 @@ def _unmount_mcp(target: Path, rel: str, entry: dict):
             remainder = data.replace(region, b"", 1)
             # "Restored to its pre-mount bytes" is claimed only when the
             # remainder provably hashes to the pre-merge file, as it
-            # stands or with CRLF read as LF (BUG-0011), and writes the
+            # stands or with CRLF read as LF, and writes the
             # form that hashes; a host edit elsewhere in the file makes
             # the honest verb "excised", and excision keeps every byte
             # outside the region as it stands.
@@ -2395,7 +2317,7 @@ def _ours(key, value, ours: dict[str, dict]) -> bool:
     """Whether one server entry is one a mount writes: its key is one of
     RadialRig's two, carrying the value written for that key. The key is
     asked first, because a missing key and a JSON null read alike to
-    `dict.get` (PLAN-0022 phase 3)."""
+    `dict.get`."""
     return key in ours and ours[key] == value
 
 
@@ -2703,7 +2625,7 @@ def _upgrade_created(root: Path, rel: str, entry: dict, theirs: bytes, version: 
     mine = target.read_bytes()
     if mine == theirs or _lf(mine) == theirs:
         # Equal to the installed seed, as it stands or with CRLF read as
-        # LF (BUG-0011). When this project edited its way here, the
+        # LF. When this project edited its way here, the
         # recorded hash stays as it was: that field means "the bytes
         # radialrig last wrote", and radialrig did not write these.
         return UpgradeItem(rel, CURRENT, UPGRADE_CURRENT), None, None
@@ -2737,8 +2659,7 @@ def _upgrade_unrecorded(root: Path, rel: str, theirs: bytes):
 
 def _upgrade_unrecorded_section(root: Path, rel: str, context: dict[str, str]):
     """An appended seed path this project's record never carried:
-    `.codex/config.toml` on a mount made before Codex was a harness
-    (PLAN-0013 phase 1).
+    `.codex/config.toml` on a mount made before Codex was a harness.
 
     The same reading as `_upgrade_unrecorded`: a path the record does
     not name was never written here, so an absent file is not a removal.
@@ -2780,7 +2701,7 @@ def _upgrade_agents(root: Path, rel: str, entry: dict, theirs: bytes, version: s
     if mine == theirs or _lf(mine) == theirs:
         return UpgradeItem(rel, CURRENT, UPGRADE_SECTION_CURRENT), None, None
     # The section as it stands, or with CRLF read as LF after a checkout
-    # rewrote the endings (BUG-0011), is the one the record hashed: the
+    # rewrote the endings, is the one the record hashed: the
     # new section is spliced into the file as it stands, LF as the mount
     # writes it, and every byte outside the fences, CR included, stays,
     # so unmount still restores the pre-mount bytes afterwards. The
@@ -2855,7 +2776,7 @@ def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
         fields["entry"] = after[SERVER_KEY]
     insert = entry.get("insert")
     # The region as the file holds it, as recorded or with its endings
-    # flipped by a checkout (BUG-0011); the rewrite replaces exactly that
+    # flipped by a checkout; the rewrite replaces exactly that
     # region in the file as it stands, in the same endings, and records
     # what it wrote, as the merge did. No byte outside the region moves.
     held = (_held_region(data, insert.encode("utf-8"))
@@ -2895,7 +2816,7 @@ def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
 
 def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: str):
     """A seed key this record never carried: the write server, on a mount
-    made before it was registered (PLAN-0012 phase 1).
+    made before it was registered.
 
     The same shape as `_upgrade_unrecorded`, one level down: a key the
     record does not name was never written here, so its absence is not a
@@ -2977,7 +2898,7 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
         loaded.setdefault("mcpServers", {}).update(to_add)
         updated = (json.dumps(loaded, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     elif isinstance(insert, str) and insert:
-        # The region as the file holds it (BUG-0011); the remainder is
+        # The region as the file holds it; the remainder is
         # the file as it stands without it, and the new region goes in
         # the way a merge would, in the file's own endings.
         region = _held_region(data, insert.encode("utf-8"))
@@ -2999,14 +2920,15 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
         new_fields["insert"] = new_region
     elif not written and "entries" in effective:
         # Judged: every seed key stood when this record was written, so
-        # a key absent now is the owner's removal (mount-01).
+        # a key absent now is the owner's removal.
         return (tuple(items) + (UpgradeItem(
             shown, LEFT, UPGRADE_ENTRY_HELD_REMOVED, detail=label),), None, None)
     elif not written:
         # Unjudged: a record from before `entries` was recorded on every
         # merged record proves nothing about this key, whatever its
         # stamp says. Added once and recorded, so a later removal is
-        # honoured; the window the plan's Decided claim accepts.
+        # honoured; an owner's earlier removal comes back this once, an
+        # accepted gap.
         spliced = _splice_mcp_entries(text, loaded, to_add)
         if spliced is None:
             return pending
@@ -3033,7 +2955,7 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
 
 def _hold_partner(root: Path, items: list[UpgradeItem], writes: dict[str, bytes],
                   changed_fields: dict[str, dict], context: dict, version: str) -> None:
-    """Keep the fence and docs/spec.md together (BUG-0004).
+    """Keep the fence and docs/spec.md together.
 
     The two cite each other. When one of them parks as pending because
     this project edited it, the other is held back too: its write is
@@ -3153,7 +3075,7 @@ def _upgrade_plan(root: Path, version: str | None) -> UpgradePlan:
     # is not a version gap. So is the route map: every mount writes it,
     # and a record without it is one adopt could not claim because the
     # project removed or edited the section, which upgrade never puts
-    # back (and its partner docs/spec.md may be held, BUG-0004). The
+    # back (and its partner docs/spec.md may be held). The
     # directories such a write creates join the record's list, so
     # unmount takes them back out.
     new_rels: list[str] = []

@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT_ENV = "RADIALRIG_DOCS_ROOT"
 
 # A directory is a corpus root when it carries the rulebook SPEC-1 names,
-# or the mount manifest file PLAN-0005 Phase 2 lays down. The marker is
+# or the mount manifest file a mount lays down. The marker is
 # the manifest file, not the bare .radialrig directory: other software
 # also uses a ~/.radialrig directory, and a bare-directory marker would
 # resolve the corpus root to the home directory from any cwd beneath it.
@@ -63,7 +63,7 @@ def packaged_seed() -> Path | None:
     """The mount seed sources shipped inside the installation, or None.
 
     Same resolution as packaged_research, so package data has one access
-    convention rather than two (PLAN-0005 Phase 2).
+    convention rather than two.
     """
     return _packaged_dir(PACKAGED_SEED)
 
@@ -72,7 +72,7 @@ def packaged_skills() -> Path | None:
     """The skill sources shipped inside the installation, or None.
 
     Same resolution as packaged_seed, so package data has one access
-    convention rather than two (D-36, PLAN-0006 Phase 1). Unlike the
+    convention rather than two (D-36). Unlike the
     seed, these sources carry no token substitution: the bytes a host
     receives are the bytes the package ships.
     """
@@ -82,7 +82,6 @@ def packaged_skills() -> Path | None:
 def packaged_web() -> Path | None:
     """The setup page's assets shipped inside the installation, or None.
 
-    The page is served from these bytes and asks the network for nothing
-    (PLAN-0005 Phase 4).
+    The page is served from these bytes and asks the network for nothing.
     """
     return _packaged_dir(PACKAGED_WEB)

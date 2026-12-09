@@ -1,9 +1,9 @@
-//! D13 `attach.rs`: start the engine and follow the line it prints.
+//! `attach.rs`: start the engine and follow the line it prints.
 //!
-//! The version check (D6), the spawn with no console window, the reader
+//! The version check, the spawn with no console window, the reader
 //! threads that drain both pipes, the one start-of-line match on the
-//! address the engine prints, the single navigation to it (D7), the
-//! quiesce on close and the Job object behind it (D9).
+//! address the engine prints, the single navigation to it, the
+//! quiesce on close and the Job object behind it.
 //!
 //! Two navigations exist in this shell and no others: the one to the
 //! address the engine printed, and the one back to the local screen when
@@ -46,11 +46,11 @@ const LAUNCH_PARAM: &str = "t";
 #[cfg(windows)]
 const NO_WINDOW: u32 = 0x08000000;
 
-/// D6: the address has thirty seconds to arrive. The engine binds its
+/// The address has thirty seconds to arrive. The engine binds its
 /// port before it prints, and nothing downloads inside `manage`.
 const LINE_WAIT: Duration = Duration::from_secs(30);
 
-/// D9: the clean close waits this long for the engine to finish what it
+/// The clean close waits this long for the engine to finish what it
 /// was doing. The Job object is what ends it if the wait runs out.
 const QUIESCE_WAIT: Duration = Duration::from_secs(5);
 
@@ -82,8 +82,8 @@ pub fn manage_line(line: &str) -> Option<&str> {
     line.strip_prefix(MANAGE_PREFIX)
 }
 
-/// Whether an address is the exact shape D6 pins. Anything else is engine
-/// failure and this window never navigates to it.
+/// Whether an address is the exact launch-address shape. Anything else
+/// is engine failure and this window never navigates to it.
 pub fn valid_launch_url(url: &str) -> bool {
     let rest = match url.strip_prefix(LOOPBACK) {
         Some(rest) => rest,
@@ -125,7 +125,7 @@ fn is_path_byte(byte: u8) -> bool {
     is_query_byte(byte) || byte == b'/'
 }
 
-/// The launch address's token, when the address is the shape D6 pins.
+/// The launch address's token, when the address is that exact shape.
 pub fn launch_token(url: &str) -> Option<&str> {
     let rest = url.strip_prefix(LOOPBACK)?;
     let (port, rest) = rest.split_once('/')?;
@@ -142,7 +142,7 @@ pub fn launch_token(url: &str) -> Option<&str> {
 /// A launch token's fingerprint: its digest, and nothing that can be read
 /// back into it.
 ///
-/// The reading, recorded. D7 says the shell never stores the launch
+/// The reading, recorded. The shell never stores the launch
 /// address, and what that forbids is reuse and disclosure: the address
 /// must not be navigated to twice, handed to another program, or written
 /// anywhere a reader or a log could pick it up. A one-way digest is none
@@ -328,8 +328,8 @@ pub fn close_target_or(url: &str, remembered: Option<&str>) -> Option<CloseTarge
     })
 }
 
-/// The close post, byte for byte. No render id: D8 honours a close with
-/// none, which is what this one and a terminal probe both post.
+/// The close post, byte for byte. No render id: the engine honours a
+/// close with none, which is what this one and a terminal probe both post.
 pub fn close_request(target: &CloseTarget) -> String {
     let body = format!("token={}&action=close", target.token);
     format!(
@@ -349,9 +349,8 @@ pub fn close_request(target: &CloseTarget) -> String {
 /// The AppImage's stock AppRun exports PYTHONHOME and PYTHONPATH for
 /// the mount it runs from, and a child that inherits the pair dies
 /// before its first import: the engine's Python looks for its standard
-/// library inside a mount that carries none. Proved in
-/// reports/release-0.1.4-2026-08-23. The pair is scrubbed here, for
-/// every child on every platform and package form, which also covers a
+/// library inside a mount that carries none. The pair is scrubbed here,
+/// for every child on every platform and package form, which also covers a
 /// reader who set the variables for reasons of their own: uv and the
 /// engine each find their library beside their own binary and need
 /// neither variable.
@@ -368,7 +367,7 @@ pub fn quiet(command: &mut Command) -> &mut Command {
 /// The engine's command, put at the head of a process group of its own.
 ///
 /// Linux only in effect, and for the engine alone: the group is what a
-/// run's own Job ends there (PLAN-0009 phase 3 prescription 4), set
+/// run's own Job ends there, set
 /// before exec so there is no moment the child runs outside it. The
 /// bootstrap children never come through here — with no app-lifetime
 /// job on Linux, a group of their own would only cut them off from the
@@ -516,7 +515,7 @@ impl Engine {
     /// takes the claim before it installs, so a window close pressed while
     /// it installs waits on it; an install that fails before anything was
     /// closed gives it back here, or the next window close would find it
-    /// taken and leave the window standing (PLAN-0021 phase 3 review).
+    /// taken and leave the window standing.
     pub(crate) fn release_closing(&self) {
         self.held().closing.store(false, Ordering::SeqCst);
     }
@@ -599,7 +598,7 @@ impl Engine {
         admitted
     }
 
-    /// D9's clean close: post the close, then wait a bounded five seconds
+    /// The clean close: post the close, then wait a bounded five seconds
     /// for the child to finish what it was doing. The Job object ends it
     /// if the wait runs out or if this process never gets this far.
     pub fn quiesce(&self, url: &str) {
@@ -642,7 +641,7 @@ fn post(target: &CloseTarget) {
     }
 }
 
-/// D6 and D7: spawn, read the line, navigate to it once.
+/// Spawn, read the line, navigate to it once.
 pub fn start(app: &AppHandle, exe: &Path) -> Result<(), Slot> {
     let mut command = Command::new(exe);
     command
@@ -774,7 +773,8 @@ pub fn start(app: &AppHandle, exe: &Path) -> Result<(), Slot> {
     Ok(())
 }
 
-/// The address, or the reason there is not one within the window D6 gives.
+/// The address, or the reason there is not one within the window the
+/// start timeout gives.
 fn wait_for_line(
     rx: &mpsc::Receiver<String>,
     exited: &Arc<AtomicBool>,
@@ -882,7 +882,7 @@ pub fn go_home(app: &AppHandle) {
     }
 }
 
-// --- D9's backstop -----------------------------------------------------
+// --- the backstop behind the clean close ------------------------------
 
 /// The Job object, made once and held for as long as this process runs.
 ///
@@ -1004,11 +1004,11 @@ pub fn own_job(child: &Child) -> Option<Job> {
 
 /// One run's own process group, held for exactly as long as that run.
 ///
-/// `quiet` put the child at the head of a group of its own before it
+/// `grouped` put the child at the head of a group of its own before it
 /// ran, so the child and everything it starts share one group id.
 /// Dropping this sends SIGKILL to that group, which is the Linux answer
 /// to closing the run's job object: the engine and every child it
-/// started end together (PLAN-0009 phase 3 prescription 4).
+/// started end together.
 #[cfg(not(windows))]
 pub struct Job(i32);
 
@@ -1158,7 +1158,7 @@ mod tests {
         assert_eq!(close_target("http://127.0.0.1:5000/manage?s=a b"), None);
     }
 
-    // --- app-shell-01: a walkthrough view still gets the clean close ---
+    // --- a walkthrough view still gets the clean close ----------------
 
     #[test]
     fn a_remembered_token_stands_in_for_an_address_that_lost_it() {
@@ -1258,8 +1258,8 @@ mod tests {
         assert!(head.contains("\r\nHost: 127.0.0.1:5000\r\n"));
         assert!(head.contains("\r\nContent-Length: 25\r\n"));
         assert!(head.contains("application/x-www-form-urlencoded"));
-        // No render id: D8 honours a close that carries none, and this
-        // one is the shell's own, not a document's.
+        // No render id: the engine honours a close that carries none,
+        // and this one is the shell's own, not a document's.
         assert!(!request.contains("render"));
     }
 
@@ -1276,7 +1276,7 @@ mod tests {
         assert_eq!(stop.detail, "1");
     }
 
-    // --- X10e: every field copied into a request is checked ------------
+    // --- every field copied into a request is checked -----------------
 
     #[test]
     fn a_query_field_that_could_reach_the_request_line_is_refused() {
@@ -1290,7 +1290,7 @@ mod tests {
         // request line early and writes whatever follows as its own. The
         // field is left out of the request; the close itself still goes
         // to the route, because a close that is not posted is an engine
-        // ended mid-write (app-shell-01).
+        // ended mid-write.
         for bad in ["a b", "a\rb", "a\nb", "a\"b", "a<b"] {
             let target =
                 close_target(&format!("http://127.0.0.1:5000/manage?root={bad}&s=a")).unwrap();
@@ -1313,7 +1313,7 @@ mod tests {
         assert_eq!(close_target("http://127.0.0.1:5000/manage?t=a b&s=abc").unwrap().target, "/manage");
     }
 
-    // --- X6 and X7: a given-up child ends, and an old watcher is quiet -
+    // --- a given-up child ends, and an old watcher is quiet -----------
 
     #[test]
     fn every_stop_with_no_address_to_follow_ends_the_child_it_gave_up_on() {
@@ -1348,7 +1348,7 @@ mod tests {
         assert!(!watcher_speaks(1, 2, true));
     }
 
-    // PLAN-0021 phase 3 review: the update claims the close before it
+    // The update claims the close before it
     // installs, so a window close pressed meanwhile waits on it rather than
     // racing it. An install that fails before anything was closed gives
     // the claim back, or the next window close would find it taken and
@@ -1362,7 +1362,7 @@ mod tests {
         assert!(engine.claim_closing(), "a claim given back is free");
     }
 
-    // --- X8: the spent address, and the two origins this window knows --
+    // --- the spent address, and the two origins this window knows ------
 
     #[test]
     fn an_address_is_read_for_its_origin_and_nothing_else() {
@@ -1456,9 +1456,10 @@ mod tests {
         assert!(navigable(home, None, None, None));
     }
 
-    /// The Linux half of D9: the child leads its own group, and dropping
-    /// the run's Job ends it. The Windows half needs a real job object
-    /// and window and is proved by use rather than by a unit.
+    /// The Linux half of the backstop behind the clean close: the child
+    /// leads its own group, and dropping the run's Job ends it. The
+    /// Windows half needs a real job object and window and is proved by
+    /// use rather than by a unit.
     #[cfg(unix)]
     #[test]
     fn dropping_the_run_job_ends_the_child_it_held() {

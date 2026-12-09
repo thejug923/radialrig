@@ -1,6 +1,6 @@
 # Sign one file with the owner's Azure Artifact Signing certificate.
 #
-# PLAN-0011 phase 1, prescription 1. The bundler calls this with one file
+# The bundler calls this with one file
 # path, once for each file it signs: the main executable, each NSIS
 # plugin DLL, the uninstaller (through makensis) and the installer.
 #

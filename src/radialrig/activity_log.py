@@ -1,6 +1,6 @@
 r"""The activity log: the one written trace of what RadialRig did here.
 
-PLAN-0018 phase 2 (BUG-0014). Every command run, page press, server
+Every command run, page press, server
 start and tool call leaves one event in a plain-text file beside the
 roster: `%APPDATA%\radialrig\radialrig.log` on Windows,
 `$XDG_DATA_HOME/radialrig/radialrig.log` on Linux, through the one
@@ -14,16 +14,16 @@ by two spaces, so no report line can ever read as the start of an
 event, and `radialrig log` can print the last twenty whole ones across
 the current file and the earlier one.
 
-The file is best effort the way the roster is (Invariant 1): `record`
+The file is best effort the way the roster is: `record`
 never raises, and a failure to write changes no exit code, no report,
 no page and no tool result. Several processes append at once, one pair
 of servers per open project, so every append and every rotation runs
 under an OS file lock on `radialrig.log.lock`; the log itself is opened
 only while that lock is held and closed before it is let go, so no
-process has it open when a rotation renames it (Verified 12). A writer
+process has it open when a rotation renames it. A writer
 that cannot take the lock within a second drops that one event.
 
-What the log never holds (Decided 3): a file's contents, a record's
+What the log never holds: a file's contents, a record's
 text, or a tool's arguments, except each write verb's target.
 
 The dependency runs one way: this module imports `mount` and `roster`,
@@ -49,17 +49,17 @@ LOG_NAME = "radialrig.log"
 OLDER_NAME = "radialrig.log.1"
 LOCK_NAME = "radialrig.log.lock"
 
-# Decided 2: at 1 MiB the file becomes the earlier one, so the two
+# At 1 MiB the file becomes the earlier one, so the two
 # together never take much more than 2 MiB.
 CAP = 1 << 20
-# Prescription 1: how long a writer waits for the lock before it drops
+# How long a writer waits for the lock before it drops
 # its one event rather than delay the run's answer any further.
 LOCK_BUDGET = 1.0
 LOCK_PAUSE = 0.01
-# Decided 5: how many events `radialrig log` prints.
+# How many events `radialrig log` prints.
 TAIL = 20
 
-# The surfaces, in the words Constraint 3 fixes: never a client, never a
+# The surfaces, in the log's fixed words: never a client, never a
 # vendor.
 COMMAND = "command"
 SETUP_PAGE = "setup page"
@@ -203,7 +203,7 @@ def record(surface: str, what: str, *, folder="", outcome: str = "",
 
     Nothing this function meets may reach the caller: the run's exit
     code, report, page or tool result is the promise, and the log is a
-    trace of it, never a condition on it (Invariant 1).
+    trace of it, never a condition on it.
     """
     try:
         path = log_path(env=env)
@@ -281,9 +281,9 @@ def last_events(count: int = TAIL, *, env=None) -> list[str] | None:
 def logged(fn, surface: str, *, target: str | None = None):
     """`fn` as a tool that leaves one line per call: its name, the
     result's `kind`, the time taken, and for a write verb the argument
-    `target` names (Decided 3). `functools.wraps` keeps the name, the
+    `target` names. `functools.wraps` keeps the name, the
     docstring and the signature the SDK reads, so the tool list is byte
-    for byte what the bare function gives (Verified 11). An exception is
+    for byte what the bare function gives. An exception is
     recorded with its traceback and re-raised unchanged."""
     signature = inspect.signature(fn)
 

@@ -1,4 +1,4 @@
-//! D13 `config.rs`: the pinned bootstrap values and their one override.
+//! `config.rs`: the pinned bootstrap values and their one override.
 //!
 //! The pins live in `app/src/bootstrap.json` and are compiled in with
 //! `include_str!`: the uv version, one archive row per operating system
@@ -102,9 +102,7 @@ impl Pins {
     /// The two archive addresses, in the order they are tried, with the
     /// pinned version put where each template carries its slot.
     ///
-    /// The download that reads them is the next unit's; the templates are
-    /// pinned and proved here so that unit finds them already answerable.
-    #[allow(dead_code)]
+    /// The archive download in `bootstrap.rs` reads them.
     pub fn archive_urls(&self) -> [String; 2] {
         let row = self.archive();
         [

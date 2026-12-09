@@ -1,11 +1,11 @@
-//! PLAN-0021 phase 3 `update.rs`: the app asks whether a newer RadialRig
+//! `update.rs`: the app asks whether a newer RadialRig
 //! exists, and installs it when the person presses for it.
 //!
-//! Decided 8 settles when. The app asks once per launch, on Windows and
+//! The app asks once per launch, on Windows and
 //! when it runs as the Linux AppImage, and only once its engine step has
 //! finished: at the engine's page, or at a stop. The engine step runs uv
 //! inside the app's job object, which ends with the app
-//! (`attach.rs:890-931`), so an update that closed the app during that
+//! (`attach::join_job`), so an update that closed the app during that
 //! step would cut an engine replacement short. A .deb never asks, because
 //! the updater cannot replace a .deb install. A check that fails, or finds
 //! the machine offline, says nothing.
@@ -15,11 +15,11 @@
 //! does nothing and keeps nothing, so the next launch asks again. Update
 //! now downloads the new version, and the plugin checks its signature
 //! against the owner's public key in `tauri.conf.json` before a byte of it
-//! is written anywhere; that check cannot be turned off (Verified 14).
+//! is written anywhere; that check cannot be turned off.
 //! The app then reads which file the signature was made over, and goes on
 //! only when that name carries the version on offer, so an older signed
-//! release cannot be offered under a newer number (the owner's decision of
-//! 2026-10-03). What follows is the plugin's own, read in
+//! release cannot be offered under a newer number. What follows is the
+//! plugin's own, read in
 //! tauri-plugin-updater 2.12.0:
 //!
 //! - On Windows, `install` writes the installer out, runs this module's
@@ -44,8 +44,8 @@
 //! A failure says so in a dialog of its own: the update was not installed,
 //! that nothing changed when it failed before anything was written or
 //! closed, and why, in plain words. All of it runs in Rust. The
-//! window's capability grants none of the updater's commands (Decided 9,
-//! Invariant 6), and a plugin called from Rust passes no capability check:
+//! window's capability grants none of the updater's commands, and a
+//! plugin called from Rust passes no capability check:
 //! `UpdaterExt` reads the plugin's managed state directly
 //! (`src/lib.rs:78-130`), where a page reaches the plugin only through its
 //! four commands, each behind a permission (`permissions/default.toml`).
@@ -90,7 +90,7 @@ static ASKED: Once = Once::new();
 
 // --- whether, and when, to ask -------------------------------------------
 
-/// Whether a build asks at all (Decided 8): on Windows always, and on Linux
+/// Whether a build asks at all: on Windows always, and on Linux
 /// only when it runs as the AppImage. The AppImage's runtime says so by
 /// setting `APPIMAGE` to the file's own path, which is the file the plugin
 /// replaces. A .deb install runs with no such variable and never asks, and
@@ -176,7 +176,7 @@ fn ask(app: &AppHandle) {
     let updater = app
         .updater_builder()
         .timeout(CHECK_WAIT)
-        // Assumed 1: the installer opens the app again. The plugin passes
+        // Assumed: the installer opens the app again. The plugin passes
         // it the switch that does so while this holds; 2.12.0 defaults it
         // on (src/updater.rs:197), and it is stated here so no default
         // decides it.
@@ -196,7 +196,7 @@ fn ask(app: &AppHandle) {
         Err(_) => return,
     };
     // A check that fails, or finds the machine offline, or finds nothing
-    // newer, says nothing (Decided 8).
+    // newer, says nothing.
     let mut update = match tauri::async_runtime::block_on(updater.check()) {
         Ok(Some(update)) => update,
         _ => return,
@@ -228,8 +228,8 @@ fn ask(app: &AppHandle) {
     };
     // The download came back, so the signature is the owner's, trusted
     // comment and all. The file it was made over must carry the version on
-    // offer, or this is an older release under a newer number (the owner's
-    // decision of 2026-10-03). Nothing has been written or closed yet.
+    // offer, or this is an older release under a newer number. Nothing has
+    // been written or closed yet.
     if !signed_for(&update.signature, &update.version) {
         return failed(app, Cause::Version, false);
     }
@@ -237,7 +237,7 @@ fn ask(app: &AppHandle) {
     hold(app);
     // A window close already under way is giving the engine its five
     // seconds and will end the app; an install now would end the process
-    // inside that grace (PLAN-0021 phase 3 review). So the update takes the
+    // inside that grace. So the update takes the
     // claim the window close takes, and installs only when no window close
     // holds it. Losing it, the update does not install: the window close
     // ends the app, and the next launch asks again.
@@ -281,7 +281,7 @@ fn hold(app: &AppHandle) {
     }
 }
 
-/// Who closes the engine's page, if anyone (PLAN-0021 phase 3 review).
+/// Who closes the engine's page, if anyone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Closing {
     /// No engine is up, so there is no page to close and no grace to give.
@@ -375,8 +375,7 @@ pub enum Cause {
 
 // --- the version a signature was made for ----------------------------------
 //
-// The owner's decision of 2026-10-03 (PLAN-0021 phase 3 review). The
-// release manifest is not itself signed, and the signature covers only the
+// The release manifest is not itself signed, and the signature covers only the
 // file, so whoever could rewrite the published latest.json could offer an
 // older signed installer under a newer version number. The plugin's own
 // guard against that, `requireSignedVersion`, reads a version from the
@@ -497,7 +496,7 @@ mod tests {
         &rest[..from.len() + end]
     }
 
-    // Decided 8: Windows asks, the AppImage asks, and a .deb, which runs
+    // Windows asks, the AppImage asks, and a .deb, which runs
     // with no APPIMAGE variable, never does. An empty variable names no
     // file the plugin could replace, so it reads as unset.
     #[test]
@@ -535,8 +534,8 @@ mod tests {
     }
 
     // The dialog names the version on offer and the one running, and says
-    // what updating does, in the strings file's own words (wording.md,
-    // section 4). Its two presses are labeled from the same file.
+    // what updating does, in the strings file's own words. Its two presses
+    // are labeled from the same file.
     #[test]
     fn the_dialog_names_the_new_version_and_this_one() {
         let said = ready_sentence("0.1.19", "0.1.18");
@@ -557,7 +556,7 @@ mod tests {
     // there, and the version check comes before the hold. The install's
     // does not: by its failure the plugin has written the installer to a
     // temporary folder, and on Windows the hook has closed the engine's
-    // page and hidden the window (PLAN-0027 phase 4 review R3).
+    // page and hidden the window.
     #[test]
     fn each_failed_update_says_why_and_only_a_failure_before_any_change_says_nothing_changed() {
         let unchanged = "The update wasn't installed, and nothing changed.\n";
@@ -687,7 +686,7 @@ mod tests {
         assert!(main.contains(".plugin(tauri_plugin_updater::Builder::new().build())"));
     }
 
-    // A window close already under way (PLAN-0021 phase 3 review). The
+    // A window close already under way. The
     // close in main.rs claims the engine's close and gives the engine up to
     // five seconds before it ends the app. An update that went ahead then
     // would end the process inside that grace, so it does not install: the
@@ -723,7 +722,7 @@ mod tests {
         assert!(given < told);
     }
 
-    // The hold stands before the install, once (PLAN-0021 phase 3 review).
+    // The hold stands before the install, once.
     // Without it, a pass that Try again started during the dialog
     // or the download could still be running when the install ends the
     // app, which would cut an engine replacement short. The hold's own test
@@ -738,7 +737,7 @@ mod tests {
         assert!(held < installed, "the hold comes before the install");
     }
 
-    // --- the version the signature was made for (owner, 2026-10-03) -----
+    // --- the version the signature was made for -----------------------
 
     /// A signature as the signer writes it: four lines, base64 as a whole,
     /// with this trusted comment as the third. The two signature lines are

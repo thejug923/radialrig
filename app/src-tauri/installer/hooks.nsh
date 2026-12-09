@@ -1,4 +1,4 @@
-; The two uninstaller hooks — PLAN-0008 phase 5, prescription 4 (U4, U5).
+; The two uninstaller hooks.
 ;
 ; The bundler includes this file at the top of the generated installer.nsi
 ; and inserts each macro where the template names it. Nothing here is
@@ -46,8 +46,8 @@
 ; The two directories are named by the template's own BUNDLEID, which the
 ; bundler fills from the config's identifier, the one a --config overlay
 ; changes. A build made under another identifier therefore clears its own
-; two directories and never this app's (PLAN-0021 phase 2, prescription
-; 1). The template deletes the same two itself when its app-data box is
+; two directories and never this app's.
+; The template deletes the same two itself when its app-data box is
 ; ticked; this hook deletes them on every true uninstall.
 ;
 ; The two keys are the template's own defines rather than the spelled

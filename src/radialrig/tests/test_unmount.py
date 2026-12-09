@@ -392,11 +392,13 @@ def test_a_directory_that_cannot_be_removed_is_reported(project, monkeypatch):
 
 # --- C16-C26: AGENTS.md -----------------------------------------------
 
-def test_an_agents_file_the_mount_created_is_deleted(project):
+# The .mcp.json half of this pair belongs to the merge cases below.
+@pytest.mark.parametrize("rel", ["AGENTS.md", ".mcp.json"])
+def test_a_merge_file_the_mount_created_is_deleted(project, rel):
     mnt.mount(project, today=MOUNT_DAY)
     plan = mnt.unmount(project)
-    assert marks(plan)["AGENTS.md"] == (mnt.REMOVED, mnt.REMOVED_FILE)
-    assert not (project / "AGENTS.md").exists()
+    assert marks(plan)[rel] == (mnt.REMOVED, mnt.REMOVED_FILE)
+    assert not (project / rel).exists()
 
 
 @pytest.mark.parametrize("original", [
@@ -539,13 +541,6 @@ MCP_HOSTS = {
     "no-servers": b'{\n  "other": 1\n}\n',
     "empty-root": b"{}\n",
 }
-
-
-def test_an_mcp_file_the_mount_created_is_deleted(project):
-    mnt.mount(project, today=MOUNT_DAY)
-    plan = mnt.unmount(project)
-    assert marks(plan)[".mcp.json"] == (mnt.REMOVED, mnt.REMOVED_FILE)
-    assert not (project / ".mcp.json").exists()
 
 
 @pytest.mark.parametrize("name", sorted(MCP_HOSTS))

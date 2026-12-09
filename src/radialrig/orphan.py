@@ -1,14 +1,14 @@
 """The client entry whose project is gone: `unconnect --orphan <key>`.
 
-PLAN-0008 Phase 3. `unconnect` reverses a connect by reading the record
+`unconnect` reverses a connect by reading the record
 the connect left inside the project. When the project itself is deleted,
 that record dies with it and the entry in the client's settings file has
 nothing left to reverse it: the client keeps starting a server that
 points at a directory nobody has. `radialrig projects` names such an
 entry; this module removes exactly the one named.
 
-The logic lives here rather than in `connect.py` because Phase 3 adds no
-code to that file: a new module reaches the same internals — the client
+The logic lives here rather than in `connect.py`: a separate module
+reaches the same internals — the client
 table, the discovery, the all-or-nothing writer — through ordinary
 imports, and the dependency still runs one way (this module imports
 `connect`, `mount` and `report`; none of the three imports it).

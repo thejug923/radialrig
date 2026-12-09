@@ -7,8 +7,8 @@ section 8. Parsing and truth selection come from doc_core, shared with the
 validator and the retrieval server (D-18 constraint 7).
 
 **A mount registers this server beside the retrieval server** in the
-project's `.mcp.json`, as `radialrig-write` (D-18 constraint 6, owner
-ruling 2026-09-04). The retrieval server stays read-only. Capture goes off
+project's `.mcp.json`, as `radialrig-write` (D-18 constraint 6). The
+retrieval server stays read-only. Capture goes off
 when the owner removes that one entry; the seeded route map names the
 command so it can come back.
 
@@ -45,8 +45,10 @@ from radialrig.doc_core import (
     ARCHIVE_DIR,
     ARCHIVE_ENTRY_RE,
     NOT_UTF8,
+    Record,
     default_visible,
     dependent_chain,
+    frontmatter_end,
     load_records,
     next_archive_suffix,
     parse_frontmatter,
@@ -54,7 +56,7 @@ from radialrig.doc_core import (
 )
 from radialrig.mount import installed_version
 
-# Re-exported so existing callers keep reaching the resolver here.
+# ROOT below pins the corpus root with this resolver.
 from radialrig.paths import resolve_root
 from radialrig.validate_docs import git_head_frontmatter, under_git
 
@@ -68,8 +70,8 @@ NonEmpty = Annotated[str, Field(min_length=1)]
 # The schema carries no length bound on purpose: an empty or overlong
 # sentence is a change that does not yet pass, so it comes back as
 # `rejected` with the fix named, not as a validation error (SPEC-3
-# section 7). The 300-character limit is the plan's (PLAN-0012 phase 2);
-# the description states it (SPEC-3 section 1 guarantee 6, PLAN-0026).
+# section 7). The description states the 300-character limit (SPEC-3
+# section 1 guarantee 6).
 SUMMARY_MAX = 300
 Summary = Annotated[str, Field(description=(
     f"One plain sentence, at most {SUMMARY_MAX} characters, saying what the "
@@ -81,7 +83,7 @@ ROOT = resolve_root()
 # The date every verb reasons with: C6 on the validation copy, and the
 # 8.5 stamp check. None means the real date, read at each call and never
 # frozen at import; a test pins it the way test_doc_txn pins its own,
-# so the suite does not go red on a calendar date (PLAN-0016 phase 4).
+# so the suite does not go red on a calendar date.
 TODAY: dt.date | None = None
 
 
@@ -156,8 +158,8 @@ def _path_taken(rel: str) -> str | None:
     holds, anywhere under docs/, or None.
 
     SPEC-1 8.4 only ever creates a new file, and a proposal or a successor
-    used to replace whatever stood at its path; uncommitted, that text was
-    then nowhere (mcp-servers-03). A file whose bytes do not decode holds
+    that replaced whatever stood at its path would leave that text,
+    uncommitted, nowhere. A file whose bytes do not decode holds
     no record a reader can see: a write at its path is the repair, and is
     not refused.
     """
@@ -174,9 +176,9 @@ def _path_taken(rel: str) -> str | None:
 def _id_changed(rid: str, text: str) -> str | None:
     """The refusal for a text whose frontmatter id is not `rid`, or None.
 
-    No verb changes an id (SPEC-3 section 1 guarantee 5; D-06). C5 saw a
+    No verb changes an id (SPEC-3 section 1 guarantee 5; D-06). C5 sees a
     rename only on a path git HEAD carries, so an uncommitted record could
-    be renamed on the way in (mcp-servers-04). The verb compares first.
+    be renamed on the way in. The verb compares first.
     """
     fm, _ = parse_frontmatter(text)
     submitted = (fm or {}).get("id", "")
@@ -188,13 +190,17 @@ def _id_changed(rid: str, text: str) -> str | None:
     )
 
 
-def _live_record(rid: str):
+def _live_record(rid: str, records: list[Record]):
     """The in-force record holding `rid`, or None.
 
     Archived files are invisible here, so no verb can amend or retire a
     record that has already left (D-04, D-13 constraint 3).
+
+    Each verb loads the corpus once and hands the same `records` to every
+    helper; no verb writes before `_land`, so one load sees what several
+    would.
     """
-    for record in load_records(ROOT):
+    for record in records:
         if record.id == rid and default_visible(record):
             return record
     return None
@@ -203,12 +209,10 @@ def _live_record(rid: str):
 def _fm_lines(text: str) -> tuple[list[str], list[str]]:
     """(frontmatter lines, body lines), frontmatter without its fences."""
     lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
+    end = frontmatter_end(lines)
+    if end is None or end == len(lines):
         return [], lines
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            return lines[1:i], lines[i + 1:]
-    return [], lines
+    return lines[1:end], lines[end + 1:]
 
 
 def _set_field(text: str, field: str, value: str) -> str:
@@ -242,20 +246,22 @@ def _section(body_lines: list[str], heading: str) -> list[str] | None:
     return out
 
 
-def _dependents(rid: str) -> set[str]:
+def _dependents(rid: str, records: list[Record] | None = None) -> set[str]:
     """Every in-force record that must be read when `rid` changes.
 
     Delegates to `doc_core.dependent_chain` so the read and write servers
-    always walk the exact same SPEC-1 8.5 chain.
+    always walk the exact same SPEC-1 8.5 chain. The chain keeps only
+    records `default_visible` passes, so a full load and one without the
+    archive give the same set; None loads without the archive.
     """
-    return {
-        record.rel
-        for record, _ in dependent_chain(load_records(ROOT, include_archive=False), rid)
-    }
+    if records is None:
+        records = load_records(ROOT, include_archive=False)
+    return {record.rel for record, _ in dependent_chain(records, rid)}
 
 
 def _missing_propagation(
     rid: str, rel: str, entries: list[dict] | None, unchanged: list[str] | None,
+    records: list[Record],
 ) -> str | None:
     """The complaint when the caller left a dependent out of an 8.5 pass.
 
@@ -263,7 +269,7 @@ def _missing_propagation(
     text, or `unchanged` by path alone (SPEC-3 section 4.3).
     """
     covered = {e.get("path", "") for e in entries or []} | set(unchanged or [])
-    missing = sorted(_dependents(rid) - {rel} - covered)
+    missing = sorted(_dependents(rid, records) - {rel} - covered)
     if not missing:
         return None
     return (
@@ -280,16 +286,16 @@ def _stamp_line(text: str, day: str) -> str | None:
     """`text` with its frontmatter `last-verified` line set to `day`.
 
     Every other character stays, line endings included: the file is read
-    and spliced as it stands, never rebuilt from a normalized copy
-    (BUG-0011). None when the frontmatter holds no such line, since the
+    and spliced as it stands, never rebuilt from a normalized copy. None
+    when the frontmatter holds no such line, since the
     verb adds no field (SPEC-3 section 4.3).
     """
     lines = text.splitlines(keepends=True)
-    if not lines or lines[0].strip() != "---":
+    end = frontmatter_end(lines)
+    if end is None:
         return None
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            return None
+    for i in range(1, end):
+        line = lines[i]
         if line.startswith("last-verified:"):
             content = line.splitlines()[0]
             lines[i] = f"last-verified: {day}{line[len(content):]}"
@@ -299,6 +305,7 @@ def _stamp_line(text: str, day: str) -> str | None:
 
 def _unchanged_ops(
     rid: str, rel: str, unchanged: list[str] | None, entries: list[dict] | None,
+    records: list[Record],
 ) -> tuple[list[txn.Write], str | None]:
     """Stamps for the dependents the caller read and left as they are.
 
@@ -311,7 +318,7 @@ def _unchanged_ops(
     """
     if not unchanged:
         return [], None
-    chain = _dependents(rid) - {rel}
+    chain = _dependents(rid, records) - {rel}
     carried = {e.get("path", "") for e in entries or []}
     day = _today().isoformat()
     ops: list[txn.Write] = []
@@ -391,11 +398,10 @@ def _propagation_ops(entries: list[dict] | None) -> tuple[list[txn.Write], str |
 
         # 8.5's stamp is the mark of the read, and the mark is the review
         # date. An entry that leaves last-verified at an earlier date
-        # recorded no review, so the set was covered but the mark was not
-        # (review finding 2026-08-16). A date already at today is the mark
-        # today's review would leave, so it stands unchanged: demanding it
-        # move would deadlock with _missing_propagation on a dependent
-        # verified the same day (finding 2026-08-18).
+        # recorded no review, so the set was covered but the mark was not.
+        # A date already at today is the mark today's review would leave,
+        # so it stands unchanged: demanding it move would deadlock with
+        # _missing_propagation on a dependent verified the same day.
         was_fm, _ = parse_frontmatter(current_text)
         now_fm, _ = parse_frontmatter(text)
         now_lv = (now_fm or {}).get("last-verified")
@@ -413,6 +419,7 @@ def _propagation_ops(entries: list[dict] | None) -> tuple[list[txn.Write], str |
 
 def _dependent_ops(
     rid: str, rel: str, entries: list[dict] | None, unchanged: list[str] | None,
+    records: list[Record],
 ) -> tuple[list[txn.Write], str | None]:
     """Every write an 8.5 pass makes, or the first complaint that stops it.
 
@@ -420,13 +427,13 @@ def _dependent_ops(
     every dependent in one of the two lists, each propagate entry changing
     wording only, and each unchanged path stamped (SPEC-3 section 4.3).
     """
-    complaint = _missing_propagation(rid, rel, entries, unchanged)
+    complaint = _missing_propagation(rid, rel, entries, unchanged, records)
     if complaint:
         return [], complaint
     texts, complaint = _propagation_ops(entries)
     if complaint:
         return [], complaint
-    stamps, complaint = _unchanged_ops(rid, rel, unchanged, entries)
+    stamps, complaint = _unchanged_ops(rid, rel, unchanged, entries, records)
     if complaint:
         return [], complaint
     return [*texts, *stamps], None
@@ -513,7 +520,7 @@ def _id_on_a_branch(rid: str, own_path: str) -> str | None:
     """The refusal for an id a governed file holds on any branch, or None.
 
     Two lines of work that each take the next free id collide when they
-    merge, and neither working tree shows the other's record (issue #72).
+    merge, and neither working tree shows the other's record.
     So the verb reads every branch the repository knows, the remote ones
     as the last fetch left them; it fetches no branch. In a partial clone
     git downloads the file contents it lacks to search them, so there the
@@ -582,16 +589,17 @@ def _id_on_a_branch(rid: str, own_path: str) -> str | None:
     return None
 
 
-def _id_taken(rid: str, path: str) -> str | None:
+def _id_taken(rid: str, path: str, records: list[Record]) -> str | None:
     """The refusal for a new record's id that a file already holds, or None.
 
     A new record is a proposal (SPEC-1 8.4) or a retirement's successor
     (8.3 step 1), and both take one test (SPEC-3 sections 5 and 6): no file
     in the corpus holds the id, in force or archived, and no governed file
     on another branch does, other than the file at `path` itself. C1 sees
-    in-force duplicates only.
+    in-force duplicates only. `records` is the verb's full load, archive
+    included.
     """
-    for record in load_records(ROOT):
+    for record in records:
         if record.id == rid:
             return (
                 f"id '{rid}' is already held by {record.rel}. An id is never "
@@ -611,7 +619,7 @@ def propose_record(path: NonEmpty, text: NonEmpty, summary: Summary) -> dict:
     fm, _ = parse_frontmatter(text)
     if fm is None or not fm.get("id"):
         return _error("text has no parseable frontmatter with an id")
-    held = _id_taken(fm["id"], path)
+    held = _id_taken(fm["id"], path, load_records(ROOT))
     if held:
         return _error(held)
     taken = _path_taken(path)
@@ -639,7 +647,8 @@ def amend_ruling(
     unchanged: [path] dependents read and left as they are; the verb
     sets each one's last-verified to today.
     """
-    record = _live_record(id)
+    records = load_records(ROOT)
+    record = _live_record(id, records)
     if record is None:
         return _error(f"no in-force record holds id '{id}'")
     if mode not in ("position", "metadata"):
@@ -672,9 +681,10 @@ def amend_ruling(
     if (ROOT / archive["path"]).exists():
         return _error(_archive_taken(archive["path"]))
 
-    # Constraint 9: the entry records when the archived position was last
-    # checked while in force. Never the archival date, never the caller's,
-    # and never a date an 8.5 stamp moved in this same working tree (G18).
+    # D-18 constraint 9: the entry records when the archived position was
+    # last checked while in force. Never the archival date, never the
+    # caller's, and never a date an 8.5 stamp moved in this same working
+    # tree.
     # git HEAD is the last state the owner reviewed, so it is the only
     # copy of the record no uncommitted stamp can have touched. A record
     # HEAD does not carry falls back to the working tree, which is all
@@ -685,7 +695,7 @@ def amend_ruling(
     entry = _set_field(
         archive["text"], "last-verified", (prior_fm or {}).get("last-verified", ""),
     )
-    extra, complaint = _dependent_ops(id, record.rel, propagate, unchanged)
+    extra, complaint = _dependent_ops(id, record.rel, propagate, unchanged, records)
     if complaint:
         return _error(complaint)
     ops = [txn.Write(record.rel, text), txn.Write(archive["path"], entry), *extra]
@@ -707,7 +717,8 @@ def retire_ruling(
     neither does. propagate, unchanged: its dependents, as amend_ruling
     takes them.
     """
-    record = _live_record(id)
+    records = load_records(ROOT)
+    record = _live_record(id, records)
     if record is None:
         return _error(f"no in-force record holds id '{id}'")
     changed = _id_changed(id, text)
@@ -738,14 +749,14 @@ def retire_ruling(
                 f"the retired record must set replaced-by to '{new_id}' "
                 "(SPEC-1 8.3 step 2)"
             )
-        held = _id_taken(new_id, successor["path"])
+        held = _id_taken(new_id, successor["path"], records)
         if held:
             return _error(held)
         taken = _path_taken(successor["path"])
         if taken:
             return _error(taken)
         ops.append(txn.Write(successor["path"], successor["text"]))
-    extra, complaint = _dependent_ops(id, record.rel, propagate, unchanged)
+    extra, complaint = _dependent_ops(id, record.rel, propagate, unchanged, records)
     if complaint:
         return _error(complaint)
     return _land(summary, [*ops, *extra])
@@ -753,13 +764,13 @@ def retire_ruling(
 
 VERBS = (propose_record, amend_ruling, retire_ruling)
 
-# The one argument of each verb the log may hold: its target (PLAN-0018
-# Decided 3). Never the text, the summary, the archive or a propagation.
+# The one argument of each verb the log may hold: its target. Never the
+# text, the summary, the archive or a propagation.
 TARGETS = {"propose_record": "path", "amend_ruling": "id", "retire_ruling": "id"}
 
 
-# What a client hands its agent at session start (PLAN-0026 phase 5). It
-# restates the route map's rule 7 and adds nothing to it.
+# What a client hands its agent at session start. It restates the route
+# map's rule 7 and adds nothing to it.
 INSTRUCTIONS = (
     "Change a governed record through propose_record, amend_ruling or "
     "retire_ruling; a direct edit under SPEC-1 section 8 is the fallback. "
@@ -776,7 +787,7 @@ def build_server():
     from mcp.types import ToolAnnotations
 
     # The version a client reads in `serverInfo` is the installed engine's,
-    # from the one function every surface reads (PLAN-0018 phase 1).
+    # from the one function every surface reads.
     mcp = MCPServer("radialrig-write", version=installed_version(),
                     instructions=INSTRUCTIONS)
     # Not read-only, and not destructive: no verb deletes a record and the
@@ -787,8 +798,7 @@ def build_server():
     )
     for verb in VERBS:
         # Each call leaves one line in the log, naming its target and no
-        # other argument (PLAN-0018 phase 2). The wrapper keeps the tool
-        # list byte for byte (Verified 11).
+        # other argument. The wrapper keeps the tool list byte for byte.
         mcp.tool(annotations=writes)(
             al.logged(verb, al.WRITE_SERVER, target=TARGETS.get(verb.__name__)))
     return mcp
@@ -796,7 +806,7 @@ def build_server():
 
 def main() -> None:
     """Console entry point: serve the write verbs over stdio."""
-    # The start event (PLAN-0018 phase 2). The log goes to its file and
+    # The start event. The log goes to its file and
     # never to stdout, which carries protocol only.
     al.record(al.WRITE_SERVER, "started", folder=str(ROOT))
     build_server().run()

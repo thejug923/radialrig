@@ -67,6 +67,16 @@ def paths(dispositions) -> list[str]:
     return [d.path for d in dispositions]
 
 
+def state_of(root: Path, name: str) -> sk.SkillState:
+    """One skill's state for the default harness, as `states` reads it."""
+    return next(s for s in sk.states(root) if s.name == name)
+
+
+def behind_states(root: Path) -> tuple[sk.SkillState, ...]:
+    """Every skill, for every harness, that `behind` says an update would write."""
+    return tuple(s for s in sk.states_all(root) if sk.behind(s))
+
+
 # --- a fresh add -------------------------------------------------------
 
 def test_a_fresh_add_writes_exactly_the_declared_paths(project):
@@ -134,7 +144,7 @@ def test_a_second_add_writes_nothing_at_all(project):
 
 def test_a_plan_writes_nothing_and_matches_the_run(project):
     before = tree(project)
-    plan = sk.add_plan(project, SKILL, today=INSTALL_DAY)
+    plan = sk._compose_add(project, SKILL, harness=None, today=INSTALL_DAY)
     assert tree(project) == before
     real = sk.add(project, SKILL, today=INSTALL_DAY)
     assert plan.dispositions == real.dispositions
@@ -231,7 +241,7 @@ def test_a_crlf_checkout_of_an_installed_skill_is_not_an_edit(project):
     before = tree(project)
     sk.add(project, SKILL, today=INSTALL_DAY)
     flip_installed(project)
-    row = sk.skill_state(project, SKILL).list_disposition()
+    row = state_of(project, SKILL).list_disposition()
     assert (row.verb, row.code) == (mnt.CURRENT, mnt.SKILL_CURRENT)
     assert not sk.add(project, SKILL, today=INSTALL_DAY).wrote
     plan = sk.remove(project, SKILL)
@@ -255,7 +265,7 @@ def test_a_crlf_skill_file_with_a_real_edit_is_still_edited(project):
     path = project / SKILL_DIR / "SKILL.md"
     path.write_bytes((path.read_bytes() + b"\nours\n").replace(b"\n", b"\r\n"))
     ours = path.read_bytes()
-    assert sk.skill_state(project, SKILL).list_disposition().code == mnt.SKILL_EDITED
+    assert state_of(project, SKILL).list_disposition().code == mnt.SKILL_EDITED
     plan = sk.remove(project, SKILL)
     assert not plan.complete
     by_path = {d.path: d for d in plan.dispositions}
@@ -795,7 +805,7 @@ def test_a_skill_this_package_no_longer_ships_still_lists_and_removes(
 
 
 def test_the_list_row_of_each_state(project):
-    absent = sk.skill_state(project, SKILL)
+    absent = state_of(project, SKILL)
     row = absent.list_disposition()
     assert (row.verb, row.code, row.detail) == (
         mnt.ABSENT, mnt.SKILL_NOT_INSTALLED, "3.5.0",
@@ -803,16 +813,16 @@ def test_the_list_row_of_each_state(project):
     assert mnt.reason_text(row) == "3.5.0 available in this package; not installed here"
 
     sk.add(project, SKILL, today=INSTALL_DAY)
-    row = sk.skill_state(project, SKILL).list_disposition()
+    row = state_of(project, SKILL).list_disposition()
     assert (row.verb, row.code) == (mnt.CURRENT, mnt.SKILL_CURRENT)
     assert mnt.reason_text(row) == "3.5.0 already matches this package"
 
     (project / SKILL_DIR / "SKILL.md").write_bytes(b"# ours\n")
-    assert sk.skill_state(project, SKILL).list_disposition().code == mnt.SKILL_EDITED
+    assert state_of(project, SKILL).list_disposition().code == mnt.SKILL_EDITED
 
     for rel in ("SKILL.md", "scripts/handoff.py"):
         (project / SKILL_DIR / rel).unlink()
-    assert sk.skill_state(project, SKILL).list_disposition().code == (
+    assert state_of(project, SKILL).list_disposition().code == (
         mnt.SKILL_RECORD_STALE
     )
 
@@ -824,7 +834,7 @@ def test_the_list_row_of_an_installed_skill_the_package_outgrew(
     must not claim the skill matches this package."""
     sk.add(project, SKILL, today=INSTALL_DAY)
     next_release(edit_skill)
-    row = sk.skill_state(project, SKILL).list_disposition()
+    row = state_of(project, SKILL).list_disposition()
     assert (row.verb, row.code) == (mnt.LEFT, mnt.SKILL_REFRESHABLE)
     assert mnt.reason_text(row) == (
         "3.5.0 installed; this package ships a newer release"
@@ -835,7 +845,7 @@ def test_a_foreign_directory_lists_without_writing(project):
     (project / SKILL_DIR).mkdir(parents=True)
     (project / SKILL_DIR / "ours.md").write_bytes(b"ours\n")
     before = tree(project)
-    state = sk.skill_state(project, SKILL)
+    state = state_of(project, SKILL)
     assert state.foreign
     assert state.list_disposition().code == mnt.SKILL_DIR_FOREIGN
     assert tree(project) == before
@@ -1071,7 +1081,7 @@ def test_a_refresh_under_a_release_that_dropped_a_file_leaves_no_stray(
     assert f"{SKILL_DIR}/scripts/" not in dirs
     entry = record_of(project)["skills"][0]
     assert [f["path"] for f in entry["files"]] == [f"{SKILL_DIR}/SKILL.md"]
-    state = sk.skill_state(project, SKILL)
+    state = state_of(project, SKILL)
     assert state.current and state.extra == ()
     assert state.list_disposition().code == mnt.SKILL_CURRENT
 
@@ -1093,7 +1103,7 @@ def test_a_dropped_file_already_gone_leaves_the_record_matching_the_disk(
     assert by_path[dropped] == (mnt.ABSENT, mnt.ABSENT_ALREADY_GONE)
     entry = record_of(project)["skills"][0]
     assert [f["path"] for f in entry["files"]] == [f"{SKILL_DIR}/SKILL.md"]
-    assert sk.skill_state(project, SKILL).current
+    assert state_of(project, SKILL).current
 
 
 @pytest.mark.parametrize("harness_name", sorted(sk.HARNESSES))
@@ -1381,21 +1391,21 @@ def test_refresh_never_adds_a_skill_the_project_lacks(project, next_release):
 
 def test_a_behind_skill_is_packaged_clean_and_not_current(project, next_release):
     sk.add(project, SKILL, today=INSTALL_DAY)
-    assert sk.behind_states(project) == ()
+    assert behind_states(project) == ()
     next_release(edit_skill)
-    found = sk.behind_states(project)
+    found = behind_states(project)
     assert [(s.harness.name, s.name) for s in found] == [(sk.DEFAULT_HARNESS, SKILL)]
     assert all(s.clean and not s.current and s.packaged is not None for s in found)
     # An edited copy is not behind: the update would write nothing there.
     (project / SKILL_DIR / "SKILL.md").write_bytes(b"# ours now\n")
-    assert sk.behind_states(project) == ()
+    assert behind_states(project) == ()
     # A record naming a skill this package no longer ships is not behind
     # either: nothing can be written for it.
     body = record_of(project)
     body["skills"][0]["name"] = "bygone"
     body["skills"][0]["dir"] = ".claude/skills/bygone"
     (project / RECORD_REL).write_bytes(mnt._dump_manifest(body))
-    assert sk.behind_states(project) == ()
+    assert behind_states(project) == ()
 
 
 def test_refresh_leaves_a_skill_whose_new_file_this_project_already_owns(

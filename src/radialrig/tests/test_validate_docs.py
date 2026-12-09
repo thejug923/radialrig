@@ -14,46 +14,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from radialrig import validate_docs as v
+from radialrig.tests.helpers import record, write
 
 TODAY = dt.date(2026, 8, 14)
-
-
-def record(
-    rid: str = "D-90",
-    status: str = "in-force",
-    scope: str = "test scope",
-    first_line: str | None = None,
-    body_extra: str = "",
-    omit: str | None = None,
-    last_verified: str = "2026-08-01",
-    replaced_by: str = "none",
-) -> str:
-    fields = {
-        "id": rid, "title": "Test record", "type": "decision",
-        "status": status, "grade": "decided", "owner": "tester",
-        "scope": scope, "effective": "2026-08-01",
-        "last-verified": last_verified,
-        "supersedes": "none", "replaced-by": replaced_by,
-        "depends-on": "none",
-    }
-    if omit:
-        fields.pop(omit)
-    fm = "\n".join(f"{k}: {val}" for k, val in fields.items())
-    first = first_line if first_line is not None else f"**Status: {status}.**"
-    return f"---\n{fm}\n---\n\n{first}\n\n## Ruling\n\nTest.\n{body_extra}"
 
 
 def make_tree(tmp_path: Path) -> Path:
     (tmp_path / "docs" / "decisions").mkdir(parents=True)
     (tmp_path / "docs" / "archive").mkdir(parents=True)
     return tmp_path
-
-
-def write(root: Path, rel: str, text: str) -> None:
-    p = root / rel
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
 
 
 def checks_hit(root: Path, baseline: dict | None = None) -> set[str]:
@@ -86,18 +58,12 @@ def test_c1_duplicate_in_force(tmp_path):
     assert "C1" in checks_hit(root)
 
 
-def test_c2_missing_field(tmp_path):
+# D-28: depends-on is required. A record with no dependencies must say so
+# with an explicit 'none', or C2 cannot tell "none" from "never recorded".
+@pytest.mark.parametrize("field", ["owner", "depends-on"])
+def test_c2_missing_field(tmp_path, field):
     root = make_tree(tmp_path)
-    write(root, "docs/decisions/D-90-test.md", record(omit="owner"))
-    assert "C2" in checks_hit(root)
-
-
-def test_c2_missing_depends_on(tmp_path):
-    # D-28: depends-on is required. A record with no dependencies must
-    # say so with an explicit 'none', or C2 cannot tell "none" from
-    # "never recorded".
-    root = make_tree(tmp_path)
-    write(root, "docs/decisions/D-90-test.md", record(omit="depends-on"))
+    write(root, "docs/decisions/D-90-test.md", record(omit=field))
     assert "C2" in checks_hit(root)
 
 
@@ -231,36 +197,113 @@ def test_git_baseline_raises_when_git_cannot_answer(tmp_path):
     raise AssertionError("expected BaselineUnavailable outside a git repository")
 
 
+def per_file_baseline(root: Path) -> dict:
+    """The baseline as one `git show` per file reads it."""
+    out = {}
+    for path in v.governed_files(root):
+        rel = path.relative_to(root).as_posix()
+        fm = v.git_head_frontmatter(root, rel)
+        if fm is not None:
+            out[rel] = fm
+    return out
+
+
+def test_git_baseline_reads_governed_files_with_non_ascii_names_as_git_show_does(
+    tmp_path, monkeypatch,
+):
+    """A committed record with an accented or CJK name still has its prior
+    state, and an uncommitted one with such a name still has none. Each
+    such name is read with its own `git show`, as before the batch, while
+    the plain names beside them are read in the batch."""
+    root = make_tree(tmp_path)
+    write(root, "docs/decisions/D-90-café.md", record(rid="D-90"))
+    write(root, "docs/decisions/D-91-東京.md", record(rid="D-91", scope="other"))
+    write(root, "docs/decisions/D-93-plain.md", record(rid="D-93", scope="fourth"))
+    commit_all(root)
+    write(root, "docs/decisions/D-92-naïve.md", record(rid="D-92", scope="third"))
+
+    asked = []
+    real_show = v.git_head_frontmatter
+
+    def show(root_, rel):
+        asked.append(rel)
+        return real_show(root_, rel)
+
+    monkeypatch.setattr(v, "git_head_frontmatter", show)
+    rels = [p.relative_to(root).as_posix() for p in v.governed_files(root)]
+    batch = v._batch_head_frontmatter(root, rels)
+    monkeypatch.undo()
+    assert batch is not None, "the batch fell back for every name"
+    assert sorted(asked) == sorted(rel for rel in rels if not rel.isascii())
+    assert batch["docs/decisions/D-90-café.md"]["id"] == "D-90"
+    assert batch["docs/decisions/D-91-東京.md"]["id"] == "D-91"
+    assert batch["docs/decisions/D-93-plain.md"]["id"] == "D-93"
+    assert "docs/decisions/D-92-naïve.md" not in batch
+    assert batch == per_file_baseline(root) == v.git_head_baseline(root)
+
+
+def test_git_baseline_answers_as_git_show_for_a_name_git_show_reads_as_revision_syntax(tmp_path):
+    """`git show` reads `^-` in an argument as revision syntax and fails,
+    where the batch would read the same name as a path. The baseline
+    keeps `git show`'s answer for such a name."""
+    root = make_tree(tmp_path)
+    write(root, "docs/decisions/D-90-a^-b.md", record(rid="D-90"))
+    write(root, "docs/decisions/D-91-plain.md", record(rid="D-91", scope="other"))
+    commit_all(root)
+    expected = per_file_baseline(root)
+    assert "docs/decisions/D-91-plain.md" in expected
+    assert v.git_head_baseline(root) == expected
+
+
+def test_git_baseline_falls_back_to_one_read_per_file_when_the_batch_output_ends_early(
+    tmp_path, monkeypatch,
+):
+    """Output cut short can't be matched to its names, so every file is
+    read with `git show` and the answer is the same."""
+    root = make_tree(tmp_path)
+    for n in range(90, 94):
+        write(root, f"docs/decisions/D-{n}-test.md", record(rid=f"D-{n}", scope=f"s{n}"))
+    commit_all(root)
+    expected = per_file_baseline(root)
+    assert len(expected) == 4
+
+    real_run = subprocess.run
+
+    def cut_short(cmd, *args, **kwargs):
+        out = real_run(cmd, *args, **kwargs)
+        if cmd[:2] == ["git", "cat-file"]:
+            out.stdout = out.stdout[: len(out.stdout) // 2]
+        return out
+
+    monkeypatch.setattr(v.subprocess, "run", cut_short)
+    rels = [p.relative_to(root).as_posix() for p in v.governed_files(root)]
+    assert v._batch_head_frontmatter(root, rels) is None
+    assert v.git_head_baseline(root) == expected
+
+
 def test_c6_stale_last_verified(tmp_path):
     root = make_tree(tmp_path)
     write(root, "docs/decisions/D-90-test.md", record(last_verified="2026-01-01"))
     assert "C6" in checks_hit(root)
 
 
-def test_c7_archived_outside_archive(tmp_path):
+@pytest.mark.parametrize(("rel", "first_line"), [
+    pytest.param(
+        "docs/decisions/D-90-test.md",
+        "**Status: archived.** This is a record of a past position, not an instruction.",
+        id="archived outside the archive",
+    ),
+    pytest.param("docs/archive/D-90-test.md", "**Status: archived.**", id="archived voice line"),
+])
+def test_c7_archived_record(tmp_path, rel, first_line):
     root = make_tree(tmp_path)
-    write(
-        root, "docs/decisions/D-90-test.md",
-        record(
-            status="archived",
-            first_line="**Status: archived.** This is a record of a past position, not an instruction.",
-        ),
-    )
+    write(root, rel, record(status="archived", first_line=first_line))
     assert "C7" in checks_hit(root)
 
 
 def test_c7_nonarchived_inside_archive(tmp_path):
     root = make_tree(tmp_path)
     write(root, "docs/archive/D-90-test.md", record(status="in-force"))
-    assert "C7" in checks_hit(root)
-
-
-def test_c7_archived_voice_line(tmp_path):
-    root = make_tree(tmp_path)
-    write(
-        root, "docs/archive/D-90-test.md",
-        record(status="archived", first_line="**Status: archived.**"),
-    )
     assert "C7" in checks_hit(root)
 
 
@@ -285,32 +328,23 @@ def test_c3_c7_accept_a_wrapped_head_sentence(tmp_path):
     assert v.validate(root, today=TODAY, baseline={}) == []
 
 
-def test_c3_replaced_by_absent_from_head_still_fails(tmp_path):
+@pytest.mark.parametrize(("first_line", "check"), [
+    pytest.param(
+        "**Status: archived.** This is a record of a past\nposition, not an instruction.",
+        "C3", id="C3, the replaced-by pointer absent",
+    ),
+    pytest.param(
+        "**Status: archived.** Replaced by D-91. A past\nposition.",
+        "C7", id="C7, the fence phrase absent",
+    ),
+])
+def test_a_wrapped_head_missing_its_part_still_fails(tmp_path, first_line, check):
     root = make_tree(tmp_path)
     write(
         root, "docs/archive/D-90-past.md",
-        record(
-            status="archived", replaced_by="D-91",
-            first_line=(
-                "**Status: archived.** This is a record of a past\n"
-                "position, not an instruction."
-            ),
-        ),
+        record(status="archived", replaced_by="D-91", first_line=first_line),
     )
-    assert "C3" in checks_hit(root)
-
-
-def test_c7_fence_phrase_absent_from_wrapped_head_still_fails(tmp_path):
-    root = make_tree(tmp_path)
-    write(
-        root, "docs/archive/D-90-past.md",
-        record(
-            status="archived", replaced_by="D-91",
-            first_line="**Status: archived.** Replaced by D-91. A past\nposition.",
-        ),
-    )
-    assert "C7" in checks_hit(root)
-
+    assert check in checks_hit(root)
 
 
 # --- PLAN-0017 phase 7 (tests-04): C2 with no frontmatter block at all --

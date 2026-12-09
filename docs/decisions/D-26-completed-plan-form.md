@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-09-27
-last-verified: 2026-12-03
+effective: 2026-12-08
+last-verified: 2026-12-08
 supersedes: none
 replaced-by: none
 depends-on: SPEC-1, SPEC-2, D-13
@@ -36,10 +36,11 @@ take the form ruled below.
 A completed plan takes three parts:
 
 1. **The plan file becomes a closure summary.** On completion the file in
-   `docs/plans/` is rewritten in place as a brief record of what shipped:
-   the objective in a line, each phase's outcome, the final measured
-   results, the rulings the plan produced, and where the full text went.
-   It keeps its `id` and sits at `status: completed`.
+   `docs/plans/` is rewritten in place as a brief record: the objective
+   in a line, what shipped, what was left open, the rulings the plan
+   produced, and where the full text went. Each phase's account and the
+   measured numbers stay in the full text and the plan's reports, not in
+   the summary. It keeps its `id` and sits at `status: completed`.
 2. **The full text is compressed into the archive.** The plan file as it
    stood at completion is gzipped to
    `docs/archive/<id>-full-<YYYY-MM>.md.gz`. This is cold storage by
@@ -73,6 +74,15 @@ in `depends-on` so a change there reaches this ruling.
   for every query that involves matching; the exception is the one case
   with no selection in it, a caller asking for a record by its exact
   name.
+- **The numbers in a summary went unread** (2026-12-08). By then the 26
+  summaries came to 3,534 lines, and in a typical one the phase
+  accounts and measured results took close to half; in PLAN-0025's the
+  results section alone was 64 of 195 lines. This project's session
+  logs showed agents opening a completed summary about 60 times in four
+  months, while 40 of 90 broad searches returned at least one line from
+  one. The full text and the reports already keep the numbers. The
+  owner, 2026-12-08: "The slimmer closing summary for future plans
+  sounds like a good idea."
 
 ## Consequences
 
@@ -81,6 +91,9 @@ in `depends-on` so a change there reaches this ruling.
   list of them: the catalog is the files under `docs/plans/` at
   `status: completed`, and `get_ruling` reaches each summary by its
   exact key. A list here went stale every time a plan closed.
+- Summaries written before 2026-12-08 keep the longer form. SPEC-1
+  section 8.7 step 3 freezes a summary at closure, and this ruling does
+  not reopen them.
 - A plan's 8.1 archive entries from its running life
   (`docs/archive/<id>-history-*.md`) stay where they are; the gzip is
   the plan as it stood at the end, not a replacement for them.

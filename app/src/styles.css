@@ -1,8 +1,8 @@
-/* The desktop app's install screen — PLAN-0008 phase 5, redrawn in the
-   look PLAN-0027 gives the engine's pages (src/radialrig/data/web/
-   page.css): the masthead bar, one card in the middle of the window, a
-   status as a mark and a word, and Details. Tokens are the locked brand
-   values, copied from page.css and never re-derived. Dark is the primary
+/* The desktop app's install screen, drawn in the look of the engine's
+   pages (src/radialrig/data/web/page.css): the masthead bar, one card
+   in the middle of the window, a status as a mark and a word, and
+   Details. Tokens are the locked brand values, copied from page.css and
+   never re-derived. Dark is the primary
    treatment; the light alternate is keyed to prefers-color-scheme and
    swaps in the light-surface mark and the light-context amber anchor.
 
@@ -91,8 +91,8 @@ h1, p, dl, dd, ol { margin: 0; }
    it as one phrase, the endorsement in small faint type.
    The bar runs the full width of the window, 46 pixels and its rule, as
    on the engine's pages. On a window wider than their 70rem column the
-   mark lines up with that column's edge, as there and in the mockups,
-   rather than with the window's (PLAN-0027 phase 5). */
+   mark lines up with that column's edge, as there, rather than with
+   the window's. */
 .masthead {
   flex: none;
   display: flex;
@@ -269,8 +269,7 @@ h1, p, dl, dd, ol { margin: 0; }
 /* Where a value the shell sends can land: what to do next, everything
    behind Details, and the debug notice. Each draws its spaces and line
    breaks as they came, so a folder named with two spaces in a row, or
-   an error over several lines, reads as it is (PLAN-0027 phase 4
-   review). */
+   an error over several lines, reads as it is. */
 #saying, .drawer p, .notice { white-space: pre-wrap; }
 
 /* --- the presses -------------------------------------------------------- */

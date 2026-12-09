@@ -8,7 +8,7 @@ kit's second harness row: one `skill add` writes both trees, one `skill
 remove` takes both out, `--harness` narrows either, and no packaged skill
 byte names a harness directory. Phase 3 pins `CLAUDE.md`, and the
 2026-09-06 review pins follow: a linked CLAUDE.md, the import spellings
-Claude Code follows, the survey and the mount agreeing, the upgrade's
+Claude Code follows, the plan and the mount agreeing, the upgrade's
 result check, the write-server opt-out, one write for every harness.
 """
 
@@ -26,6 +26,9 @@ from radialrig import mount as mnt
 from radialrig import report
 from radialrig import setup_web
 from radialrig import skills as sk
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    strings_in,
+)
 from radialrig.tests.test_mount import MOUNT_DAY, tree
 from radialrig.tests.test_skills import INSTALL_DAY, SKILL
 from radialrig.tests.test_unmount import crlf, marks
@@ -161,13 +164,14 @@ def test_a_file_the_mount_cannot_append_to_refuses_the_whole_mount(project, stan
         mnt.mount(project, today=MOUNT_DAY)
     assert caught.value.conflicts == (CODEX,)
     assert tree(project) == before
-    assert CODEX in mnt.survey(project).conflicts
+    with pytest.raises(mnt.MountConflict) as planned:
+        mnt.mount_plan(project, today=MOUNT_DAY)
+    assert planned.value.conflicts == (CODEX,)
 
 
 def test_a_host_file_with_other_servers_is_not_a_conflict(codex_host):
-    survey = mnt.survey(codex_host)
-    assert CODEX in survey.merges
-    assert CODEX not in survey.conflicts
+    plan = mnt.mount_plan(codex_host, today=MOUNT_DAY)
+    assert CODEX in {f.path for f in plan.files if not f.file_created}
 
 
 def test_an_edited_region_is_left_on_unmount(project):
@@ -349,7 +353,6 @@ def test_a_skill_one_harness_has_is_one_state_per_harness_and_no_fold(project):
     and absent for the other, one state each in map order; the fold
     that showed one state per skill across harnesses (`catalog_states`)
     went with the setup page's groups (PLAN-0015 phase 3)."""
-    assert not hasattr(sk, "catalog_states")
     sk.add(project, SKILL, harness=sk.harness_for("claude-code"), today=INSTALL_DAY)
     shown = {(s.harness.name, s.name): s for s in sk.states_all(project)}
     assert [h for h, name in shown if name == SKILL] == list(sk.HARNESSES)
@@ -454,8 +457,8 @@ def test_a_claude_file_that_already_imports_the_route_map_is_left_alone(
     project, importing,
 ):
     (project / CLAUDE).write_bytes(importing)
-    survey = mnt.survey(project)
-    assert CLAUDE not in survey.merges and CLAUDE not in survey.conflicts
+    planned = mnt.mount_plan(project, today=MOUNT_DAY)
+    assert CLAUDE not in {f.path for f in planned.files}
 
     result = mnt.mount(project, today=MOUNT_DAY)
     assert (project / CLAUDE).read_bytes() == importing
@@ -582,7 +585,10 @@ def test_a_fenced_claude_file_alone_is_no_proof_of_a_mount(project):
     # Three lines a project can carry without ever mounting: adopt
     # writes no record on them, so a later unmount cannot delete the
     # project's own file (BUG-0002's gate, kept narrow).
-    context = mnt._survey_context()
+    context = {
+        "SCOPE": "", "OWNER": "", "DATE": "",
+        "TOOL_CMD": mnt.SERVER_COMMAND, "WRITE_TOOL_CMD": mnt.WRITE_SERVER_COMMAND,
+    }
     (project / CLAUDE).write_bytes(mnt._section_bytes(context, CLAUDE))
     (project / mnt.MCP_REL).write_text(
         json.dumps({"mcpServers": {mnt.SERVER_KEY: mnt._mcp_entry()}}), encoding="utf-8")
@@ -617,12 +623,14 @@ def test_an_upgrade_never_puts_back_a_route_map_the_project_removed(
 
 # --- the review pins: the Codex file under upgrade and opt-out -------------
 
-def test_the_survey_and_the_mount_give_one_answer_for_one_file(project):
+def test_the_plan_and_the_mount_give_one_answer_for_one_file(project):
     # A host whose bytes parse alone but not once a table header follows
     # (an inline table cannot be extended) is a conflict to both.
     (project / ".codex").mkdir()
     (project / CODEX).write_bytes(b'mcp_servers = { other = { command = "x", args = [] } }\n')
-    assert CODEX in mnt.survey(project).conflicts
+    with pytest.raises(mnt.MountConflict) as planned:
+        mnt.mount_plan(project, today=MOUNT_DAY)
+    assert CODEX in planned.value.conflicts
     with pytest.raises(mnt.MountConflict):
         mnt.mount(project, today=MOUNT_DAY)
 
@@ -801,17 +809,6 @@ def claude_only(project: Path) -> None:
     sk.add(project, SKILL, harness=sk.harness_for("claude-code"), today=INSTALL_DAY)
 
 
-def strings_in(value) -> list[str]:
-    """Every string a constant carries, table or not."""
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [text for item in value.values() for text in strings_in(item)]
-    if isinstance(value, (list, tuple, set)):
-        return [text for item in value for text in strings_in(item)]
-    return []
-
-
 def test_every_block_of_a_skill_report_names_its_agent_from_the_label(project, capsys):
     version = sk.catalog_entry(SKILL).version
     root = project.resolve()
@@ -975,7 +972,7 @@ def test_the_upgrade_report_lists_skills_under_the_agent_that_has_them(project, 
         assert f"{first.skills}/{SKILL}/" in out
         assert f"Skills for {second.label}" not in out
         assert second.skills not in out
-        assert cli.ENGINE_HALF in out
+        assert report.ENGINE_HALF in out
 
 
 def test_skill_list_keeps_one_row_per_skill_per_agent_and_names_all_in_its_tail(
@@ -1017,7 +1014,7 @@ def test_no_skill_sentence_names_an_agent_and_the_label_arrives_from_the_map(pro
                         f"{module.__name__}.{name} says 'harness'"
     other = sk.Harness(name="other", label="Some Other Agent",
                        skills=".other/skills", record=".other/radialrig-skills.json")
-    added = sk.add_plan(project, SKILL, harness=other, today=INSTALL_DAY)
+    added = sk._compose_add(project, SKILL, harness=other, today=INSTALL_DAY)
     head = report._skill_add_parts(added, dry_run=True)[0][0]
     assert head.startswith(f"Would add {SKILL} ") and " for Some Other Agent to " in head
     removed = sk.remove_plan(project, SKILL, harness=other)

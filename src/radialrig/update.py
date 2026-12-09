@@ -1,6 +1,6 @@
 """The combined update: a project's seeded files and the skills it has.
 
-PLAN-0021 phase 1, prescription 2. `radialrig upgrade` and the manage
+`radialrig upgrade` and the manage
 page's two update presses run this one step: the docs kit's upgrade
 first, then the skills kit's refresh. The two kits keep their own
 records and their own writes; this module orders them and reports them
@@ -14,9 +14,9 @@ that fails after the seeded files were written is reported, not raised:
 the seed block says what was written, and the skills half says what
 failed. Each agent stands alone inside that half: a record this build
 cannot read is reported under that agent's own head, and the other
-agent's skills still come up. `behind` answers Decided 6: a project is
-behind when its update would write something — `upgrade_plan` would
-write, or some skill it has is clean, not current and not held back,
+agent's skills still come up. `behind` says which projects are behind: a
+project is behind when its update would write something — `upgrade_plan`
+would write, or some skill it has is clean, not current and not held back,
 for some agent (`skills.behind`).
 
 Exit 5 follows the rule the seed half already uses: every row LEFT or
@@ -176,13 +176,16 @@ def run_all(*, today: dt.date | None = None) -> tuple[ProjectUpdate, ...]:
     return _every_listed(lambda root: run(root, today=today))
 
 
-def behind(root: Path) -> bool:
-    """Whether an update would write something here (Decided 6).
+def behind(root: Path, states=None) -> bool:
+    """Whether an update would write something here.
 
     Never raises: the listing asks this of every project, and a project
     whose records this build cannot read is one whose update would
     write nothing, so it reads as not behind. An unmounted project is
     not behind for the same reason — the upgrade does nothing there.
+
+    `states` is every agent's skill states, where the caller has already
+    read them all (`skills.states_all`); otherwise they are read here.
     """
     root = Path(root).resolve()
     try:
@@ -195,6 +198,8 @@ def behind(root: Path) -> bool:
             return True
     except (mnt.MountError, OSError):
         pass
+    if states is not None:
+        return any(sk.behind(s) for s in states)
     # Agent by agent, so one agent's unreadable record costs that agent's
     # answer alone, the way the listing reads the records (`roster._skills`).
     for harness in sk.harnesses():

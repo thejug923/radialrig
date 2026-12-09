@@ -1,4 +1,4 @@
-//! D13 `strings.rs`: the shell's sentences, read from `app/src/strings.json`.
+//! `strings.rs`: the shell's sentences, read from `app/src/strings.json`.
 //!
 //! Every sentence this window says before the engine serves a page comes
 //! from that one file. Nothing in the Rust composes prose beyond dropping
@@ -63,15 +63,14 @@ pub const FAIL_PICKER_NO_TARGET: &str = "fail_picker_no_target";
 pub const FAIL_DEBUG_OVERRIDE: &str = "fail_debug_override";
 
 /// The PATH report's two sentences, for the platform where that step
-/// reads and writes nothing (PLAN-0009 phase 3 prescription 3). The
+/// reads and writes nothing. The
 /// slot carries the directory that was looked for.
 pub const PATH_REPORT_ON: &str = "path_report_on";
 pub const PATH_REPORT_OFF: &str = "path_report_off";
 
-/// The engine swap's own sentences (PLAN-0021 phase 2, prescription 4):
-/// the progress line while it replaces the engine, which the install
-/// screen draws as the heading and sentence of its Working card, under
-/// the Installing step (PLAN-0027 phase 4), and the one sentence a swap
+/// The engine swap's own sentences: the progress line while it replaces
+/// the engine, which the install screen draws as the heading and sentence
+/// of its Working card, under the Installing step, and the one sentence a swap
 /// that gave up adds under its stop. The first of those two names, in
 /// its slot, the programs that still hold the engine; the second says
 /// none was found running from the engine's folders.
@@ -79,13 +78,12 @@ pub const SWAP_RUNNING: &str = "swap_running";
 pub const SWAP_HELD: &str = "swap_held";
 pub const SWAP_HELD_NONE: &str = "swap_held_none";
 
-/// The update's own sentences (PLAN-0021 phase 3, prescription 3), said in
+/// The update's own sentences, said in
 /// native dialogs with no page behind them. The first names the version on
 /// offer in `{detail}` and this build's own in `{current}`; the next two
 /// label the dialog's presses; the last four are the one sentence a failed
-/// update ends on, one per cause. The version one is the review's: a
-/// signature made for another version than the one offered (the owner's
-/// decision of 2026-10-03).
+/// update ends on, one per cause. The version one is for a signature made
+/// for another version than the one offered.
 pub const UPDATE_READY: &str = "update_ready";
 pub const UPDATE_NOW: &str = "update_now";
 pub const UPDATE_LATER: &str = "update_later";
@@ -112,7 +110,7 @@ pub const UNINSTALL_PATH_WRITE_ERROR: &str = "uninstall_path_write_error";
 /// These are identifiers, not keys into the strings file. The gate says
 /// in plain words what the first run sets up and where it lands; it does
 /// not enumerate the steps, so there is no block of prose behind each of
-/// these names any more. What they still do is carry R6: the set the gate
+/// these names. What they do is carry the gate's promise: the set the gate
 /// drew is the set the run is allowed to execute.
 pub const GATE_UV: &str = "gate_uv";
 pub const GATE_PYTHON: &str = "gate_python";
@@ -195,9 +193,9 @@ pub struct Words {
     /// The window's own name, for the chrome the picker raises. The
     /// window's title is set from the config copies before it is drawn.
     pub window_title: String,
-    /// D11's one menu item.
+    /// The one menu item.
     pub picker_menu_label: String,
-    /// D11's stop, shown in the shell's own chrome because the window is
+    /// The picker's stop, shown in the shell's own chrome because the window is
     /// on the engine's page by then and this screen is not.
     pub fail_picker_no_target: String,
     /// The removal flow's seven. There is no page at all by the time the
@@ -271,8 +269,7 @@ pub fn fill(said: &str, detail: &str) -> String {
 
 /// The update dialog's sentence with both its versions in place: the one
 /// on offer in `{detail}`, and this build's own in `{current}`, which
-/// belongs to the build as the version an old-engine stop needs does
-/// (PLAN-0021 phase 3, prescription 3).
+/// belongs to the build as the version an old-engine stop needs does.
 pub fn fill_versions(said: &str, detail: &str, current: &str) -> String {
     fill(&said.replace("{current}", current), detail)
 }

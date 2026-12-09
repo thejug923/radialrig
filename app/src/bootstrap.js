@@ -1,5 +1,4 @@
-/* The install screen's only script — PLAN-0008 Phase 5, redrawn by
-   PLAN-0027 phase 4.
+/* The install screen's only script.
 
    The markup ships with empty slots and none of the words. This fills
    them from strings.json, which the shell and the pytest hold read too,
@@ -33,7 +32,7 @@
   var SLOT = "{detail}";
   /* The one other value a sentence may name: the oldest engine this
      build drives. It belongs to the build rather than to any stop, so it
-     arrives on every picture the way the platform does (BUG-0017). */
+     arrives on every picture the way the platform does. */
   var NEEDED = "{needed}";
   /* Between a step's count and its name in Details. */
   var DOT = " · ";
@@ -56,7 +55,7 @@
      number the two step sentences say. */
   var STEP_NAMES = ["step_download", "step_check", "step_install", "step_start"];
 
-  /* Which of the four each key belongs to (wording.md section 4). The
+  /* Which of the four each key belongs to. The
      engine swap's own line replaces the engine, which is installing. */
   var STEP_OF = {
     progress_probe: 1,
@@ -78,12 +77,12 @@
   /* The stop an engine sends when it ends while the window is open. The
      shell sends it only once the engine has named its address, and an
      engine that ends after the pass finished, with its pages up, ended
-     no installation (PLAN-0027 phase 4 review). */
+     no installation. */
   var ENGINE_ENDED = "fail_engine_stopped";
 
   /* A swap that gave up while programs it names still hold the engine
      says so in its heading and its next step; the sentence that names
-     them stays in Details, under the step (wording.md, Screen 1). */
+     them stays in Details, under the step. */
   var HELD_BY_NAME = "swap_held";
   var HELD_STOP = "recovery_held";
 
@@ -147,8 +146,7 @@
      Only the sentence's own spacing is tidied, and before anything goes
      in. A value goes in exactly as it came: a path with two spaces in a
      row names a different folder than the same path with one, and an
-     error over several lines is the machine's own words (PLAN-0027
-     phase 4 review). */
+     error over several lines is the machine's own words. */
   function tidy(text, detail) {
     if (typeof text !== "string") { return ""; }
     text = text.replace(/\s+/g, " ").trim();
@@ -253,7 +251,7 @@
        each pass opens and as each one finishes, so a stop from the
        opening look, or one after the pass was done, counts no step. A
        stop's own key never chooses it: one key is sent from more than one
-       place in the pass (PLAN-0027 phase 4 review). */
+       place in the pass. */
     var step = stepOf(view.progress);
     /* An engine that ended after its pages were up says what happened
        with no "Installation stopped" over it: the pass had finished, which
@@ -306,7 +304,7 @@
     show(at("doing"), !!doing);
     /* The one sentence an engine swap that gave up adds under its stop:
        the programs that still hold the engine, or that none was found
-       running from its folders (PLAN-0021 phase 2, prescription 4). The
+       running from its folders. The
        shell sends it as its own key and value, so this draws it and
        composes nothing. */
     put(at("held"), held);
@@ -320,7 +318,7 @@
      is drawn. The shell sends a picture per step, and a step that ends
      in a few milliseconds would otherwise never get a frame: the
      counter visibly skips, and which numbers it skips changes with the
-     machine (reports/release-0.1.4-2026-08-23, section 5a). So the
+     machine. So the
      pictures queue, and each drawn one holds for at least this long.
      Only the drawing waits; the run itself is never held. */
   var HOLD = 400;

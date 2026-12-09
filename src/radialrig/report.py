@@ -1,12 +1,9 @@
 """One renderer for both installer surfaces.
 
-PLAN-0005 Phase 4. The command line printed these lines from `cli.py`
-until this module existed; the local setup page needs the same words, so
-the lines moved here and `cli.py` now calls them. Nothing about what the
-command line prints changed in the move — the tests that pin its output
-are the proof.
+The command line and the local setup page need the same words, so the
+lines live here and `cli.py` calls them.
 
-`radialrig.mount` still owns the vocabulary: the verbs, the reason codes
+`radialrig.mount` owns the vocabulary: the verbs, the reason codes
 and `reason_text`. This module owns only the sentences around them and
 the column layout the terminal needs. A surface that wants its own layout
 (the page renders a real table) still takes its strings from here, so the
@@ -37,15 +34,15 @@ NEXT_STEP = "Next: run radialrig-validate in this project."
 # Where git cannot answer for the folder, the validator has no committed
 # state to compare a record with, so it stops and asks for
 # `--no-baseline` (D-23). Such a project is told the flag here, rather
-# than sent into that stop by the line meant to guide it (an outside
-# tester, 2026-10-01). The sentence claims only what the probe saw: a
-# repository on a machine without git reads the same as no repository.
+# than sent into that stop by the line meant to guide it. The sentence
+# claims only what the probe saw: a repository on a machine without git
+# reads the same as no repository.
 NEXT_STEP_NO_GIT = (
     "Next: run radialrig-validate --no-baseline in this project. It has no "
     "git history radialrig can read, so the lifecycle check reports that it "
     "did not run."
 )
-# Issue #66: which of the two records a project's git keeps. Words only:
+# Which of the two records a project's git keeps. Words only:
 # a mount writes no ignore file, because one inside `.radialrig/` would
 # keep unmount from removing the folder. Said only where git answers for
 # the folder.
@@ -77,9 +74,9 @@ ENGINE_HALF = (
 
 
 def engine_line() -> str:
-    """The last line of every printed command report (PLAN-0018 phase 1).
+    """The last line of every printed command report.
 
-    BUG-0013: which engine is installed on this computer, so a stale
+    Which engine is installed on this computer, so a stale
     mount record and a stale engine stop looking the same. The pages
     carry the same stamp in their masthead, from the same function.
     """
@@ -87,7 +84,7 @@ def engine_line() -> str:
 
 
 # --- the activity log's sentences -------------------------------------
-# PLAN-0018 phase 2 (BUG-0014). What `radialrig log` says: where the log
+# What `radialrig log` says: where the log
 # is, that nothing has been written yet, and that this platform keeps
 # none. The pages carry their own sentences about the log, because a
 # page names it beside a stop rather than as its whole answer.
@@ -101,16 +98,16 @@ LOG_NO_FOLDER = "this platform has no folder for the log, so none is kept"
 
 
 # --- the skills kit's sentences ---------------------------------------
-# D-36 and PLAN-0006 Phase 3. Not one of these names a skill: a skill's
+# D-36. Not one of these names a skill: a skill's
 # name arrives as a parameter, from the catalog or from the command line,
 # so a second skill costs no sentence here and no test edit anywhere.
 # Nor does one name an agent: the head of every block takes the label
 # the harness map carries, the way the connect reports take the client
-# table's, so a second agent costs one row there (PLAN-0015).
+# table's, so a second agent costs one row there.
 
 # "Agent", never "harness": this line ends every add on every page, and
 # the word a page uses for the thing that reads a skill is the label's
-# word (PLAN-0015 objective).
+# word.
 SKILL_NEXT_STEP = "Next: start a fresh agent session so the agent reads the skill."
 SKILL_LEFT_TAIL = (
     "The record no longer names this skill. Every path listed as left is "
@@ -138,7 +135,7 @@ SKILL_LIST_TAIL = (
 
 
 # --- the connect kit's sentences --------------------------------------
-# PLAN-0007 Phase 2. Not one of these names a client: the client's label
+# Not one of these names a client: the client's label
 # and its restart line are data in `connect.CLIENTS`, so a second client
 # costs one row there and no sentence here.
 
@@ -153,12 +150,16 @@ CONNECT_CLEAN_TAIL = "The connect record is removed. Nothing was left behind."
 CONNECT_NOT_CONNECTED = (
     "This project carries no connect record for this client. Nothing changed."
 )
+# Never the bare name: `uv tool install radialrig` fetches whatever PyPI
+# holds under it, which D-39 rule 2 warns against. The README's line is
+# the one to give.
 CONNECT_NO_COMMAND_TEMPLATE = (
     "the {command} command could not be located; install radialrig so "
-    "its commands are on the command path, for example "
-    '"uv tool install radialrig", then run this command again; close the '
-    "RadialRig app and any manage page before that install, they hold the "
-    "executables it replaces"
+    "its commands are on the command path, either through the RadialRig "
+    'app or with uv tool install "radialrig @ <the wheel address>" and '
+    "the wheel's address from the release page, then run this command "
+    "again; close the RadialRig app and any manage page before that "
+    "install, they hold the executables it replaces"
 )
 
 
@@ -181,7 +182,7 @@ CONNECT_REPAIR_REMEDY = (
 )
 CONNECT_WITHHELD = "The registration is not offered on this page:"
 
-# BUG-0018. An open client can write the settings it loaded back over a
+# An open client can write the settings it loaded back over a
 # change made while it runs, so a run that changes them then says so and
 # names the quit step. A warning, not a refusal, by the owner's choice:
 # the run writes and its exit code stands. Templates, so no constant names
@@ -195,18 +196,11 @@ CLIENT_RUNNING_AFTER = (
     "run this {verb} again, then reopen it."
 )
 # Whether the entries came back shows once the client has been reopened,
-# and removing them holds only while it is quit (PLAN-0029 phase 1).
+# and removing them holds only while it is quit.
 CLIENT_RUNNING_REMOVED = (
     "{label} is running and may put back what this removed. Fully quit and "
     "reopen {label}, then check its settings file for {keys}. If they are "
     "back, fully quit it again, remove them, then reopen it."
-)
-# The manage page's repair, on the page that lists its two steps: that
-# page offers no repair to run again, and the way back to the project is
-# where a lost link shows, with Repair on it.
-CLIENT_RUNNING_REPAIRED = (
-    "{label} is running and may undo this change. Fully quit and reopen "
-    "{label}, then go back to this project to check it."
 )
 CLIENT_RUNNING_HEAD = "{label} is running and may "   # both after-run warnings open so
 
@@ -239,13 +233,6 @@ def orphan_running_after(client) -> str:
     """For an orphan removal that ran while the client was open. It needs
     no record, so the same removal recovers an undo."""
     return CLIENT_RUNNING_AFTER.format(label=client.label, verb="removal")
-
-
-def repair_running_after(client) -> str:
-    """For the manage page's repair, the removal then the registration,
-    run while the client was open. An undo leaves the record mismatched
-    again, which is what the repair is offered for."""
-    return CLIENT_RUNNING_REPAIRED.format(label=client.label)
 
 
 def is_running_after(line: str, client) -> bool:
@@ -331,15 +318,14 @@ def render_rows(dispositions, resolve=mnt.reason_text) -> list[str]:
     path in the block, so a reader scans one column rather than three.
 
     `resolve` is how a row becomes a sentence. It defaults to the mount
-    kit's table, which is the only one that existed while every row came
-    from that kit. A kit carrying a table of its own passes its own
+    kit's table. A kit carrying a table of its own passes its own
     resolver in, so this module renders that kit's rows without importing
     it and the dependency keeps running one way.
     """
     if not dispositions:
         return []
     # A row's path and reason can carry record text, so each stands as
-    # one line (PLAN-0022 phase 3).
+    # one line.
     rows = [(d.verb, mnt.one_line(d.path), mnt.one_line(resolve(d) or ""))
             for d in dispositions]
     width = max(len(path) for _, path, _ in rows)
@@ -421,24 +407,25 @@ def holds_mounted_report(inner: Path, *, dry_run: bool = False) -> list[str]:
     return lines
 
 
-def next_step(root: Path) -> tuple[str, str]:
+def next_step(root: Path, git: bool | None = None) -> tuple[str, str]:
     """The line that closes a mount report, and the command it names.
 
     Both surfaces close on it: the command line prints the sentence, and
-    the setup page shows the sentence over the command.
+    the setup page shows the sentence over the command. `git` is whether
+    the root is under git, where the caller has already asked.
     """
-    if under_git(root):
+    if under_git(root) if git is None else git:
         return NEXT_STEP, VALIDATE_COMMAND
     return NEXT_STEP_NO_GIT, VALIDATE_COMMAND_NO_GIT
 
 
-def mount_git_line(root: Path) -> str:
+def mount_git_line(root: Path, git: bool | None = None) -> str:
     """Which record a project's git keeps, for a mount, or "" without git.
 
     Both surfaces say it: the command line in the mount's report, and the
-    setup page in its Details.
+    setup page in its Details. `git` is as for `next_step`.
     """
-    return MOUNT_GIT_LINE if under_git(root) else ""
+    return MOUNT_GIT_LINE if (under_git(root) if git is None else git) else ""
 
 
 def connect_git_line(root: Path) -> str:
@@ -455,10 +442,11 @@ def mount_report(result: mnt.MountResult, *, dry_run: bool = False) -> list[str]
     ]
     lines.extend(render_block(result.dispositions()))
     lines.append("")
-    git_line = mount_git_line(result.root)
+    git = under_git(result.root)
+    git_line = mount_git_line(result.root, git)
     if git_line:
         lines.append(git_line)
-    lines.append(next_step(result.root)[0])
+    lines.append(next_step(result.root, git)[0])
     if dry_run:
         lines.append(DRY_RUN_TAIL)
     return lines
@@ -481,7 +469,7 @@ def not_mounted_report(root: Path) -> list[str]:
 
 
 # --- the adopt flow ---------------------------------------------------
-# BUG-0001. One report for the rebuilt record, one for the project with
+# One report for the rebuilt record, one for the project with
 # nothing to rebuild from. Adopt writes the record and no other byte, so
 # every row is a statement about what the record says, not about a write.
 
@@ -629,14 +617,13 @@ def skill_add_all_report(results, *, dry_run: bool = False) -> list[str]:
     """One agent's whole-catalog add as one block: a head naming every
     skill it writes, its rows once, then the tails the set earns.
 
-    The page's form of `skill add --all --harness <name>` (PLAN-0015
-    phase 2 prescription 4). The command line prints one block per
-    skill, which a terminal reader scrolls; a page has one heading, and
-    a heading that named one skill of four, or led with "Already
-    installed" because the first catalog skill happened to stand, would
-    say the wrong thing about the press. A skill already current is
-    nothing the press wrote, so it is not in the head and none of its
-    rows are drawn: the list above already reads Installed. Only when
+    The page's form of `skill add --all --harness <name>`. The command
+    line prints one block per skill, which a terminal reader scrolls; a
+    page has one heading, and a heading that named one skill of four, or
+    led with "Already installed" because the first catalog skill happened
+    to stand, would say the wrong thing about the press. A skill already
+    current is nothing the press wrote, so it is not in the head and none
+    of its rows are drawn: the list above already reads Installed. Only when
     nothing at all was written does the head say so, naming what stood.
     A press naming no agent renders one such block per agent, in the
     order the results came.
@@ -870,7 +857,7 @@ def connect_unknown_client_report(name: str, available) -> list[str]:
 
 
 # --- the entry whose project is gone ----------------------------------
-# PLAN-0008 Phase 3. The same kit's sentences, for the case the reversal
+# The same kit's sentences, for the case the reversal
 # cannot reach: the record died with the project, so the entry is named
 # rather than looked up. The rows arrive already built and the resolver
 # that turns one into a sentence arrives with them, so this module still
@@ -968,7 +955,7 @@ def orphan_not_found_report(client, key: str) -> list[str]:
 
 
 # --- the projects roster ----------------------------------------------
-# PLAN-0008 Phase 3. Two builders over one listing: the sentences a
+# Two builders over one listing: the sentences a
 # reader gets, and the line a program parses. Neither reaches for the
 # module that owns the roster — the rows arrive already built, and the
 # resolver that turns a row into its sentence arrives with them, which is
@@ -1056,7 +1043,7 @@ def projects_porcelain(states) -> str:
 
 
 # --- the update ----------------------------------------------------------
-# PLAN-0021 phase 1. One report for `radialrig upgrade` and the two update
+# One report for `radialrig upgrade` and the two update
 # presses: the seed block the upgrade always printed, then the skills a
 # project already has, agent by agent, then one closing line that counts
 # both halves. The agent's label comes off the harness map at render time,

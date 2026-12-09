@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,33 +22,9 @@ import pytest
 
 from radialrig import doc_txn as t
 from radialrig.doc_core import first_body_paragraph, parse_frontmatter, strip_code
+from radialrig.tests.helpers import blobs, isolate, record
 
 TODAY = dt.date(2026, 8, 15)
-
-
-def record(
-    rid: str = "D-90",
-    status: str = "in-force",
-    scope: str = "test scope",
-    first_line: str | None = None,
-    body_extra: str = "",
-    omit: str | None = None,
-    last_verified: str = "2026-08-01",
-    replaced_by: str = "none",
-) -> str:
-    fields = {
-        "id": rid, "title": "Test record", "type": "decision",
-        "status": status, "grade": "decided", "owner": "tester",
-        "scope": scope, "effective": "2026-08-01",
-        "last-verified": last_verified,
-        "supersedes": "none", "replaced-by": replaced_by,
-        "depends-on": "none",
-    }
-    if omit:
-        fields.pop(omit)
-    fm = "\n".join(f"{k}: {v}" for k, v in fields.items())
-    first = first_line if first_line is not None else f"**Status: {status}.**"
-    return f"---\n{fm}\n---\n\n{first}\n\n## Ruling\n\nTest.\n{body_extra}"
 
 
 def archived(rid: str = "D-90", replaced_by: str = "none") -> str:
@@ -62,19 +39,29 @@ def archived(rid: str = "D-90", replaced_by: str = "none") -> str:
     return record(rid=rid, status="archived", first_line=head, replaced_by=replaced_by)
 
 
-@pytest.fixture()
-def corpus(tmp_path: Path) -> Path:
-    """A committed one-record corpus. D-90 is in force."""
-    (tmp_path / "docs" / "decisions").mkdir(parents=True)
-    (tmp_path / "docs" / "archive").mkdir(parents=True)
-    (tmp_path / "docs" / "decisions" / "D-90-test.md").write_text(
+@pytest.fixture(scope="module")
+def built_corpus(tmp_path_factory, empty_git_template) -> Path:
+    """The committed corpus, built once for the module; `corpus` copies it."""
+    root = tmp_path_factory.mktemp("txn-corpus") / "corpus"
+    (root / "docs" / "decisions").mkdir(parents=True)
+    (root / "docs" / "archive").mkdir(parents=True)
+    (root / "docs" / "decisions" / "D-90-test.md").write_text(
         record(), encoding="utf-8", newline="\n",
     )
-    for args in (
-        ["init", "-q", "-b", "master"], ["add", "-A"],
-        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"],
-    ):
-        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+    with pytest.MonkeyPatch.context() as mp:
+        isolate(mp, root.parent, empty_git_template)
+        for args in (
+            ["init", "-q", "-b", "master"], ["add", "-A"],
+            ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"],
+        ):
+            subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+    return root
+
+
+@pytest.fixture()
+def corpus(tmp_path: Path, built_corpus) -> Path:
+    """A committed one-record corpus. D-90 is in force."""
+    shutil.copytree(built_corpus, tmp_path, dirs_exist_ok=True)
     return tmp_path
 
 
@@ -378,13 +365,6 @@ def test_no_delete_operation_exists():
 
 
 # --- Nothing under docs/archive/ is written over (PLAN-0017 phase 1) ----
-
-def blobs(root: Path) -> dict[str, bytes]:
-    """Every byte under docs/, so a refusal can be shown to have moved none."""
-    return {
-        p.relative_to(root).as_posix(): p.read_bytes()
-        for p in sorted((root / "docs").rglob("*")) if p.is_file()
-    }
 
 
 def test_a_write_or_a_move_onto_a_file_under_the_archive_is_refused_and_a_bad_byte_there_is_repaired(corpus):

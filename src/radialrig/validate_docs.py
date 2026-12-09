@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -109,22 +110,106 @@ def git_head_baseline(
 
     `HEAD:./<rel>` resolves against the working directory, so a corpus root
     below the repository root reads its own files. Plain `HEAD:<rel>`
-    resolves against the *repository* root: it missed every file under
-    `--root` and, on a colliding path, returned an unrelated governed file.
-    That is how C5 skipped fourteen runs in silence (PLAN-0003 Phase 1).
+    resolves against the *repository* root: it misses every file under
+    `--root` and, on a colliding path, returns an unrelated governed file,
+    so C5 skips in silence.
 
     Raises BaselineUnavailable when git cannot answer for this root at all.
     Returning an empty mapping on failure would read as "every record is
     new", which is the same silence in a new place.
+
+    One `git cat-file --batch` process reads every file, where a `git
+    show` per file cost about 40 ms each. When that process fails or its
+    output can't be read entry by entry, every file is read with `git
+    show` instead, so the answer is the same either way.
     """
     if _git(root, "rev-parse", "--verify", "HEAD") is None:
         raise BaselineUnavailable(f"no readable git HEAD at {root}")
+    rels = [path.relative_to(root).as_posix()
+            for path in (governed_files(root) if files is None else files)]
+    baseline = _batch_head_frontmatter(root, rels)
+    if baseline is None:
+        baseline = {}
+        for rel in rels:
+            fm = git_head_frontmatter(root, rel)
+            if fm is not None:
+                baseline[rel] = fm  # absent: a new file, nothing to compare
+    return baseline
+
+
+# One header line per object `git cat-file --batch` finds: its id (SHA-1
+# or SHA-256), its type and its size in bytes.
+BATCH_HEADER_RE = re.compile(rb"[0-9a-f]{40}(?:[0-9a-f]{24})? ([a-z]+) ([0-9]+)")
+
+
+def _read_alone(rel: str) -> bool:
+    """Whether `rel` is read with its own `git show` rather than in the
+    batch, because the two might not read the name alike."""
+    return (not rel.isascii() or "\n" in rel or "\r" in rel
+            or ".." in rel or "^" in rel)
+
+
+def _batch_head_frontmatter(
+    root: Path, rels: list[str]
+) -> dict[str, dict[str, str]] | None:
+    """`git_head_frontmatter` for every path in `rels`, read by one `git
+    cat-file --batch` process, or None when the process fails or its
+    output doesn't parse.
+
+    Each entry keeps `git show`'s answer. A name git reports missing is
+    absent, and so is a blob that isn't UTF-8 or has no frontmatter. An
+    entry that isn't a blob is asked of `git show` itself. So is a name
+    the two could read differently: one that isn't plain ASCII, which git
+    may normalize on a command line and not on stdin, one with a line
+    break, and one holding `..` or `^`, which `git show` reads as
+    revision syntax.
+    """
+    names = [None if _read_alone(rel) else f"HEAD:./{rel}".encode("ascii")
+             for rel in rels]
+    request = b"".join(name + b"\n" for name in names if name is not None)
+    data = b""
+    if request:
+        try:
+            out = subprocess.run(["git", "cat-file", "--batch"], cwd=root,
+                                 input=request, capture_output=True)
+        except OSError:
+            return None
+        if out.returncode != 0:
+            return None
+        data = out.stdout
     baseline: dict[str, dict[str, str]] = {}
-    for path in (governed_files(root) if files is None else files):
-        rel = path.relative_to(root).as_posix()
-        fm = git_head_frontmatter(root, rel)
+    pos = 0
+    for rel, name in zip(rels, names):
+        if name is None:
+            fm = git_head_frontmatter(root, rel)
+            if fm is not None:
+                baseline[rel] = fm
+            continue
+        end = data.find(b"\n", pos)
+        if end < 0:
+            return None
+        header, pos = data[pos:end], end + 1
+        if header in (name + b" missing", name + b" ambiguous"):
+            fm = None
+        else:
+            found = BATCH_HEADER_RE.fullmatch(header)
+            if found is None:
+                return None
+            size = int(found.group(2))
+            if data[pos + size:pos + size + 1] != b"\n":
+                return None
+            blob, pos = data[pos:pos + size], pos + size + 1
+            if found.group(1) != b"blob":
+                fm = git_head_frontmatter(root, rel)
+            else:
+                try:
+                    fm, _ = parse_frontmatter(blob.decode("utf-8"))
+                except UnicodeDecodeError:
+                    fm = None
         if fm is not None:
-            baseline[rel] = fm  # absent: a new file, nothing to compare
+            baseline[rel] = fm
+    if pos != len(data):
+        return None
     return baseline
 
 
@@ -132,7 +217,8 @@ EXTENDED_PREFIXES = ("\\\\?\\", "//?/")
 
 
 def _link_exists(root: Path, outside: Path | None, base: Path, target: str,
-                 folders: dict[tuple[int, int], Path] | None = None) -> bool:
+                 folders: dict[tuple[int, int], Path] | None = None,
+                 stats: dict[str, os.stat_result | None] | None = None) -> bool:
     """Whether the link `target`, written in a file in `base`, exists.
 
     With `outside` None the file system answers, as it always has. With
@@ -145,10 +231,10 @@ def _link_exists(root: Path, outside: Path | None, base: Path, target: str,
     which holds the change; any other is looked up where the live check
     finds it, because no verb writes outside `docs/`. So C4 answers the
     same on both sides of the gate, a record may link to the code or
-    subproject it is about, and a broken link still fails (BUG-0023).
+    subproject it is about, and a broken link still fails.
 
-    Four known differences are left, each needing an unusual setup
-    (BUG-0023): a link spelled with a Windows short (8.3) name into
+    Four known differences are left, each needing an unusual setup: a
+    link spelled with a Windows short (8.3) name into
     `docs/` may find another short name on the copy, which rejects a
     change; a change whose own path runs through an alias folder inside
     `docs/` moves the copy's plain duplicate; and on POSIX, `..` after a
@@ -178,7 +264,7 @@ def _link_exists(root: Path, outside: Path | None, base: Path, target: str,
         # The folder's real place first, so a spelling through an alias
         # inside docs/, which the copy holds as a plain duplicate, still
         # reaches the folder the change moves files in.
-        inside = _known_folder_under(lexical, folders) if folders else None
+        inside = _known_folder_under(lexical, folders, stats) if folders else None
         if inside is None:
             inside = _spelled_under(lexical, outside / "docs")
     except (OSError, ValueError):
@@ -250,19 +336,31 @@ def _is_link(entry: os.DirEntry) -> bool:
     return bool(attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
 
 
-def _known_folder_under(path: Path, folders: dict[tuple[int, int], Path]) -> Path | None:
+def _known_folder_under(path: Path, folders: dict[tuple[int, int], Path],
+                        stats: dict[str, os.stat_result | None] | None = None,
+                        ) -> Path | None:
     """`path` placed in `docs/` when one of the folders it passes through
     is a folder of `docs/` by another name: a junction, a symlink, another
     letter case on a disk that ignores case, a network spelling. Decided
     by file identity, as the file system decides it, and never by folding
     names, so a disk that tells `DOCS` from `docs` keeps them apart.
+
+    `stats`, when given, keeps each `os.stat` answer by the exact path
+    string for the rest of one `validate` call, since most links share
+    their ancestor folders.
     """
     tail: list[str] = []
     for candidate in (path, *path.parents):
-        try:
-            seen = os.stat(candidate)
-        except OSError:
-            seen = None
+        key = str(candidate)
+        if stats is not None and key in stats:
+            seen = stats[key]
+        else:
+            try:
+                seen = os.stat(candidate)
+            except OSError:
+                seen = None
+            if stats is not None:
+                stats[key] = seen
         if seen is not None:
             place = folders.get((seen.st_dev, seen.st_ino))
             if place is not None:
@@ -300,6 +398,7 @@ def validate(
     failures: list[str] = []
     in_force: dict[tuple[str, str], list[str]] = {}
     folders = _docs_folders(outside / "docs") if outside is not None else None
+    stats: dict[str, os.stat_result | None] = {}
 
     for path in (governed_files(root) if files is None else files):
         rel = path.relative_to(root).as_posix()
@@ -335,7 +434,7 @@ def validate(
 
         # C3 — head of file. The status prefix must open the block; the
         # replaced-by pointer may fall anywhere in the head paragraph,
-        # because the sentence wraps in practice (G8).
+        # because the sentence wraps in practice.
         first = first_body_line(body)
         head = first_body_paragraph(body)
         if status:
@@ -354,7 +453,7 @@ def validate(
             target = target.split("#")[0].strip()
             if not target or target.startswith(("http://", "https://", "mailto:")):
                 continue
-            if not _link_exists(root, outside, path.parent, target, folders):
+            if not _link_exists(root, outside, path.parent, target, folders, stats):
                 failures.append(f"C4 (links) {rel}: link target '{target}' does not exist")
 
         # C5 — transitions and stable id vs the baseline
@@ -405,12 +504,15 @@ def main() -> int:
     args = parser.parse_args()
 
     root = (args.root or resolve_root()).resolve()
+    # One walk of the governed tree serves the baseline, the checks and
+    # the count, as it does for check_docs.
+    files = governed_files(root)
     if args.no_baseline:
         baseline: Mapping[str, dict[str, str]] = {}
         print("note: --no-baseline, so C5 (lifecycle) transition and id checks did not run")
     else:
         try:
-            baseline = git_head_baseline(root)
+            baseline = git_head_baseline(root, files)
         except BaselineUnavailable as exc:
             if under_git(root):
                 # A repository with no commit yet: git answered, and the
@@ -424,10 +526,10 @@ def main() -> int:
                 print(f"C5 (lifecycle) {root}: {exc}; pass --no-baseline to validate without it")
                 return 1
 
-    failures = validate(root, args.today, baseline=baseline)
+    failures = validate(root, args.today, baseline=baseline, files=files)
     for f in failures:
         print(f)
-    n = len(list(governed_files(root)))
+    n = len(files)
     if failures:
         print(f"FAIL: {len(failures)} failure(s) across {n} governed file(s)")
         return 1

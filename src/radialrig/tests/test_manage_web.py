@@ -48,10 +48,21 @@ from radialrig import setup_web
 from radialrig import skills as sk
 from radialrig import update
 from radialrig.paths import ROOT_ENV, packaged_web
+from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
+    PIECES,
+    TAGS,
+    TIMEOUT,
+    PageRun,
+    main_of,
+    strings_in,
+    text_of,
+    visible,
+)
 from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     CONFIG_HOSTS,
     STORE_VAR,
     command,
+    env,
     fake_client,
     roaming_config,
     run,
@@ -59,7 +70,6 @@ from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
 )
 from radialrig.tests.test_mount import _make_project
 
-TIMEOUT = 20
 PATH = manage_web.MANAGE_PATH
 
 CLIENT = cn.DEFAULT_CLIENT
@@ -70,14 +80,6 @@ PREFIX = cn.CLIENTS[CLIENT].key_prefix
 SKILL = "session-handoff"
 SKILL_DIR = ".claude/skills/session-handoff"
 
-# A press's rows on today's plan and result pages: the chip, the path,
-# the sentence. Projects and one project draw no such table (PLAN-0027
-# phase 1); `ROSTER_ROW` below reads a row of Projects.
-ROW = re.compile(
-    r'<tr><td class="verb"><span class="chip[^"]*">([a-z]+)</span></td>'
-    r'<td class="path">([^<]*)</td><td class="why">([^<]*)</td>'
-    r'(?:<td class="act">.*?</td>)?</tr>'
-)
 # A row of Projects (PLAN-0027 phase 1 prescription 4): the folder's name
 # over its parent, one status as a mark and a word, one line of facts,
 # and one button where something needs doing.
@@ -97,10 +99,6 @@ ROW_FIX = re.compile(r'<div class="fix">(.*?)</div>', re.S)
 BUTTON = re.compile(
     r'<button([^>]*) type="submit">(?:<span aria-hidden="true">[^<]*</span>)?([^<]*)</button>')
 ANCHOR = re.compile(r'<a\b[^>]*\bhref="([^"]*)"')
-TAGS = re.compile(r"<[^>]+>")
-# A folder path drawn in pieces that wrap only after a separator
-# (`setup_web.folder_path`, PLAN-0027 phase 5 C3) reads as one path.
-PIECES = re.compile(r'<span class="seg">([^<]*)</span>(?:<wbr>)?')
 GET_FORM = re.compile(
     r'<form class="nav" method="get" action="([^"]+)">(.*?)</form>', re.S)
 HIDDEN = re.compile(r'<input type="hidden" name="([^"]+)" value="([^"]*)">')
@@ -108,22 +106,10 @@ EXTERNAL_REF = re.compile(r'(?:href|src)="(?!data:|/manage)[a-z]+:', re.I)
 EXTERNAL_CSS = re.compile(r'url\(\s*["\']?(?!data:)[a-z]+:', re.I)
 # The render id on the document root — D8's whole apparatus, as it
 # reaches a browser.
-RENDER = re.compile(r'<html\b[^>]*\s' + manage_web.RENDER_ATTR + r'="(\d+)"')
+RENDER = re.compile(r'<html\b[^>]*\s' + setup_web.RENDER_ATTR + r'="(\d+)"')
 
 
 # --- fixtures ---------------------------------------------------------
-
-@pytest.fixture()
-def env(tmp_path, monkeypatch) -> dict:
-    """One fake client profile, in os.environ where both surfaces read it.
-
-    `APPDATA` carries the client's settings file and the roster, which is
-    where a real machine keeps them too.
-    """
-    mapping = fake_client(tmp_path)
-    for name, value in mapping.items():
-        monkeypatch.setenv(name, value)
-    return mapping
 
 
 @pytest.fixture()
@@ -138,63 +124,17 @@ def roster_file(env: dict) -> Path:
     return Path(env[STORE_VAR]) / "radialrig" / "roster.json"
 
 
-class Manage:
+class Manage(PageRun):
     """One `radialrig manage` run, driven over HTTP from this process."""
 
     def __init__(self, **kwargs) -> None:
         kwargs.setdefault("open_browser", False)
         self.stream = kwargs.pop("stream", None) or io.StringIO()
         self.kwargs = kwargs
-        self.session: manage_web.ManageSession | None = None
-        self.code: int | None = None
-        self._ready = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+        super().__init__()
 
-    def _run(self) -> None:
-        self.code = manage_web.serve(
-            on_ready=self._on_ready, stream=self.stream, **self.kwargs)
-
-    def _on_ready(self, session) -> None:
-        self.session = session
-        self._ready.set()
-
-    def start(self) -> "Manage":
-        self._thread.start()
-        assert self._ready.wait(TIMEOUT), "the server never reported ready"
-        return self
-
-    # --- lifecycle ---
-
-    @property
-    def running(self) -> bool:
-        return self._thread.is_alive()
-
-    def wait(self) -> int:
-        self._thread.join(TIMEOUT)
-        assert not self._thread.is_alive(), "the server is still running"
-        return self.code
-
-    def stop(self) -> int:
-        if self._thread.is_alive():
-            self.session.finish(self.session.outcome)
-        self._thread.join(TIMEOUT)
-        return self.code
-
-    # --- requests ---
-
-    def request(self, method: str, path: str, *, body=None, headers=None):
-        conn = http.client.HTTPConnection(
-            manage_web.setup_web.HOST, self.session.port, timeout=TIMEOUT)
-        try:
-            conn.request(method, path, body=body, headers=headers or {})
-            response = conn.getresponse()
-            payload = response.read().decode("utf-8")
-            return response.status, payload, dict(response.getheaders())
-        finally:
-            conn.close()
-
-    def get(self, path: str, **kwargs):
-        return self.request("GET", path, **kwargs)
+    def _serve(self, on_ready) -> int:
+        return manage_web.serve(on_ready=on_ready, stream=self.stream, **self.kwargs)
 
     def page(self, query: str = "") -> str:
         status, body, _ = self.get(f"{PATH}?s={self.session.token}{query}")
@@ -223,14 +163,6 @@ def manage():
 
 
 # --- helpers ----------------------------------------------------------
-
-def rows(page: str) -> list[tuple[str, str, str]]:
-    import html as _html
-
-    return [
-        tuple(_html.unescape(cell) for cell in match) for match in ROW.findall(page)
-    ]
-
 
 # --- the listing's rows (PLAN-0014 phase 1) ---------------------------
 
@@ -320,17 +252,6 @@ def expected_listing(states) -> list[tuple[str, str, str, str, str]]:
                   key=lambda row: STATUS_ORDER.index(row[2]))
 
 
-def visible(page: str) -> str:
-    body = page.split("<main>", 1)[-1].split("</main>", 1)[0]
-    return TAGS.sub(" ", PIECES.sub(r"\1", body))
-
-
-def text_of(page: str) -> str:
-    import html as _html
-
-    return " ".join(_html.unescape(visible(page)).split())
-
-
 def navigations(page: str, token: str) -> list[str]:
     """Every GET form on the page, as the URL its button would request.
 
@@ -350,7 +271,7 @@ def render_id(page: str) -> str:
     """The id the session issued for this document, off the document."""
     found = RENDER.search(page)
     assert found is not None, "this manage document carries no render id"
-    assert page.count(f"{manage_web.RENDER_ATTR}=") == 1, "two render ids"
+    assert page.count(f"{setup_web.RENDER_ATTR}=") == 1, "two render ids"
     return found.group(1)
 
 
@@ -482,7 +403,6 @@ def test_projects_lists_the_roster_one_row_each_and_the_cli_keeps_its_sentences(
     assert page.count(f'value="{alpha.resolve()}"') == 1
     assert page.count(f'value="{beta.resolve()}"') == 2
     assert main_of(page).count('<li class="roster-row"') == 2
-    assert rows(page) == []
     assert "<table" not in main_of(page)
 
 
@@ -1101,12 +1021,11 @@ COPY_LINE = re.compile(
     r'<button class="copy" type="button" data-copy="([^"]*)" '
     r'aria-label="([^"]*)">Copy</button></div>')
 POST_PRESS = re.compile(r'<form method="post" action="[^"]+">(.*?)</form>', re.S)
-GHOST = re.compile(r'<button class="ghost" type="submit">([^<]*)</button>')
 
 
 SHOW_COMMANDS_BOX = (
     '<label class="check"><input type="checkbox" class="show-commands">'
-    f"{manage_web.SHOW_COMMANDS}</label>")
+    f"{setup_web.SHOW_COMMANDS}</label>")
 CONNECTIONS = f'<h2 class="section">{manage_web.CONNECTIONS_HEAD}</h2>'
 
 
@@ -1202,6 +1121,16 @@ def result_of(page: str) -> tuple[str, str, str, str] | None:
     return (tone, html.unescape(said[0]), html.unescape(warn[0]) if warn else "", details)
 
 
+def drawer_of(page: str) -> tuple[list[str], list[str]]:
+    """A result line's Details: its sentences, and the paths it lists."""
+    found = re.search(r'<div class="drawer">(.*?)</div></details>', main_of(page), re.S)
+    if found is None:
+        return [], []
+    inner = found.group(1)
+    return ([html.unescape(text) for text in re.findall(r"<p>([^<]*)</p>", inner)],
+            [html.unescape(text) for text in re.findall(r"<li><code>([^<]*)</code>", inner)])
+
+
 def check_again(run_, page: str) -> str | None:
     """Follow the result line's Check again, as a browser submits it, and
     return the screen it draws; None where the line carries none."""
@@ -1216,10 +1145,6 @@ def check_again(run_, page: str) -> str | None:
     return None
 
 
-def said_lines(page: str) -> list[str]:
-    """Every sentence a press's page prints beneath its table."""
-    return [html.unescape(text)
-            for text in re.findall(r'<p class="said">([^<]*)</p>', main_of(page))]
 
 
 def back_links(page: str) -> list[str]:
@@ -1256,9 +1181,6 @@ def test_the_project_page_leads_with_the_name_and_says_the_path_once(
         # No plan table and no lede on this screen.
         assert '<table class="plan' not in body
         assert '<p class="lede">' not in body
-        for gone in ("PROJECT_HEAD", "PROJECT_LEDE", "PROJECT_CAPTION",
-                     "ACTIONS_HEAD", "NOTHING_TO_DO", "PROJECT_COLUMNS"):
-            assert not hasattr(manage_web, gone), gone
     assert run_.running
 
 
@@ -1312,7 +1234,7 @@ def test_the_project_page_reads_status_skills_connections_then_its_foot(
     the foot, in that order."""
     alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
     run_ = manage()
-    assert (manage_web.SKILLS_HEAD, manage_web.CONNECTIONS_HEAD) == ("Skills", "Connections")
+    assert (setup_web.SKILLS_HEAD, manage_web.CONNECTIONS_HEAD) == ("Skills", "Connections")
     label = cn.CLIENTS[CLIENT].label
     expected = {
         "alpha": [("ok", "RadialRig is working in this project.", "")],
@@ -1325,7 +1247,7 @@ def test_the_project_page_reads_status_skills_connections_then_its_foot(
         assert status_band(page) == expected[project.name], project.name
         order = [body.index(mark) for mark in (
             '<div class="project-name">', '<div class="status-band">',
-            f'<table class="skill-grid"><thead><tr><th scope="col"><h2>{manage_web.SKILLS_HEAD}</h2></th>',
+            f'<table class="skill-grid"><thead><tr><th scope="col"><h2>{setup_web.SKILLS_HEAD}</h2></th>',
             CONNECTIONS, '<div class="project-foot"><details class="settings">')]
         assert order == sorted(order), project.name
         # The command line's remedy tail, with its placeholders, is on no
@@ -1445,8 +1367,8 @@ def test_the_grid_has_a_column_per_agent_and_add_all_fills_one(
     second: the first column reads On on every row and has no Add all;
     the second reads Off with Add all in its head. Every press in a
     column names that column's agent, and its command narrows to it.
-    The two-step press still rehearses first and writes nothing; Add all
-    on its one press fills the second column, and Add all is gone.
+    Add all on its one press fills the second column, its line names
+    every skill it wrote once, and Add all is gone.
     Nothing on the screen says "harness" outside a command line.
     """
     alpha, _, _ = three_projects(tmp_path, capsys, client_here)
@@ -1454,7 +1376,6 @@ def test_the_grid_has_a_column_per_agent_and_add_all_fills_one(
     root = str(alpha.resolve())
     assert run(capsys, "skill", "remove", SKILL, root, "--harness", second.name)[0] == 0
     assert run(capsys, "skill", "add", "--all", root, "--harness", first.name)[0] == 0
-    assert not hasattr(manage_web, "SKILL_SPLIT")
     run_ = manage()
 
     page = project_page(run_, alpha)
@@ -1479,29 +1400,6 @@ def test_the_grid_has_a_column_per_agent_and_add_all_fills_one(
     assert f'data-copy="{html.escape(act.command, quote=True)}"' in grid_of(page)
     assert "harness" not in text_of(without_commands(page)).lower()
 
-    # The two-step press: the rehearsal first, which writes nothing, and
-    # one head line for the press naming every skill it writes.
-    press = {"action": manage_web.SKILL_ADD_ALL, "root": root, "harness": second.name}
-    before = ro.verify(alpha.resolve())
-    plan = pressed(run_, press)
-    assert ro.verify(alpha.resolve()) == before, "the rehearsal wrote something"
-    head = re.search(r"<h1>([^<]*)</h1>", main_of(plan)).group(1)
-    assert head == html.escape(
-        f"Would add {report._joined(f'{e.name} {e.version}' for e in sk.SKILL_CATALOG)} "
-        f"for {second.label} to {root}", quote=False)
-    assert text_of(plan).count("Would add ") == 1
-    assert first.label not in text_of(plan)
-    drawn = rows(plan)
-    created = [path for verb, path, _ in drawn if verb == mnt.CREATED]
-    assert created and len(set(created)) == len(created)
-    for entry in sk.SKILL_CATALOG:
-        for rel in entry.files:
-            assert f"{second.skills}/{entry.name}/{rel}" in created
-    for line in said_lines(plan):
-        for path in created:
-            assert path not in line, (line, path)
-    assert main_of(plan).count(PRIMARY) == 1
-
     # The one press, as the grid drew it.
     done = pressed(run_, heads[second.label])
     assert result_of(done)[:2] == (
@@ -1515,6 +1413,21 @@ def test_the_grid_has_a_column_per_agent_and_add_all_fills_one(
             for label in (first.label, second.label)} == {("on", "On")}
     assert agent_heads(done) == {first.label: None, second.label: None}
     assert "harness" not in text_of(without_commands(done)).lower()
+    # One head line for the press, naming every skill it wrote, and each
+    # file listed once, never said again in a sentence (PLAN-0015
+    # constraint 4).
+    notes, listed = drawer_of(done)
+    assert (f"Added {report._joined(f'{e.name} {e.version}' for e in sk.SKILL_CATALOG)} "
+            f"for {second.label} to {root}") in notes
+    assert sum(note.startswith("Added ") for note in notes) == 1
+    assert first.label not in " ".join(notes)
+    assert len(set(listed)) == len(listed)
+    for entry in sk.SKILL_CATALOG:
+        for rel in entry.files:
+            assert f"{second.skills}/{entry.name}/{rel}" in listed
+    for note in notes:
+        for path in listed:
+            assert path not in note, (note, path)
     assert run_.running
 
 
@@ -1522,11 +1435,10 @@ def test_add_all_speaks_for_the_press_when_the_first_catalog_skill_stands(
     tmp_path, env, client_here, command, capsys, manage,
 ):
     """The whole-catalog press on a project where the catalog's first
-    skill is already installed for that agent. Today's plan page's head
-    names the skills the press writes, never "Already installed" for the
-    one it does not touch; that skill's rows are not in the table, and the
-    outcome is the write's, not a no-op's. After Run, the same head with
-    the past verb, and the grid reads On down that agent's column.
+    skill is already installed for that agent. The press's head names the
+    skills it writes, never "Already installed" for the one it does not
+    touch, and that skill's files are not listed. The grid then reads On
+    down that agent's column.
     """
     alpha, _, _ = three_projects(tmp_path, capsys, client_here)
     first, second = list(sk.HARNESSES.values())[:2]
@@ -1537,43 +1449,36 @@ def test_add_all_speaks_for_the_press_when_the_first_catalog_skill_stands(
     press = {"action": manage_web.SKILL_ADD_ALL, "root": root, "harness": second.name}
     rest = [entry for entry in sk.SKILL_CATALOG if entry.name != SKILL]
 
-    plan = pressed(run_, press)
-    head = html.unescape(re.search(r"<h1>([^<]*)</h1>", main_of(plan)).group(1))
-    assert head == (f"Would add {report._joined(f'{e.name} {e.version}' for e in rest)} "
-                    f"for {second.label} to {root}")
-    said = text_of(without_commands(plan))
-    assert "Already installed" not in said and report.SKILL_CURRENT_TAIL not in said
-    assert report.SKILL_NEXT_STEP in said
-    assert main_of(plan).count(PRIMARY) == 1
-    drawn = rows(plan)
-    assert drawn and all(verb != mnt.CURRENT for verb, _, _ in drawn)
-    assert not any(f"/{SKILL}/" in path for _, path, _ in drawn)
-    assert [path for verb, path, _ in drawn if verb == mnt.UPDATED] == [second.record]
-    for entry in rest:
-        assert f"{second.skills}/{entry.name}/SKILL.md" in {path for _, path, _ in drawn}
     # The command line's own answer to the same press keeps its blocks,
     # and the page's is the same engine result in the page's shape.
     results = sk.add_catalog_plan(alpha.resolve(), targets=(second.name,))
     assert [r.current for r in results] == [True] + [False] * len(rest)
-    assert report.skill_add_all_report(results, dry_run=True)[0] == head
 
     done = pressed(run_, press, confirm=True)
-    head = html.unescape(re.search(r"<h1>([^<]*)</h1>", main_of(done)).group(1))
-    assert head == (f"Added {report._joined(f'{e.name} {e.version}' for e in rest)} "
-                    f"for {second.label} to {root}")
-    assert "Already installed" not in text_of(done)
-    assert all(verb != mnt.CURRENT for verb, _, _ in rows(done))
+    notes, listed = drawer_of(done)
+    head = (f"Added {report._joined(f'{e.name} {e.version}' for e in rest)} "
+            f"for {second.label} to {root}")
+    assert head in notes
+    assert report.skill_add_all_report(results)[0] == head
+    said = " ".join(notes)
+    assert "Already installed" not in said and report.SKILL_CURRENT_TAIL not in said
+    assert not any(f"/{SKILL}/" in path for path in listed)
+    assert second.record in listed
+    for entry in rest:
+        assert f"{second.skills}/{entry.name}/SKILL.md" in listed
     page = project_page(run_, alpha)
     assert {grid_cells(page)[(name, second.label)] for name in sk.catalog_names()} == {
         ("on", "On")}
     assert agent_heads(page)[second.label] is None
     # A press that finds every skill standing says so in one head, with
     # the current tail, and writes nothing.
-    again = pressed(run_, press)
-    head = html.unescape(re.search(r"<h1>([^<]*)</h1>", main_of(again)).group(1))
-    assert head.startswith(f"Already installed for {second.label}: ")
-    assert report.SKILL_CURRENT_TAIL in text_of(again)
-    assert not rows(again)
+    before = ro.verify(alpha.resolve())
+    again = pressed(run_, press, confirm=True)
+    notes, listed = drawer_of(again)
+    assert notes[0].startswith(f"Already installed for {second.label}: ")
+    assert report.SKILL_CURRENT_TAIL in " ".join(notes)
+    assert listed == []
+    assert ro.verify(alpha.resolve()) == before
 
 
 def test_add_all_is_withheld_while_a_cell_in_that_column_is_blocked(
@@ -1651,10 +1556,10 @@ def test_a_file_where_the_skills_folder_goes_blocks_the_whole_column(
 def test_no_skill_press_prints_a_path_twice(
     tmp_path, env, client_here, command, capsys, manage,
 ):
-    """PLAN-0015 constraint 4, over every skill press: the rehearsal and
-    the run of the add, the whole-catalog add and the removal, and the
-    refusal. The table shows the paths; the sentences beneath it never
-    say one of them again."""
+    """PLAN-0015 constraint 4, over every skill press: the add, the
+    whole-catalog add, the removal and the refusal. Details lists each
+    path once, and its sentences never say one of them again; a refused
+    path stands in the one sentence that gives its reason."""
     alpha, _, _ = three_projects(tmp_path, capsys, client_here)
     first, second = list(sk.HARNESSES.values())[:2]
     root = str(alpha.resolve())
@@ -1679,18 +1584,23 @@ def test_no_skill_press_prints_a_path_twice(
     ]
     walked = 0
     for fields in presses:
-        for confirm in (False, True):
-            page = pressed(run_, fields, confirm=confirm)
-            drawn = rows(page)
-            assert drawn, (fields, confirm)
-            paths = {path for _, path, _ in drawn}
-            for line in said_lines(page):
-                for path in paths:
-                    assert path not in line, (fields, confirm, line, path)
-            # Every row stands once in the table too.
-            assert len(drawn) == len({(verb, path) for verb, path, _ in drawn})
-            walked += 1
-    assert walked == 2 * len(presses)
+        page = pressed(run_, fields, confirm=True)
+        notes, listed = drawer_of(page)
+        assert listed or result_of(page)[0] == manage_web.RESULT_FAILED, fields
+        assert len(listed) == len(set(listed)), fields
+        for note in notes:
+            for path in listed:
+                assert path not in note, (fields, note, path)
+        if not listed:
+            act = manage_web.Action(fields["action"], root=fields["root"],
+                                    skill=fields.get("skill", ""),
+                                    harness=fields.get("harness", ""))
+            stopped = manage_web.RUNNERS[act.name](act, dry_run=True).dispositions
+            assert stopped, fields
+            for d in stopped:
+                assert sum(d.path in note for note in notes) == 1, (fields, d.path)
+        walked += 1
+    assert walked == len(presses)
     # The engine's own report rows are what the sentence filter drops,
     # whatever reason or width the report rendered them with.
     results = sk.add_catalog_plan(alpha.resolve())
@@ -1710,7 +1620,7 @@ def test_every_command_stands_under_show_commands_with_its_copy_named(
     24). Repair's are its two verbs, the removal then the fresh connect."""
     alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
     run_ = manage()
-    assert manage_web.SHOW_COMMANDS == "Show commands"
+    assert setup_web.SHOW_COMMANDS == "Show commands"
     for project in (alpha, beta, gamma):
         page = project_page(run_, project)
         body = main_of(page)
@@ -1757,31 +1667,15 @@ def test_every_command_stands_under_show_commands_with_its_copy_named(
     assert run_.running
 
 
-def test_the_plan_confirm_and_report_pages_keep_the_command_in_full(
+def test_confirm_a_big_change_keeps_every_command_in_full(
     tmp_path, env, client_here, command, capsys, manage,
 ):
-    """Constraint 1: the switch is the redesigned screens' alone. A press's
-    plan step, the confirm under it, and the report carry the command
-    frame whole, and the Copy button keeps its name there too."""
+    """Constraint 1: Confirm a big change keeps every command its press
+    runs whole, in order, each with its named Copy, behind Details and
+    the switch."""
     alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
     run_ = manage()
     root = str(alpha.resolve())
-    fields = {"action": manage_web.SKILL_ADD, "root": root, "skill": "plan-review"}
-    act = manage_web.Action(manage_web.SKILL_ADD, root=root, skill="plan-review")
-    plan = pressed(run_, fields)
-    done = pressed(run_, fields, confirm=True)
-    named = manage_web.COPY_NAME.format(command=act.command)
-    frame = setup_web._command(act.command, name=named)
-    assert f'aria-label="{html.escape(named, quote=True)}"' in frame
-    for name, page in (("plan", plan), ("done", done)):
-        body = main_of(page)
-        assert "<details" not in body, name
-        assert manage_web.SHOW_COMMANDS not in text_of(page), name
-        assert body.count(frame) == 1, name
-    assert main_of(plan).count(PRIMARY) == 1
-    assert main_of(done).count(PRIMARY) == 0
-    # Confirm a big change keeps every command its press runs whole, in
-    # order, each with its named Copy, behind Details and the switch.
     card = pressed(run_, {"action": manage_web.REVERSAL, "root": root,
                           "from": manage_web.PROJECT})
     details = main_of(card).split("<details>", 1)[1].split("</details>", 1)[0]
@@ -1851,8 +1745,6 @@ def test_the_foot_of_projects_holds_the_version_the_log_and_remove_radialrig(
     status, removal, _ = run_.get(target)
     assert status == 200
     assert manage_web.REMOVAL_HEAD in text_of(removal)
-    for gone in ("REMOVAL_LABEL", "REMOVAL_WHAT", "REMOVAL_ONE", "REMOVAL_MANY"):
-        assert not hasattr(manage_web, gone), gone
     assert run_.running
 
 
@@ -2000,104 +1892,22 @@ def test_repair_stands_only_where_its_guard_offers_it(
     assert run_.running
 
 
-def test_the_repair_plan_carries_both_commands_and_one_primary(
-    tmp_path, env, client_here, command, capsys, manage,
-):
-    """Prescription 3's rehearsal: two step reports, both commands in
-    full, the one amber under them, and the way back to the project.
-
-    The suite's mismatch leaves the client's file holding the write
-    server's entry, so the registration's dry run — read on the settings
-    as they stand, before the removal — is the engine's own stale-entry
-    refusal, whose sentence is to run the removal first. The page draws
-    that step as deferred, under its own heading with the sentence that
-    says why and its command, never as a refusal panel over the press it
-    then offers. Where the file holds neither entry, both steps rehearse
-    clean and neither the heading nor the note is drawn.
-    """
-    alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
-    root = beta.resolve()
-    run_ = manage()
-    fields = {"action": manage_web.REPAIR, "root": str(root)}
-    before = client_here.read_bytes()
-
-    plan = pressed(run_, fields)
-    body = main_of(plan)
-    assert client_here.read_bytes() == before, "the rehearsal wrote something"
-    assert cn.record_path(root).is_file()
-    assert body.startswith(f"<h1>{manage_web.REPAIR_PLAN_HEAD}</h1>")
-    assert f"<code>{html.escape(str(root), quote=False)}</code>" in body
-    assert [html.unescape(c) for c in re.findall(r'data-copy="([^"]*)"', body)] \
-        == repair_commands(root)
-    assert "<details" not in body
-    assert body.count(PRIMARY) == 1
-    assert body.count(f'value="{manage_web.REPAIR}"') == 1
-    confirm = next(inner for inner in POST_PRESS.findall(body) if PRIMARY in inner)
-    assert dict(HIDDEN.findall(confirm)) == {
-        "token": run_.session.token, "action": manage_web.REPAIR,
-        "root": str(root), "confirm": "yes"}
-    assert GHOST.findall(confirm) == []
-    assert manage_web.CONFIRM_LABEL in confirm
-    # The removal rehearsed clean; the registration met the entry the
-    # removal takes out, and the page says so before the press — as a
-    # deferred step, never as the engine's refusal panel.
-    assert body.count("<h2") == 2
-    assert body.count('<div class="refusal"') == 0
-    assert f"<h2>{manage_web.REPAIR_AFTER_HEAD}</h2>" in body
-    assert "Refused" not in text_of(plan)
-    assert manage_web.REPAIR_ORDER_NOTE in text_of(plan)
-    assert body.index(manage_web.REPAIR_ORDER_NOTE) < body.index(PRIMARY)
-    # The way back: to this project, then to the listing.
-    targets = navigations(plan, run_.session.token)
-    assert [t.split("?", 1)[1] for t in targets] == [
-        urllib.parse.urlencode([("s", run_.session.token), ("view", manage_web.PROJECT),
-                                ("root", str(root))]),
-        urllib.parse.urlencode([("s", run_.session.token), ("view", manage_web.ROSTER)]),
-    ]
-    assert manage_web.PROJECT_BACK_LABEL in text_of(plan)
-
-    # Both entries gone from the file: both steps rehearse clean.
-    settings = json.loads(client_here.read_text(encoding="utf-8"))
-    for key in list(settings["mcpServers"]):
-        if key.startswith(PREFIX):
-            del settings["mcpServers"][key]
-    client_here.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-    assert ro.verify(root).connected == ro.CONNECTED_MISMATCH
-    plan = pressed(run_, fields)
-    body = main_of(plan)
-    assert body.count('<div class="refusal"') == 0
-    assert manage_web.REPAIR_AFTER_HEAD not in text_of(plan)
-    assert manage_web.REPAIR_ORDER_NOTE not in text_of(plan)
-    assert body.count(PRIMARY) == 1
-    assert [html.unescape(c) for c in re.findall(r'data-copy="([^"]*)"', body)] \
-        == repair_commands(root)
-    assert run_.running
-
-
 def test_the_repair_leaves_the_client_carrying_the_records_entries(
     tmp_path, env, client_here, command, capsys, manage,
 ):
-    """Today's two-step repair's confirm, which the redesigned screens no
-    longer post but the plan page still does: the two verbs run in order;
-    the client's settings carry the record's entries again, the state
-    reads the client's name, and the report is the two reports."""
+    """The repair's press: the two verbs run in order; the client's
+    settings carry the record's entries again, the state reads the
+    client's name, and Details carries the two reports."""
     alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
     root = beta.resolve()
     run_ = manage()
     fields = {"action": manage_web.REPAIR, "root": str(root)}
 
     done = pressed(run_, fields, confirm=True)
-    body = main_of(done)
-    assert body.startswith(f"<h1>{manage_web.REPAIRED_HEAD}</h1>")
-    assert body.count(PRIMARY) == 0
-    assert body.count("<h2") == 2
-    assert '<div class="refusal"' not in body
-    assert manage_web.ACTION_FAILED_HEAD not in text_of(done)
-    assert [html.unescape(c) for c in re.findall(r'data-copy="([^"]*)"', body)] \
-        == repair_commands(root)
+    assert result_of(done)[0] == manage_web.RESULT_DONE
     # The first verb answered partial — the entry was already gone — and
     # the second ran: both reports stand, in the engine's own words.
-    said = text_of(done)
+    said = " ".join(drawer_of(done)[0])
     assert "1 left" in said
     assert f"with {cn.CLIENTS[CLIENT].label}" in said
 
@@ -2128,7 +1938,9 @@ def test_the_repair_leaves_the_client_carrying_the_records_entries(
 def test_a_refusal_from_the_first_verb_stops_the_second_and_a_partial_does_not(
     tmp_path, monkeypatch, env, client_here, command, capsys, manage,
 ):
-    """Prescription 3's stop rule, on the run.
+    """Prescription 3's stop rule, on the sequence the repair's press runs
+    (`perform_repair`) and on its rehearsal (`plan_repair`), which the
+    press's guard reads.
 
     The registration's removal is made to refuse, and to fail, the way
     the composer reads a step's answer — through the runner table — and
@@ -2138,8 +1950,6 @@ def test_a_refusal_from_the_first_verb_stops_the_second_and_a_partial_does_not(
     """
     alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
     root = beta.resolve()
-    run_ = manage()
-    fields = {"action": manage_web.REPAIR, "root": str(root)}
     reached: list[manage_web.Action] = []
     real_connect = manage_web.RUNNERS[manage_web.CONNECT]
 
@@ -2157,38 +1967,26 @@ def test_a_refusal_from_the_first_verb_stops_the_second_and_a_partial_does_not(
     for stopper, kind in ((refusing, manage_web.REFUSED), (failing, manage_web.FAILED)):
         monkeypatch.setitem(manage_web.RUNNERS, manage_web.UNCONNECT, stopper)
         before = client_here.read_bytes()
-        done = pressed(run_, fields, confirm=True)
-        body = main_of(done)
+        _, steps = manage_web.perform_repair(str(root)).result
         assert reached == [], kind
-        assert body.count("<h2") == 1, kind
-        assert body.count(PRIMARY) == 0
+        assert [step.kind for step in steps] == [kind]
         assert client_here.read_bytes() == before
         assert ro.verify(root).connected == ro.CONNECTED_MISMATCH
         assert cn.record_path(root).is_file()
-        # The one report is the first verb's, with its command; the
-        # second verb's command is not on the page, because it never ran.
-        copied = [html.unescape(c) for c in re.findall(r'data-copy="([^"]*)"', body)]
-        assert copied == repair_commands(root)[:1], kind
-        if kind == manage_web.REFUSED:
-            assert '<div class="refusal"' in body
-        else:
-            assert manage_web.ACTION_FAILED_HEAD in text_of(done)
-        # The rehearsal stops in the same place and offers no press.
-        plan = main_of(pressed(run_, fields))
+        # The rehearsal stops in the same place, and the press is withheld.
+        _, steps = manage_web.plan_repair(str(root)).result
         assert reached == []
-        assert plan.count(PRIMARY) == 0
-        assert plan.count("<h2") == 1
+        assert [step.kind for step in steps] == [kind]
+        assert not manage_web._repair_offered(steps)
 
     # The real removal answers partial here, and the registration runs.
     monkeypatch.setitem(manage_web.RUNNERS, manage_web.UNCONNECT,
                         manage_web._unconnect)
-    done = pressed(run_, fields, confirm=True)
+    _, steps = manage_web.perform_repair(str(root)).result
     assert [act.name for act in reached] == [manage_web.CONNECT]
-    body = main_of(done)
-    assert body.count("<h2") == 2
-    assert "1 left" in text_of(done)
+    assert len(steps) == 2
+    assert "1 left" in " ".join(steps[0].lines)
     assert ro.verify(root).connected == CLIENT
-    assert run_.running
 
 
 def test_a_partial_first_answer_is_the_engines_partial(
@@ -2301,8 +2099,6 @@ def test_a_project_not_set_up_offers_set_up(
     assert f'value="mount">{setup_web.SETUP_LABEL}</button>' in walkthrough
     assert f'data-copy="radialrig mount {root}"' in walkthrough
     assert not mnt.is_mounted(root), "the press wrote something"
-    for gone in ("MOUNT_LABEL", "NO_MOUNT_NEEDED"):
-        assert not hasattr(manage_web, gone), gone
     # A project that is set up has none of this.
     for project in (alpha, beta):
         mounted = project_page(run_, project)
@@ -2535,7 +2331,7 @@ def test_a_reload_does_not_stop_the_manage_server(manage):
     assert int(reloaded) == int(first) + 1
 
     status, body, _ = run_.post({
-        "token": token, "action": "close", manage_web.RENDER_FIELD: first,
+        "token": token, "action": "close", setup_web.RENDER_FIELD: first,
     })
     assert (status, body) == (200, "")
     assert run_.running
@@ -2543,7 +2339,7 @@ def test_a_reload_does_not_stop_the_manage_server(manage):
     # An id this run never issued is stale for the same reason: it is not
     # the document standing now.
     status, body, _ = run_.post({
-        "token": token, "action": "close", manage_web.RENDER_FIELD: "9999",
+        "token": token, "action": "close", setup_web.RENDER_FIELD: "9999",
     })
     assert (status, body) == (200, "")
     assert run_.running
@@ -2553,7 +2349,7 @@ def test_a_reload_does_not_stop_the_manage_server(manage):
     # to an answer at all.
     status, refused, _ = run_.post({
         "token": "not-the-token", "action": "close",
-        manage_web.RENDER_FIELD: first,
+        setup_web.RENDER_FIELD: first,
     })
     assert status == 403
     assert "manage" in refused
@@ -2608,7 +2404,7 @@ def test_a_document_whose_response_never_arrived_replaces_nothing(
     # The document on screen is still this session's latest, so its close
     # is the genuine one it always was and it stops the server.
     status, body, _ = run_.post({
-        "token": token, "action": "close", manage_web.RENDER_FIELD: on_screen,
+        "token": token, "action": "close", setup_web.RENDER_FIELD: on_screen,
     })
     assert (status, body) == (200, "")
     assert run_.wait() == report.OK
@@ -2621,7 +2417,7 @@ def test_a_close_from_the_document_on_screen_stops_the_server(manage):
     current = render_id(run_.page())
     status, body, _ = run_.post({
         "token": run_.session.token, "action": "close",
-        manage_web.RENDER_FIELD: current,
+        setup_web.RENDER_FIELD: current,
     })
     assert (status, body) == (200, "")
     assert run_.wait() == report.OK
@@ -2658,8 +2454,8 @@ def test_the_page_posts_the_render_id_it_was_rendered_with(manage):
     js = (packaged_web() / "page.js").read_text(
         encoding="utf-8").replace("\r\n", "\n")
     assert js in page
-    assert f'root.getAttribute("{manage_web.RENDER_ATTR}")' in js
-    assert f'body += "&{manage_web.RENDER_FIELD}="' in js
+    assert f'root.getAttribute("{setup_web.RENDER_ATTR}")' in js
+    assert f'body += "&{setup_web.RENDER_FIELD}="' in js
 
 
 def test_a_document_with_no_root_element_to_stamp_is_a_hard_stop():
@@ -2672,9 +2468,9 @@ def test_a_document_with_no_root_element_to_stamp_is_a_hard_stop():
     — with nothing anywhere saying so.
     """
     with pytest.raises(RuntimeError):
-        manage_web._stamped("<!doctype html><body>no root here</body>", "1")
-    assert manage_web._ROOT_TAG in manage_web._stamped(
-        f"<!doctype html>{manage_web._ROOT_TAG}lang=\"en\">", "1")
+        setup_web._stamped("<!doctype html><body>no root here</body>", "1")
+    assert setup_web._ROOT_TAG in setup_web._stamped(
+        f"<!doctype html>{setup_web._ROOT_TAG}lang=\"en\">", "1")
 
 
 # --- D10: a peer that hangs up is not a fault ------------------------
@@ -2870,8 +2666,6 @@ def test_projects_reads_the_way_the_design_writes_it(
             "</button>") in body
     assert manage_web.ADD_LABEL == "Continue"
     assert not re.search(r"<[^>]*\sdisabled\b[^>]*>", body)
-    for gone in ("ADD_LEDE", "ADD_PICKER_NOTE", "ROSTER_COLUMNS", "OPEN_LABEL"):
-        assert not hasattr(manage_web, gone), gone
     # And the foot, last.
     assert body.endswith("</footer></div>")
     assert manage_web.REMOVE_ALL_LABEL in body.split('<footer class="foot">', 1)[1]
@@ -2925,19 +2719,25 @@ def test_the_server_survives_navigation_and_outcomes_never_leak(
         pages.append(page)
         assert run_.running, target
 
-    # A refusal: a key this build never writes is not this verb's to take.
+    # A refusal: a skill folder the project made itself is not this
+    # verb's to overwrite.
+    foreign = _make_project(tmp_path / "foreign").resolve()
+    (foreign / SKILL_DIR).mkdir(parents=True)
+    (foreign / SKILL_DIR / "ours.md").write_bytes(b"our own skill\n")
     status, refused, _ = run_.post({
-        "token": run_.session.token, "action": manage_web.ORPHAN,
-        "client": CLIENT, "key": "someone-elses", "confirm": "yes",
+        "token": run_.session.token, "action": manage_web.SKILL_ADD,
+        "root": str(foreign), "skill": SKILL, "harness": next(iter(sk.HARNESSES)),
+        "confirm": "yes", "from": manage_web.PROJECT,
     })
     assert status == 200
-    assert report.ORPHAN_REFUSAL_HEAD in text_of(refused)
+    assert report.refusal_head(1) in result_of(refused)[3]
     pages.append(refused)
 
     # And a failure: a folder that is not on this disk.
     status, failed, _ = run_.post({
         "token": run_.session.token, "action": manage_web.UNMOUNT,
         "root": str(tmp_path / "never-was"), "confirm": "yes",
+        "from": manage_web.PROJECT,
     })
     assert status == 200
     assert manage_web.NO_DIRECTORY.format(path=tmp_path / "never-was") \
@@ -3086,30 +2886,9 @@ PRIMARY = '<button class="primary"'
 AMBER = ("#f8bd5c", "#f0a32d", "#a95d00")
 
 
-def main_of(page: str) -> str:
-    """The page's own body, markup and all."""
-    return page.split("<main>", 1)[-1].split("</main>", 1)[0]
-
-
 def reads_as(page: str) -> str:
     """Everything on the page a reader sees, masthead included."""
     return " ".join(html.unescape(TAGS.sub(" ", PIECES.sub(r"\1", STYLED.sub(" ", page)))).split())
-
-
-def strings_in(value) -> list[str]:
-    """Every string a constant carries, table or not.
-
-    The tables in this module are the page's parity claims — the command
-    per action, the sentence per step — so a word could reach the page
-    through one of them as easily as through a bare constant.
-    """
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [text for item in value.values() for text in strings_in(item)]
-    if isinstance(value, (list, tuple, set)):
-        return [text for item in value for text in strings_in(item)]
-    return []
 
 
 def constants() -> list[tuple[str, str]]:
@@ -3129,9 +2908,12 @@ def view(run_, name: str, **extra) -> str:
 
 
 def pressed(run_, fields: dict, *, confirm: bool = False) -> str:
+    """One press. A confirm press names the screen it was made on, the
+    project's unless its fields name another, as every screen's form does."""
     body = {"token": run_.session.token, **fields}
     if confirm:
         body["confirm"] = "yes"
+        body.setdefault("from", manage_web.PROJECT)
     status, page, _ = run_.post(body)
     assert status == 200, page
     return page
@@ -3141,10 +2923,11 @@ def every_state(run_, tmp_path, env, capsys, client_here) -> dict[str, str]:
     """One page per state this build renders, on one machine.
 
     Collected in the order a reader reaches them: the views first, then
-    the walkthrough that adds a project, then every two-step press twice
-    — the rehearsal and the run — then each one-press change and its
-    result line, then the two ways a press stops, then a whole reversal,
-    and last the two rosters a reader can be left holding.
+    the walkthrough that adds a project, then the two update presses
+    twice — Confirm a big change and its run — then each one-press change
+    and its result line, then a press on a folder gone since its screen
+    was drawn, then a whole reversal, and last the two rosters a reader
+    can be left holding.
 
     Each press undoes the one before it, so the machine under them stands
     still and every state is reached on the same fixture.
@@ -3179,14 +2962,14 @@ def every_state(run_, tmp_path, env, capsys, client_here) -> dict[str, str]:
         "removal": view(run_, manage_web.REMOVAL),
         "walkthrough": view(run_, manage_web.SETUP, root=fresh),
         "gone": view(run_, manage_web.PROJECT, root=tmp_path / "never-was"),
+        "setup missing": view(run_, manage_web.SETUP, root=tmp_path / "never-was"),
     }
 
-    # The repair (PLAN-0014 phase 3), in today's two presses on the
-    # mismatched project: the rehearsal and the run. It leaves beta
-    # registered again.
-    repair = {"action": manage_web.REPAIR, "root": str(beta)}
-    pages["repair plan"] = pressed(run_, repair)
-    pages["repaired"] = pressed(run_, repair, confirm=True)
+    # The repair (PLAN-0014 phase 3), from the mismatched project's own
+    # screen. It leaves beta registered again.
+    pages["repair now"] = pressed(run_, {
+        "action": manage_web.REPAIR, "root": str(beta), "from": manage_web.PROJECT},
+        confirm=True)
 
     # The walkthrough's one press, posted to the target that view drew.
     target = html.unescape(FORM_TARGET.search(pages["walkthrough"]).group(1))
@@ -3205,15 +2988,6 @@ def every_state(run_, tmp_path, env, capsys, client_here) -> dict[str, str]:
     pages["walkthrough done"] = walked
 
     for name, fields in (
-        ("skill remove", {"action": manage_web.SKILL_REMOVE,
-                          "root": str(alpha), "skill": SKILL}),
-        ("skill add", {"action": manage_web.SKILL_ADD,
-                       "root": str(alpha), "skill": SKILL}),
-        ("unconnect", {"action": manage_web.UNCONNECT,
-                       "root": str(alpha), "client": CLIENT}),
-        ("connect", {"action": manage_web.CONNECT,
-                     "root": str(alpha), "client": CLIENT}),
-        ("orphan", {"action": manage_web.ORPHAN, "client": CLIENT, "key": key}),
         # The two update presses (PLAN-0021 phase 1), on a machine with
         # nothing behind: Confirm a big change says so and offers no
         # press, and a confirm posted anyway says so on the screen it
@@ -3223,7 +2997,12 @@ def every_state(run_, tmp_path, env, capsys, client_here) -> dict[str, str]:
     ):
         pages[f"{name} plan"] = pressed(run_, fields)
         pages[f"{name} done"] = pressed(run_, fields, confirm=True)
-    # Clean up, one press from its row of Projects (PLAN-0027 phase 3).
+    # Clean up, one press from its row of Projects (PLAN-0027 phase 3),
+    # once for each gone folder; the first is the sweep's machine moving
+    # on, the second the state it keeps.
+    pressed(run_, {
+        "action": manage_web.ORPHAN, "client": CLIENT, "root": str(tmp_path / "vanished"),
+        "confirm": "yes", "from": manage_web.ROSTER})
     pages["clean up now"] = pressed(run_, {
         "action": manage_web.ORPHAN, "client": CLIENT, "root": str(tmp_path / "gone-too"),
         "confirm": "yes", "from": manage_web.ROSTER})
@@ -3250,18 +3029,7 @@ def every_state(run_, tmp_path, env, capsys, client_here) -> dict[str, str]:
         "action": manage_web.REPAIR, "root": str(beta), "confirm": "yes",
         "from": manage_web.ROSTER})
 
-    # Unmount last of the two-step presses: the one-press changes above
-    # stand on a mounted alpha.
-    unmount = {"action": manage_web.UNMOUNT, "root": str(alpha)}
-    pages["unmount plan"] = pressed(run_, unmount)
-    pages["unmount done"] = pressed(run_, unmount, confirm=True)
-
-    # The two ways a press stops: refused, and never run at all.
-    pages["refused"] = pressed(run_, {
-        "action": manage_web.SKILL_ADD, "root": str(foreign), "skill": SKILL})
-    pages["orphan refused"] = pressed(run_, {
-        "action": manage_web.ORPHAN, "client": CLIENT, "key": "someone-elses",
-    }, confirm=True)
+    # A press that never ran: its folder went after its screen was drawn.
     pages["failed"] = pressed(run_, {
         "action": manage_web.UNMOUNT, "root": str(tmp_path / "never-was"),
     }, confirm=True)
@@ -3392,17 +3160,20 @@ def test_one_amber_meaning_per_screen(
     first Repair, else Update all, on Projects (Add a project on an empty
     list); the first fix in a project's status. Continue, behind Add a
     project, carries the amber too: it is the one press of the folder
-    field, and page.js finds it by that class. On today's plan and result
-    pages it is the press that writes, and a state that has already run
-    carries none. Nothing on the page paints itself.
+    field, and page.js finds it by that class. A press's result line
+    carries none of its own. Nothing on the page paints itself.
     """
     css = (packaged_web() / "page.css").read_text(
         encoding="utf-8").replace("\r\n", "\n")
+    # The file's rules with its comments taken out, read here without
+    # `served_css`, so a rule the server dropped would show.
+    bare = " ".join(re.sub(r"/\*.*?\*/", "", css, flags=re.S).split())
     pages = every_state(manage(), tmp_path, env, capsys, client_here)
 
     for name, page in pages.items():
         assert page.count("<style") == 1, name
-        assert css in page, f"the {name} state serves its own stylesheet"
+        sheet = re.search(r"<style[^>]*>(.*?)</style>", page, re.S).group(1)
+        assert bare in " ".join(sheet.split()), f"the {name} state serves its own stylesheet"
         body = main_of(page)
         assert "style=" not in body, name
         for hue in AMBER:
@@ -3425,10 +3196,7 @@ def test_one_amber_meaning_per_screen(
         ("roster", 1), ("project", 0), ("mismatch", 1), ("unmounted", 1),
         ("gone", 0),
         ("walkthrough", 1), ("walkthrough done", 0), ("removal", 0),
-        ("skill add plan", 1), ("skill add done", 0),
-        ("unmount plan", 1), ("unmount done", 0),
-        ("refused", 0), ("orphan refused", 0), ("failed", 0),
-        ("repair plan", 1), ("repaired", 0),
+        ("setup missing", 0), ("repair now", 0), ("failed", 0),
         # Confirm a big change: its one press where it offers one. On a
         # machine with nothing behind, neither update card offers one.
         # Update all comes back to Projects, where the leftover row left
@@ -3505,10 +3273,9 @@ def test_a_manage_connect_press_meeting_a_file_error_says_what_is_left(
 
     # One copy landed and could not be put back: a partial press, and
     # the sentence names the copy the disk shows changed.
-    said = text_of(pressed(run_, fields, confirm=True))
+    tone, _, _, said = result_of(pressed(run_, fields, confirm=True))
     landed = seen[0]
-    assert setup_web.PARTIAL_HEAD in said
-    assert manage_web.ACTION_FAILED_HEAD not in said
+    assert tone == manage_web.RESULT_PARTLY
     assert f"put back except: {landed}" in said
     changed = {path for path in before if path.read_bytes() != before[path]}
     assert changed == {landed}
@@ -3521,9 +3288,9 @@ def test_a_manage_connect_press_meeting_a_file_error_says_what_is_left(
         real(path, data)
     seen.clear()
     limit[0] = 0
-    said = text_of(pressed(run_, fields, confirm=True))
-    assert manage_web.ACTION_FAILED_HEAD in said
-    assert setup_web.PARTIAL_HEAD not in said
+    tone, _, _, said = result_of(pressed(run_, fields, confirm=True))
+    assert tone == manage_web.RESULT_FAILED
+    assert "put back except" not in said
     assert "Permission denied" in said and "nothing was written" in said
     assert {path for path in before if path.read_bytes() != before[path]} == set()
     assert not cn.is_connected(root)
@@ -3568,12 +3335,21 @@ def test_a_row_carrying_record_text_stands_in_the_table_only():
     assert manage_web._sentences(lines, FORGED_ROWS) == (), lines
 
 
-def test_the_pages_table_shows_record_text_visibly_and_can_send_it():
-    table = manage_web._table(FORGED_ROWS, "forged", mnt.reason_text)
+def test_a_result_line_shows_record_text_visibly_and_can_send_it():
+    """The rows a press answers with reach a result line two ways: a
+    refused row's path and reason as one sentence, and a written row's
+    path in the list. Both show record text escaped, and the page can
+    still be sent."""
+    refused = setup_web.PageState(manage_web.REFUSED, report.REFUSED, False,
+                                  dispositions=tuple(FORGED_ROWS))
+    line = setup_web.result_line(
+        manage_web.RESULT_FAILED, "forged",
+        changed=[(d.path, manage_web.TAG_KEPT) for d in FORGED_ROWS],
+        notes=manage_web._engine_said((refused,)))
     for hidden in ("‮", "​", "\ud800"):
-        assert hidden not in table, table.encode("utf-8", "backslashreplace")
-    assert "src/app\\u202e.py" in table, table
-    table.encode("utf-8")
+        assert hidden not in line, line.encode("utf-8", "backslashreplace")
+    assert line.count("src/app\\u202e.py") == 2, line
+    line.encode("utf-8")
 
 
 # --- BUG-0018: one warning for the whole repair ---------------------------
@@ -3596,13 +3372,9 @@ def test_a_repair_while_the_client_is_open_says_to_run_the_repair_again(
     done = pressed(run_, {"action": manage_web.REPAIR, "root": str(root)}, confirm=True)
     said = text_of(done)
     assert cn.is_connected(root, CLIENT), "a warning, not a refusal"
-    assert report.repair_running_after(client) in said
-    # PLAN-0029 phase 1: this page offers no repair to run again; its way
-    # back to the project is where a lost link would show.
-    assert report.repair_running_after(client) == (
-        f"{client.label} is running and may undo this change. Fully quit and reopen "
-        f"{client.label}, then go back to this project to check it.")
-    assert manage_web.PROJECT_BACK_LABEL in said
+    assert result_of(done)[2] == (
+        f"{client.label} is running and may undo this change. Fully quit and "
+        "reopen it, then press Check again.")
     assert report.unconnect_running_after(client, keys) not in said
     assert report.connect_running_after(client) not in said
-    assert said.count(f"{client.label} is running") == 1
+    assert said.count(f"{client.label} is running and may") == 1

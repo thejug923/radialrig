@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-10-22
-last-verified: 2026-12-03
+effective: 2026-12-08
+last-verified: 2026-12-08
 supersedes: none
 replaced-by: none
 depends-on: D-01, D-02, D-03, D-04, D-05, D-06, D-09, D-10, D-19, D-22, D-24, D-26, D-28, SPEC-3
@@ -267,10 +267,11 @@ When every phase of a plan has met its done-condition, the plan moves to
    (`gzip -c docs/plans/<file>.md > docs/archive/<id>-full-<YYYY-MM>.md.gz`).
    The gzip is cold storage: no tool reads it, `search_history` does not
    match it, and reading it again is a manual `gunzip`.
-2. Rewrite the plan file in place as a closure summary: what shipped,
-   each phase's outcome, the final measured results, the rulings the
-   plan produced, and the path from step 1 with the decompress command.
-   A summary states every status it reports as of the completion date
+2. Rewrite the plan file in place as a closure summary: the objective
+   in a line, what shipped, what was left open, the rulings the plan
+   produced, and the path from step 1 with the decompress command. Each
+   phase's account and the measured numbers stay in the full text. A
+   summary states every status it reports as of the completion date
    and says so ("at closure on 2026-09-22, none had shipped in a
    release"), never as a standing fact, because the summary is not
    maintained after closure. Keep the `id`. Set `status: completed` and
