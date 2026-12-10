@@ -1,14 +1,14 @@
 ---
 name: session-handoff
-description: Use when the user asks to hand off, wrap up a session, or pass the work to a fresh agent before clearing context. Sweeps what this session started, writes a handoff file the next agent resumes from alone, and ends with a kickoff prompt.
+description: To read the latest handoff, open the newest file directly in handoffs/, never in archive/. Use when the user asks to read it, hand off, wrap up a session or pass work to a fresh agent; writing one ends with a kickoff prompt.
 radialrig:
   id: session-handoff
-  version: 3.5.0
+  version: 3.6.0
 ---
 
 ## First, the rules that bind
 
-- The human drives the handoff. On completion of a substantive unit of work you may
+- The human drives writing a handoff. On completion of a substantive unit of work you may
   offer this once, as an option, and then let it go. Never run it unasked, never read
   your own transcript, never measure context.
 - The script does the mechanical steps: `stamp`, `file`, `kickoff`, `check`. If it
@@ -18,13 +18,16 @@ radialrig:
   block; the handoff body is never echoed into chat.
 - Done means `check` printed its pass verdict.
 
+## Reading the latest handoff
+
+Asked to read the handoff, run `python <skill>/scripts/handoff.py current` from the
+project root (`<skill>` is this file's directory) and read the file it prints. When the
+person names a lane or folder, pass it: `current tools/website`. `archive/` is
+history; never search the project for handoffs. The rest is for writing.
+
 ## When it fires
 
 The user asks: hand off, wrap up, pass to a new agent.
-
-This is the end of session half of a pair: it does not write at checkpoints, so a
-session that must survive an unplanned reset needs a running notes file this skill
-does not provide.
 
 ## Step 0, the premature handoff guard
 
@@ -121,7 +124,7 @@ content or diffs.
 
 Footer, in the file: `Source: this session, <ISO date and time>. Review status: N of M
 entries verified; nothing here was read by a second reader. Confidence:
-<high|mixed|low> - <one clause>. Skill: session-handoff 3.5.0.`
+<high|mixed|low> - <one clause>. Skill: session-handoff 3.6.0.`
 
 When the file grows past what a cold reader needs, cut rather than append: resolved
 detours first, then background. A section with nothing to report says "none" and is
@@ -136,9 +139,8 @@ The file goes to `<project root>/handoffs/` by absolute path, one new file per
 handoff, never overwriting an earlier one. Nothing in that directory is ever deleted;
 surplus moves to `handoffs/archive/`.
 
-Run the commands below from the project root, with the Python 3 on this machine;
-`<skill>` stands for the directory holding this SKILL.md, wherever the harness keeps
-it. `python <skill>/scripts/handoff.py stamp` gives the directory and the filename.
+Run the commands below from the project root, with the Python 3 on this machine.
+`python <skill>/scripts/handoff.py stamp` gives the directory and the filename.
 Write the file. Then run `python <skill>/scripts/handoff.py file <absolute path>` and
 report the lines it prints: retention, the ignore rule, the word count, the check.
 
@@ -170,8 +172,7 @@ Report the script's status line honestly; if it says "not copied", say so plainl
 
 Chat only, never inside the handoff file, and the final output: nothing follows the
 fenced block, no closing remarks, no offers of further help. Name no command for
-starting the fresh session. The script enforces ASCII and refuses dash punctuation;
-non-ASCII mangles on Windows OEM code pages.
+starting the fresh session.
 
 ## Done when
 
