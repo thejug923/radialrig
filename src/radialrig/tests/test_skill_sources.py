@@ -465,7 +465,7 @@ PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
     ("promotion-gate", "3.1.0"),
     ("toolkit-standards", "4.0.0"),
     ("memory-keeper", "1.0.1"),
-    ("session-handoff", "3.5.0"),
+    ("session-handoff", "3.6.0"),
     ("record-checkup", "1.0.0"),
 )
 
@@ -842,6 +842,109 @@ def test_retention_orders_by_modification_time_not_by_the_filename_stamp(handoff
     call(handoff, capsys, "file", str(newest))
     assert (directory / names[-1]).is_file()
     assert sorted(p.name for p in (directory / "archive").glob("*.md")) == [names[0]]
+
+
+# --- current: which handoff a resume reads (issue #93, PLAN-0033) -----
+
+
+def test_stamp_names_are_year_first(handoff, capsys, tmp_path):
+    # Year first, so a listing in name order is in date order across a
+    # new year. Month-first names (01 to 12) all sort ahead of these (20).
+    code, out = call(handoff, capsys, "stamp", str(tmp_path))
+    assert code == 0
+    assert re.fullmatch(r"name HANDOFF_20\d{2}(0[1-9]|1[0-2])\d{2}_\d{4}\.md", out.splitlines()[1])
+
+
+def write_aged(root: Path, names: list[str]) -> list[Path]:
+    """Handoffs whose modification times run opposite to their names."""
+    paths = [write_handoff(root, name) for name in names]
+    for age, path in enumerate(paths):
+        stamp = time.time() - 1000 * age
+        os.utime(path, (stamp, stamp))
+    return paths
+
+
+def test_current_names_the_newest_across_a_year_boundary(handoff, capsys, tmp_path):
+    # Old month-first names beside new year-first ones, ranked by the date
+    # each name spells. The newest name carries the oldest modification
+    # time, so ranking by modification time would fail here, and the
+    # archive holds a later name that must never be chosen.
+    names = [
+        "HANDOFF_12082026_1900.md",
+        "HANDOFF_12302026_2300.md",
+        "HANDOFF_20270102_0800.md",
+        "HANDOFF_20270105_1000.md",
+    ]
+    newest = write_aged(tmp_path, names)[-1]
+    archive = tmp_path / "handoffs" / "archive"
+    archive.mkdir()
+    (archive / "HANDOFF_20270301_0900.md").write_text(HANDOFF_TEXT, encoding="utf-8")
+
+    code, out = call(handoff, capsys, "current", str(tmp_path))
+    assert code == 0
+    assert out == f"{newest}\n"
+
+
+def test_current_takes_a_lane_folder_relative_to_the_project(handoff, capsys, tmp_path, monkeypatch):
+    # "Read the website handoff" names a lane whose handoffs sit below the
+    # project. tmp_path is outside git, so the working folder is the base.
+    write_handoff(tmp_path, "HANDOFF_20270105_1000.md")
+    lane = write_handoff(tmp_path / "tools" / "website", "HANDOFF_12302026_2300.md")
+    monkeypatch.chdir(tmp_path)
+
+    code, out = call(handoff, capsys, "current", "tools/website")
+    assert (code, out) == (0, f"{lane.resolve()}\n")
+    code, out = call(handoff, capsys, "current")
+    assert (code, out) == (0, f"{(tmp_path / 'handoffs' / 'HANDOFF_20270105_1000.md').resolve()}\n")
+
+
+def test_current_says_so_plainly_when_there_is_no_handoff(handoff, capsys, tmp_path):
+    code, out = call(handoff, capsys, "current", str(tmp_path))
+    assert code == 1
+    assert out == f"no handoff in {tmp_path.resolve() / 'handoffs'}\n"
+    assert not (tmp_path / "handoffs").exists()
+
+
+def same_file(a: str, b: Path) -> bool:
+    return os.path.normcase(str(Path(a).resolve())) == os.path.normcase(str(b.resolve()))
+
+
+def test_a_worktree_reads_and_writes_the_main_checkouts_handoffs(handoff, capsys, repo, monkeypatch):
+    # handoffs/ is ignored by git, so a worktree has none of its own.
+    # stamp and current both resolve to the main checkout, lanes included.
+    git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+    worktree = repo.parent / "lane-worktree"
+    git(repo, "worktree", "add", "-q", "-b", "lane", str(worktree))
+    newest = write_handoff(repo, "HANDOFF_20270105_1000.md")
+    lane = write_handoff(repo / "tools" / "website", "HANDOFF_20270104_0900.md")
+    monkeypatch.chdir(worktree)
+
+    code, out = call(handoff, capsys, "current")
+    assert code == 0 and same_file(out.strip(), newest)
+    code, out = call(handoff, capsys, "current", "tools/website")
+    assert code == 0 and same_file(out.strip(), lane)
+    code, out = call(handoff, capsys, "stamp")
+    assert code == 0 and same_file(out.splitlines()[0].removeprefix("dir "), repo / "handoffs")
+    assert not (worktree / "handoffs").exists()
+
+
+def test_a_worktree_subfolder_maps_to_the_same_folder_in_the_main_checkout(
+    handoff, capsys, repo, monkeypatch
+):
+    # A project that lives below its repository's top keeps its handoffs
+    # inside itself from a worktree too: the matching folder, not the top.
+    git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+    worktree = repo.parent / "sub-worktree"
+    git(repo, "worktree", "add", "-q", "-b", "sub", str(worktree))
+    write_handoff(repo, "HANDOFF_20270105_1000.md")
+    inner = write_handoff(repo / "apps" / "proj", "HANDOFF_20270104_0900.md")
+    (worktree / "apps" / "proj").mkdir(parents=True)
+    monkeypatch.chdir(worktree / "apps" / "proj")
+
+    code, out = call(handoff, capsys, "current")
+    assert code == 0 and same_file(out.strip(), inner)
+    code, out = call(handoff, capsys, "stamp")
+    assert code == 0 and same_file(out.splitlines()[0].removeprefix("dir "), repo / "apps" / "proj" / "handoffs")
 
 
 def test_file_refuses_a_target_outside_a_handoffs_directory(handoff, capsys, tmp_path):

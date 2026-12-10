@@ -7,6 +7,7 @@ each time, because each of them has exactly one right answer and a
 silent failure mode:
 
     stamp   [ROOT]      the handoff directory and the timestamped name
+    current [ROOT]      the newest handoff's absolute path, for a resume
     file    <PATH>      retention, the ignore rule, the word count, the check
     kickoff <PATH>      render the kickoff prompt, copy it, print it
     copy    <PATH>      an already-written prompt onto the clipboard
@@ -72,7 +73,11 @@ HANDOFF_DIR = "handoffs"
 ARCHIVE_DIR = "archive"
 KEEP = 5
 NAME_RE = re.compile(r"^HANDOFF_[0-9]{8}_[0-9]{4}\.md$")
-STAMP_FORMAT = "%m%d%Y_%H%M"
+# Year first, so name order is date order. Handoffs written before 3.6.0
+# are month first (HANDOFF_MMDDYYYY_HHMM); every one of those sorts ahead
+# of a year-first name, and SPELLED_RE reads both.
+STAMP_FORMAT = "%Y%m%d_%H%M"
+SPELLED_RE = re.compile(r"^HANDOFF_([0-9]{8})_([0-9]{4})")
 IGNORE_FORMS = {HANDOFF_DIR, HANDOFF_DIR + "/", "/" + HANDOFF_DIR, "/" + HANDOFF_DIR + "/"}
 FOOTER_MARK = "Skill: session-handoff"
 KICKOFF_MARK = "Fresh session pickup"
@@ -125,18 +130,94 @@ def _target(raw: str) -> Path:
     if path.parent.name != HANDOFF_DIR:
         raise Refused("the file must sit directly inside a " + HANDOFF_DIR + " directory")
     if not NAME_RE.match(path.name):
-        raise Refused("the file must be named HANDOFF_<mmddyyyy_hhmm>.md")
+        raise Refused(
+            "the file must be named HANDOFF_<yyyymmdd_hhmm>.md, or HANDOFF_<mmddyyyy_hhmm>.md before 3.6.0"
+        )
     return path
+
+
+def _main_checkout(start: Path) -> Path | None:
+    """The same folder in the main checkout when `start` is in a linked worktree.
+
+    `handoffs/` is ignored by git, so a worktree has none of its own and
+    loses whatever is written there when it goes. The same folder, not
+    the top one, so a project that lives below its repository's top
+    keeps its handoffs inside itself. None for a plain checkout, a
+    folder outside git, or a git too old for the flag.
+    """
+    if shutil.which("git") is None:
+        return None
+    try:
+        done = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir",
+             "--show-prefix"],
+            cwd=str(start), capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = done.stdout.splitlines()
+    if done.returncode != 0 or len(lines) < 2:
+        return None
+    git_dir, common = (Path(os.path.normpath(line.strip())) for line in lines[:2])
+    prefix = lines[2].strip() if len(lines) > 2 else ""
+    if os.path.normcase(str(git_dir)) == os.path.normcase(str(common)):
+        return None
+    if common.name != ".git":
+        return None
+    return common.parent / prefix if prefix else common.parent
+
+
+def _project_root(raw: str | None) -> Path:
+    """Where `handoffs/` lives: one rule for `stamp` and `current` alike.
+
+    The base is the same folder in the main checkout from inside a
+    worktree, the working folder otherwise. A relative ROOT, such as a lane's `tools/website`,
+    is taken from that base.
+    """
+    path = None if raw is None else Path(raw).expanduser()
+    if path is not None and path.is_absolute():
+        return path.resolve()
+    here = Path.cwd()
+    base = _main_checkout(here) or here
+    return (base if path is None else base / path).resolve()
 
 
 def _stamped(directory: Path) -> list[Path]:
     """Every handoff in the directory, newest modification time first.
 
-    Modification time, not the filename stamp: the stamps do not sort
-    chronologically across a year boundary.
+    Retention's order, kept from before year-first names. `_newest`
+    ranks by the date the name spells instead.
     """
     found = [p for p in directory.glob("HANDOFF_*.md") if p.is_file()]
     return sorted(found, key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
+
+
+def _spelled(name: str) -> str | None:
+    """The date and time a handoff's name spells, as yyyymmddhhmm.
+
+    Reads both forms. A date starting 20 is year first: no month is 20.
+    """
+    match = SPELLED_RE.match(name)
+    if match is None:
+        return None
+    date, clock = match.groups()
+    if not date.startswith("20"):
+        date = date[4:] + date[:4]
+    return date + clock
+
+
+def _newest(directory: Path) -> Path | None:
+    """The newest handoff directly in `directory`, by the date its name spells.
+
+    Modification time only breaks a tie: an edit or a copy changes it,
+    and the name does not change.
+    """
+    ranked = []
+    for path in directory.glob("HANDOFF_*.md"):
+        spelled = _spelled(path.name)
+        if spelled is not None and path.is_file():
+            ranked.append((spelled, path.stat().st_mtime, path.name, path))
+    return max(ranked)[3] if ranked else None
 
 
 # --- retention --------------------------------------------------------
@@ -316,12 +397,26 @@ def _problems_around(path: Path) -> list[str]:
 
 
 def cmd_stamp(args: argparse.Namespace) -> int:
-    root = Path(args.root).expanduser().resolve()
-    directory = _handoff_dir(root)
+    directory = _handoff_dir(_project_root(args.root))
     directory.mkdir(parents=True, exist_ok=True)
     name = "HANDOFF_" + dt.datetime.now().strftime(STAMP_FORMAT) + ".md"
     sys.stdout.write(f"dir {directory}\n")
     sys.stdout.write(f"name {name}\n")
+    return 0
+
+
+def cmd_current(args: argparse.Namespace) -> int:
+    """Print the newest handoff's absolute path, and nothing else.
+
+    Read-only. The archive is never consulted: it holds history, and a
+    search that reaches it first is how a resume lands on a stale file.
+    """
+    directory = _handoff_dir(_project_root(args.root))
+    newest = _newest(directory)
+    if newest is None:
+        sys.stdout.write(f"no handoff in {directory}\n")
+        return 1
+    sys.stdout.write(f"{newest}\n")
     return 0
 
 
@@ -456,8 +551,18 @@ def build_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="command")
 
     stamp = subcommands.add_parser("stamp", help="print the handoff directory and filename")
-    stamp.add_argument("root", nargs="?", default=".", help="project root; the default is the working directory")
+    stamp.add_argument(
+        "root", nargs="?", default=None,
+        help="project root; the default is the working directory, or the main checkout from a worktree",
+    )
     stamp.set_defaults(run=cmd_stamp)
+
+    current = subcommands.add_parser("current", help="print the newest handoff's absolute path")
+    current.add_argument(
+        "root", nargs="?", default=None,
+        help="the folder holding handoffs/, such as a lane's; the default is as for stamp",
+    )
+    current.set_defaults(run=cmd_current)
 
     write = subcommands.add_parser("file", help="retention, the ignore rule, the word count, then the check")
     write.add_argument("path", help="absolute path of the handoff just written")

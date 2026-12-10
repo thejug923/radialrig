@@ -134,7 +134,7 @@ class SkillEntry:
 SKILL_CATALOG: tuple[SkillEntry, ...] = (
     SkillEntry(
         name="session-handoff",
-        version="3.5.0",
+        version="3.6.0",
         summary="Writes a handoff file and a start prompt for the next session.",
         files=("SKILL.md", "scripts/handoff.py"),
     ),
