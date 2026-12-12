@@ -5,11 +5,24 @@ It gives your coding agents tools to find, write and check the project's
 governed records. Those are the documents that say which rules are in
 force.
 
-This two-minute film shows the idea. Picture an office that gets a
-brand-new team every morning, and what it takes for each new team to
-pick up where the last one stopped.
+You ask your coding agent to make the checkout button bigger. It does,
+but now PayPal is gone. Watch how RadialRig helps the next agent find
+the decision to keep both ways to pay.
 
-https://github.com/user-attachments/assets/8c8d15f3-d86a-4931-9839-83a696f176e8
+**The missing button** · 90 seconds · Turn on sound for the dialogue.
+
+https://github.com/user-attachments/assets/a5bde933-5a3c-4d0d-a100-78989ebacef4
+
+<details>
+<summary>Voice credits</summary>
+
+We used [Kyutai's Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning)
+to generate the voices, then edited the dialogue and mixed it with original music.
+The [voice presets](https://huggingface.co/kyutai/tts-voices) use recordings from the
+[CSTR VCTK Corpus](https://doi.org/10.7488/ds/2645) by Junichi Yamagishi, Christophe Veaux
+and Kirsten MacDonald, University of Edinburgh, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+</details>
 
 This repository keeps its own records the same way. The rulebook is
 [docs/spec.md](docs/spec.md), and agents start from [AGENTS.md](AGENTS.md).
