@@ -646,10 +646,11 @@ def _edit_every_seeded_file(orphaned: Path) -> None:
     bump_region(orphaned / mnt.CODEX_REL)
     claude = orphaned / mnt.CLAUDE_REL
     claude.write_bytes(claude.read_bytes().replace(b"edit outside", b"leave", 1))
-    target = orphaned / mnt.MCP_REL
-    loaded = json.loads(target.read_text(encoding="utf-8"))
-    loaded["mcpServers"][mnt.SERVER_KEY] = {"command": "our-own", "args": []}
-    target.write_text(json.dumps(loaded, indent=2) + "\n", encoding="utf-8")
+    for rel in mnt.SERVER_FILES:
+        target = orphaned / rel
+        loaded = json.loads(target.read_text(encoding="utf-8"))
+        loaded["mcpServers"][mnt.SERVER_KEY] = {"command": "our-own", "args": []}
+        target.write_text(json.dumps(loaded, indent=2) + "\n", encoding="utf-8")
 
 
 def test_a_lost_mount_with_only_an_edited_section_left_keeps_its_record(
@@ -667,10 +668,11 @@ def test_a_lost_mount_with_only_an_edited_section_left_keeps_its_record(
     bump_region(orphaned / mnt.CODEX_REL)
     claude = orphaned / mnt.CLAUDE_REL
     claude.write_bytes(claude.read_bytes().replace(b"edit outside", b"leave", 1))
-    target = orphaned / mnt.MCP_REL
-    loaded = json.loads(target.read_text(encoding="utf-8"))
-    loaded["mcpServers"][mnt.SERVER_KEY] = {"command": "our-own", "args": []}
-    target.write_text(json.dumps(loaded, indent=2) + "\n", encoding="utf-8")
+    for rel in mnt.SERVER_FILES:
+        target = orphaned / rel
+        loaded = json.loads(target.read_text(encoding="utf-8"))
+        loaded["mcpServers"][mnt.SERVER_KEY] = {"command": "our-own", "args": []}
+        target.write_text(json.dumps(loaded, indent=2) + "\n", encoding="utf-8")
     before = tree(orphaned)
 
     plan = ad.adopt(orphaned, today=ADOPT_DAY)

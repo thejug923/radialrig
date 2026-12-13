@@ -92,7 +92,7 @@ KEEPER_SAYS = (
     "the second time the same correction is needed",
     # Rule 4: the store's shape follows the harness.
     "build no parallel store",
-    "On Codex write nothing into the native memory store",
+    "On Codex or Antigravity write nothing into a native memory store",
     "Write nothing into the harness's native memory store",
     ".codex/radialrig-memory.md",
     "report the control as unenforced",

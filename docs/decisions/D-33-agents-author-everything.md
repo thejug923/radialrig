@@ -7,7 +7,7 @@ grade: decided
 owner: thejug923
 scope: RadialRig
 effective: 2026-08-18
-last-verified: 2026-12-08
+last-verified: 2026-12-12
 supersedes: none
 replaced-by: none
 depends-on: D-07, D-10, D-18

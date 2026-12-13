@@ -795,7 +795,7 @@ def test_an_upgrade_leaves_a_claude_file_that_already_imports(project, next_rele
 def test_the_route_map_says_how_each_harness_reaches_it(project):
     mnt.mount(project, today=MOUNT_DAY)
     text = (project / mnt.AGENTS_REL).read_text(encoding="utf-8")
-    assert "`CLAUDE.md`" in text and "Codex reads this file" in text
+    assert "`CLAUDE.md`" in text and "Codex and Antigravity read" in text
 
 
 # --- PLAN-0015 phase 1: two agents, two paths ---------------------------

@@ -7,11 +7,12 @@ local setup and manage pages drive the same functions, so neither
 surface holds behavior the other cannot reach (D-34 point 3). That is
 why none of this lives in cli.py.
 
-Four host files are merged rather than created — `AGENTS.md` gains a
+Five host files are merged rather than created — `AGENTS.md` gains a
 fenced section, `CLAUDE.md` gains a fenced import of it (Claude Code
 reads CLAUDE.md and not AGENTS.md), `.mcp.json` gains two server keys,
-`.codex/config.toml` gains a fenced section holding the same two servers
-for Codex — and existing content is never overwritten. The mount
+`.agents/mcp_config.json` gains the same two for Antigravity's command
+line, `.codex/config.toml` gains a fenced section holding them for
+Codex — and existing content is never overwritten. The mount
 registers the retrieval server and the authoring server side by side
 (D-18 constraint 6), so capture is on from the first session. The
 authoring server stops at the working tree; it comes out when the owner
@@ -40,6 +41,7 @@ import os
 import re
 import subprocess
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -59,6 +61,11 @@ WRITE_SERVER_COMMAND = "radialrig-write"
 HASH_NAME = "sha256"
 
 MCP_REL = ".mcp.json"
+# Antigravity's command line reads its project servers from this file:
+# the same shape as `.mcp.json`, plus a per-server `tools` object.
+ANTIGRAVITY_MCP_REL = ".agents/mcp_config.json"
+# The member of a JSON server file that holds the servers.
+MCP_CONTAINER = "mcpServers"
 AGENTS_REL = "AGENTS.md"
 # Claude Code loads CLAUDE.md and not AGENTS.md; the mount appends one
 # fenced region importing the route map.
@@ -242,6 +249,9 @@ SEED_FILES: tuple[SeedEntry, ...] = (
     SeedEntry(CLAUDE_REL, APPENDED, CLAUDE_SECTION_SOURCE),
     SeedEntry(CODEX_REL, APPENDED, CODEX_SECTION_SOURCE),
     SeedEntry(MCP_REL, MERGED),
+    # After `.mcp.json`: this file reads that one's registration to learn
+    # which servers the owner switched off (SERVER_FILES).
+    SeedEntry(ANTIGRAVITY_MCP_REL, MERGED),
 )
 
 SEED_PATHS: tuple[str, ...] = tuple(e.rel for e in SEED_FILES)
@@ -320,6 +330,7 @@ UPGRADE_ABSENT = "UPGRADE_ABSENT"
 UPGRADE_NEW_WRITTEN = "UPGRADE_NEW_WRITTEN"
 UPGRADE_NEW_LEFT = "UPGRADE_NEW_LEFT"
 UPGRADE_NEW_SECTION_LEFT = "UPGRADE_NEW_SECTION_LEFT"
+UPGRADE_NEW_ENTRIES_LEFT = "UPGRADE_NEW_ENTRIES_LEFT"
 UPGRADE_SECTION_APPLIED = "UPGRADE_SECTION_APPLIED"
 UPGRADE_SECTION_CURRENT = "UPGRADE_SECTION_CURRENT"
 UPGRADE_SECTION_PENDING = "UPGRADE_SECTION_PENDING"
@@ -425,7 +436,9 @@ REASONS: dict[str, str] = {
     MOUNT_MERGED_PARTIAL:
         "added {detail}; the other key was already registered here and stays "
         "this project's own; no other byte changed",
-    MOUNT_MCP_HOST_OWNED: "this project already registered both keys; no byte changed",
+    MOUNT_MCP_HOST_OWNED:
+        "this project already registered every key RadialRig would add; no "
+        "byte changed",
     HOST_HOLDS:
         "this project already does what the seeded section would; not "
         "touched, and not recorded",
@@ -443,7 +456,7 @@ REASONS: dict[str, str] = {
     LEFT_SECTION_EDITED: "the fenced section was changed; removed nothing",
     LEFT_FENCES_BROKEN:
         "the radialrig fence markers are missing or unbalanced; removed nothing",
-    LEFT_MCP_UNPARSED: f"{MCP_REL} no longer parses as JSON; removed nothing",
+    LEFT_MCP_UNPARSED: "the file no longer parses as JSON; removed nothing",
     LEFT_MCP_ENTRY_CHANGED: "a registered entry was changed; removed nothing",
     LEFT_MCP_KEY_GONE: "every registered entry is already gone",
     LEFT_MCP_RESERIALIZED:
@@ -464,7 +477,7 @@ REASONS: dict[str, str] = {
         "the mount record claims the whole file, but the file holds "
         "{detail}; a mount never writes that, so nothing was removed",
     LEFT_MCP_REPEATED_KEY:
-        f"{MCP_REL} names a key twice, and taking an entry out would drop "
+        "the file names a key twice, and taking an entry out would drop "
         "one of the two; removed nothing",
     ABSENT_ALREADY_GONE: "already gone",
 
@@ -483,6 +496,11 @@ REASONS: dict[str, str] = {
         "this radialrig ships this section for the first time and this "
         "project's file cannot take it: it carries the fence already, does "
         "not parse, or defines what the section defines; not touched, and "
+        "not recorded",
+    UPGRADE_NEW_ENTRIES_LEFT:
+        "this radialrig registers its servers in this file for the first "
+        "time and this project's file cannot take them: it does not parse "
+        "as a JSON object, or its server list is not one; not touched, and "
         "not recorded",
     UPGRADE_SECTION_APPLIED:
         "the fenced section matched the mounted seed; now at the installed seed",
@@ -522,7 +540,7 @@ REASONS: dict[str, str] = {
         "{detail} stood here when this project mounted and this project "
         "removed it since; upgrade does not restore a removed entry; "
         "nothing written, nothing recorded",
-    UPGRADE_MCP_UNREADABLE: f"{MCP_REL} no longer parses as JSON; nothing written",
+    UPGRADE_MCP_UNREADABLE: "the file no longer parses as JSON; nothing written",
     UPGRADE_MCP_HOST_OWNED:
         "the key is recorded as this project's own; nothing written",
     UPGRADE_MCP_DEGRADED:
@@ -606,7 +624,7 @@ REASONS: dict[str, str] = {
     ADOPT_MCP_NO_KEY:
         f"no mcpServers.{SERVER_KEY} entry here; nothing recorded for this file",
     ADOPT_MCP_UNPARSED:
-        f"{MCP_REL} does not parse as a JSON object; nothing recorded for this file",
+        "the file does not parse as a JSON object; nothing recorded for this file",
     ADOPT_ABSENT: "nothing stands here; nothing recorded for this file",
     ADOPT_RECORD_WRITTEN: "the rebuilt mount record",
 }
@@ -693,6 +711,11 @@ class WrittenFile:
     # seed key, and upgrade reads a key absent from its file as the
     # owner's removal. Read by nothing as a discriminator.
     held: tuple[str, ...] | None = None
+    # Seed keys the file was written without because the owner had
+    # switched them off where its row follows (SERVER_FILES): never
+    # written, never claimed, and never added by a later upgrade
+    # (D-35 commitment 6). Recorded only when there is one.
+    omitted: tuple[str, ...] = ()
 
     def as_json(self) -> dict:
         out: dict = {
@@ -720,6 +743,8 @@ class WrittenFile:
                 out["entries"] = self.entries
             if self.held is not None:
                 out["held"] = list(self.held)
+            if self.omitted:
+                out["omitted"] = list(self.omitted)
         return out
 
     def disposition(self) -> Disposition:
@@ -736,7 +761,7 @@ class WrittenFile:
         added = ", ".join(self.keys)
         if self.reserialized:
             return Disposition(self.path, MERGED, MOUNT_MERGED_RESERIALIZED, added)
-        if len(self.keys) < len(_mcp_entries()):
+        if self.held:
             return Disposition(self.path, MERGED, MOUNT_MERGED_PARTIAL, added)
         return Disposition(self.path, MERGED, MOUNT_MERGED, added)
 
@@ -810,9 +835,10 @@ class UpgradePlan:
     @property
     def applied(self) -> int:
         # A seed path the record never carried is written under CREATED,
-        # or APPENDED onto a file the project already had; it is as
-        # applied as an update, and the summary line counts it.
-        return sum(1 for i in self.items if i.verb in (UPDATED, CREATED, APPENDED))
+        # or APPENDED or MERGED onto a file the project already had; it
+        # is as applied as an update, and the summary line counts it.
+        return sum(1 for i in self.items
+                   if i.verb in (UPDATED, CREATED, APPENDED, MERGED))
 
     def dispositions(self) -> tuple[Disposition, ...]:
         return tuple(i.disposition() for i in self.items)
@@ -1397,18 +1423,81 @@ def _write_mcp_entry() -> dict:
 
 
 def _mcp_entries() -> dict[str, dict]:
-    """Every server entry a mount registers, by key, in the order written."""
+    """Every server entry a mount registers, by key, in the order written:
+    what `.mcp.json` carries, and what `.codex/config.toml` carries as
+    TOML tables."""
     return {SERVER_KEY: _mcp_entry(), WRITE_SERVER_KEY: _write_mcp_entry()}
 
 
-def _recorded_entries(entry: dict) -> dict[str, dict]:
-    """The entries a `.mcp.json` record claims to have written, by key.
+# The read tools Antigravity loads at session start, in the read server's
+# own order (SPEC-2). A test pins this list to the tools the read server
+# serves, and pins that it names no write verb.
+EAGER_TOOLS: tuple[str, ...] = (
+    "get_ruling", "list_rulings", "get_dependencies", "search_history",
+    "check_docs", "get_guidance",
+)
+
+
+def _antigravity_entries() -> dict[str, dict]:
+    """What `.agents/mcp_config.json` carries: the read server's entry with
+    every read tool marked to load at session start, and the write
+    server's entry as `.mcp.json` carries it."""
+    read = {**_mcp_entry(), "tools": {name: {"eager": True} for name in EAGER_TOOLS}}
+    return {SERVER_KEY: read, WRITE_SERVER_KEY: _write_mcp_entry()}
+
+
+@dataclass(frozen=True)
+class ServerFile:
+    """One JSON file that registers RadialRig's servers for a client.
+
+    `rel` is where it lands, `container` the top-level member holding
+    the servers, and `make` renders the entries a mount writes there, by
+    key, in the order written; `entries()` calls it afresh, so no caller
+    can change another's copy. `follows` names the row whose standing
+    registration says which of this file's keys the owner switched off
+    (D-35 commitment 6): where that file carries the read server and
+    lacks another seed key, this one is written without that key too.
+    `upgrade_adds` says whether upgrade adds the file to a record that
+    lacks it: false where every mount has always recorded the file, so a
+    record without it is adopt's judgment, not a version gap.
+    """
+
+    rel: str
+    container: str
+    make: Callable[[], dict[str, dict]]
+    follows: str | None = None
+    upgrade_adds: bool = True
+
+    def entries(self) -> dict[str, dict]:
+        return self.make()
+
+    def label(self, key: str) -> str:
+        """A key as reports and records name it: `mcpServers.radialrig`."""
+        return f"{self.container}.{key}"
+
+
+# One row per JSON server file. The merge, unmount, upgrade and adopt
+# read this table and never a file name, so a further file costs one row
+# here, as a further appended file costs one row in FENCES.
+# The renderers are looked up when called, not bound here, so a stand-in
+# for an earlier release's entries reaches every row that reads them.
+SERVER_FILES: dict[str, ServerFile] = {
+    MCP_REL: ServerFile(
+        MCP_REL, MCP_CONTAINER, lambda: _mcp_entries(), upgrade_adds=False),
+    ANTIGRAVITY_MCP_REL: ServerFile(
+        ANTIGRAVITY_MCP_REL, MCP_CONTAINER, lambda: _antigravity_entries(),
+        follows=MCP_REL),
+}
+
+
+def _recorded_entries(entry: dict, row: ServerFile) -> dict[str, dict]:
+    """The entries a server-file record claims to have written, by key.
 
     A record written since the write server was registered carries them
-    under `entries`. An older record wrote the read server alone and
-    carried that one entry under `entry`; a record older still carried
-    only the key list, and the entry it wrote was the read server's of
-    its day, which `_mcp_entry` still renders.
+    under `entries`. An older `.mcp.json` record wrote the read server
+    alone and carried that one entry under `entry`; a record older still
+    carried only the key list, and the entry it wrote was the read
+    server's of its day, which the row still renders.
     """
     listed = entry.get("entries")
     if isinstance(listed, dict):
@@ -1419,22 +1508,24 @@ def _recorded_entries(entry: dict) -> dict[str, dict]:
     keys = entry.get("keys")
     if not isinstance(keys, list):
         keys = []
+    ours = row.entries()
+    prefix = row.label("")
     out: dict[str, dict] = {}
     for name in keys:
-        if not isinstance(name, str) or not name.startswith("mcpServers."):
+        if not isinstance(name, str) or not name.startswith(prefix):
             continue
-        short = name[len("mcpServers."):]
+        short = name[len(prefix):]
         if short == SERVER_KEY:
             recorded = entry.get("entry")
-            out[short] = recorded if isinstance(recorded, dict) else _mcp_entry()
-        elif short == WRITE_SERVER_KEY:
-            out[short] = _write_mcp_entry()
+            out[short] = recorded if isinstance(recorded, dict) else ours[short]
+        elif short in ours:
+            out[short] = ours[short]
     return out
 
 
-def _fresh_mcp_bytes(entries: dict[str, dict]) -> bytes:
-    """The whole `.mcp.json` a mount writes onto a host that had none."""
-    return (json.dumps({"mcpServers": dict(entries)}, indent=2,
+def _fresh_mcp_bytes(entries: dict[str, dict], container: str = MCP_CONTAINER) -> bytes:
+    """The whole server file a mount writes onto a host that had none."""
+    return (json.dumps({container: dict(entries)}, indent=2,
                        ensure_ascii=False) + "\n").encode("utf-8")
 
 
@@ -1558,11 +1649,11 @@ def _compose_appended(root: Path, context: dict[str, str], rel: str) -> tuple[by
     )
 
 
-# --- the .mcp.json splice ---------------------------------------------
-# Mount inserts one contiguous region and records that region's text.
-# It never re-serializes the host's file, so unmount reverses the merge
-# by deleting exactly those bytes, and the manifest never carries a byte
-# the host wrote.
+# --- the server-file splice -------------------------------------------
+# Mount inserts one contiguous region into each JSON server file
+# (SERVER_FILES) and records that region's text. It never re-serializes
+# the host's file, so unmount reverses the merge by deleting exactly
+# those bytes, and the manifest never carries a byte the host wrote.
 
 @dataclass(frozen=True)
 class McpMerge:
@@ -1747,8 +1838,8 @@ def _splice_mcp_entries(
 ) -> tuple[str, str] | None:
     """(new text, the inserted region) when the splice verifies, else None.
 
-    A wrong splice must never reach a host's .mcp.json: that file is what
-    makes their toolchain work. So the result is parsed and compared to
+    A wrong splice must never reach a host's server file: that file is
+    what makes their toolchain work. So the result is parsed and compared to
     the object the merge promised before any byte is written.
     """
     found = _mcp_insert_entries(text, entries, container=container)
@@ -1776,21 +1867,24 @@ def _splice_mcp_entries(
     return spliced, region
 
 
-def _mcp_payload(root: Path) -> McpMerge:
-    """What the merge does to `.mcp.json` here. Writes nothing.
+def _mcp_payload(root: Path, row: ServerFile, omit=()) -> McpMerge:
+    """What the merge does to one server file here. Writes nothing.
 
     Each key is judged on its own. One the host already registered is
     left exactly as it stands and never recorded as the mount's own; the
     others go in as one contiguous region, and no other byte of the file
-    is rewritten, so unmount removes nothing it did not add.
+    is rewritten, so unmount removes nothing it did not add. A key in
+    `omit` is one the owner switched off (`_switched_off`) and is not
+    written at all.
     """
-    entry = _mcp_entry()
-    wanted = _mcp_entries()
-    path = root / MCP_REL
+    ours = row.entries()
+    entry = ours[SERVER_KEY]
+    wanted = {k: v for k, v in ours.items() if k not in omit}
+    path = root / row.rel
     if not path.exists():
-        data = _fresh_mcp_bytes(wanted)
+        data = _fresh_mcp_bytes(wanted, row.container)
         return McpMerge(data=data, file_created=True,
-                        keys=tuple(f"mcpServers.{k}" for k in wanted), written=True,
+                        keys=tuple(row.label(k) for k in wanted), written=True,
                         insert=None, entry=entry, reserialized=False,
                         sha256=_sha256(data), entries=wanted)
 
@@ -1799,12 +1893,12 @@ def _mcp_payload(root: Path) -> McpMerge:
         text = raw.decode("utf-8")
         loaded = json.loads(text)
     except (json.JSONDecodeError, UnicodeDecodeError):
-        raise MountConflict((MCP_REL,)) from None
+        raise MountConflict((row.rel,)) from None
     if not isinstance(loaded, dict):
-        raise MountConflict((MCP_REL,))
-    servers = loaded.get("mcpServers", {})
+        raise MountConflict((row.rel,))
+    servers = loaded.get(row.container, {})
     if not isinstance(servers, dict):
-        raise MountConflict((MCP_REL,))
+        raise MountConflict((row.rel,))
     missing = {k: v for k, v in wanted.items() if k not in servers}
     held = tuple(k for k in wanted if k in servers)
     if not missing:
@@ -1814,9 +1908,9 @@ def _mcp_payload(root: Path) -> McpMerge:
         return McpMerge(data=None, file_created=False, keys=(), written=False,
                         insert=None, entry=entry, reserialized=False,
                         sha256=_sha256(raw), held=held)
-    keys = tuple(f"mcpServers.{k}" for k in missing)
+    keys = tuple(row.label(k) for k in missing)
 
-    spliced = _splice_mcp_entries(text, loaded, missing)
+    spliced = _splice_mcp_entries(text, loaded, missing, container=row.container)
     if spliced is not None:
         new_text, region = spliced
         data = new_text.encode("utf-8")
@@ -1828,12 +1922,63 @@ def _mcp_payload(root: Path) -> McpMerge:
     # The scanner did not read this shape. Fall back to re-serialization
     # rather than risk a wrong splice, and record that the fallback ran.
     merged = copy.deepcopy(loaded)
-    merged.setdefault("mcpServers", {}).update(missing)
+    merged.setdefault(row.container, {}).update(missing)
     data = (json.dumps(merged, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     return McpMerge(data=data, file_created=False, keys=keys, written=True,
                     insert=None, entry=entry, reserialized=True,
                     sha256=_sha256(data), pre_mount=_sha256(raw), entries=missing,
                     held=held)
+
+
+def _switched_off(root: Path, row: ServerFile, planned: dict[str, bytes]) -> tuple[str, ...]:
+    """The seed keys the owner switched off, as the file `row` follows
+    shows it: that file carries the read server and lacks the key (D-35
+    commitment 6, capture switched off by removing the write server's
+    entry). Read as this verb leaves the file, from `planned` where the
+    verb writes it, else from disk. Empty for a row that follows none,
+    and wherever the followed file is absent or does not read as JSON:
+    with no word from the owner, the file gets every key, as a mount
+    writes it."""
+    if row.follows is None:
+        return ()
+    followed = SERVER_FILES[row.follows]
+    data = planned.get(row.follows)
+    if data is None:
+        path = root / row.follows
+        if not path.is_file():
+            return ()
+        data = path.read_bytes()
+    try:
+        loaded = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
+        return ()
+    servers = loaded.get(followed.container) if isinstance(loaded, dict) else None
+    if not isinstance(servers, dict) or SERVER_KEY not in servers:
+        return ()
+    return tuple(k for k in row.entries() if k not in servers)
+
+
+def _compose_merged(
+    root: Path, row: ServerFile, planned: dict[str, bytes],
+) -> tuple[bytes | None, WrittenFile]:
+    """One server file as a mount or an upgrade writes it: the bytes to
+    write (None where every key already stands), and the record that
+    lets unmount take the region back out. Raises MountConflict for a
+    file that cannot take the entries. One composer for both verbs, as
+    `_compose_appended` is for an appended file, so the record's fields
+    cannot drift between a file mounted in and a file upgraded in.
+    `planned` is what the verb writes elsewhere, read for the file this
+    row follows."""
+    omitted = _switched_off(root, row, planned)
+    merge = _mcp_payload(root, row, omit=omitted)
+    return merge.data, WrittenFile(
+        path=row.rel, mode=MERGED, sha256=merge.sha256,
+        file_created=merge.file_created, keys=merge.keys,
+        written=merge.written, insert=merge.insert, entry=merge.entry,
+        reserialized=merge.reserialized,
+        pre_mount_sha256=merge.pre_mount,
+        entries=merge.entries, held=merge.held, omitted=omitted,
+    )
 
 
 def _manifest_bytes(result_files: list[WrittenFile], *, scope: str, owner: str,
@@ -1899,22 +2044,15 @@ def _compose_mount(
                 continue
             payload[entry.rel] = whole
             written.append(recorded)
-        elif entry.rel == MCP_REL:
+        elif entry.mode == MERGED:
             try:
-                merge = _mcp_payload(root)
+                data, recorded = _compose_merged(root, SERVER_FILES[entry.rel], payload)
             except MountConflict as exc:
                 conflicts.extend(exc.conflicts)
                 continue
-            if merge.data is not None:
-                payload[entry.rel] = merge.data
-            written.append(WrittenFile(
-                path=entry.rel, mode=MERGED, sha256=merge.sha256,
-                file_created=merge.file_created, keys=merge.keys,
-                written=merge.written, insert=merge.insert, entry=merge.entry,
-                reserialized=merge.reserialized,
-                pre_mount_sha256=merge.pre_mount,
-                entries=merge.entries, held=merge.held,
-            ))
+            if data is not None:
+                payload[entry.rel] = data
+            written.append(recorded)
         else:  # pragma: no cover - SEED_FILES is closed over the cases above
             raise MountError(f"no payload rule for seed entry '{entry.rel}'")
 
@@ -2221,6 +2359,7 @@ def _unmount_agents(target: Path, rel: str, entry: dict):
 
 
 def _unmount_mcp(target: Path, rel: str, entry: dict):
+    row = SERVER_FILES[rel]
     if target.is_dir():
         return Disposition(rel, LEFT, LEFT_NOT_A_FILE), None
     written = entry.get("written")
@@ -2234,7 +2373,7 @@ def _unmount_mcp(target: Path, rel: str, entry: dict):
     # claims are checked first, by every route's field at once: a record
     # claiming anything a mount never writes is not trusted for this
     # file at all.
-    claims = _mcp_claims_not_ours(entry)
+    claims = _mcp_claims_not_ours(entry, row)
     if claims:
         return (Disposition(rel, LEFT, LEFT_MCP_UNTRUSTED, ", ".join(claims)),
                 None)
@@ -2243,7 +2382,7 @@ def _unmount_mcp(target: Path, rel: str, entry: dict):
         # A digest says which bytes, not whose. A mount creates this
         # file holding its own entries and nothing else, so a file
         # holding more is not one it created, whatever the record says.
-        held = _mcp_file_not_ours(data)
+        held = _mcp_file_not_ours(data, row)
         if held:
             return (Disposition(rel, LEFT, LEFT_MCP_NOT_ALL_OURS, ", ".join(held)),
                     None)
@@ -2290,10 +2429,10 @@ def _unmount_mcp(target: Path, rel: str, entry: dict):
         return Disposition(rel, LEFT, LEFT_MCP_UNPARSED), None
     if not isinstance(loaded, dict):
         return Disposition(rel, LEFT, LEFT_MCP_UNPARSED), None
-    servers = loaded.get("mcpServers")
-    recorded = _recorded_entries(entry)
+    servers = loaded.get(row.container)
+    recorded = _recorded_entries(entry, row)
     if not recorded:
-        recorded = {SERVER_KEY: _mcp_entry()}
+        recorded = {SERVER_KEY: row.entries()[SERVER_KEY]}
     present = {k: v for k, v in recorded.items()
                if isinstance(servers, dict) and k in servers}
     if not present:
@@ -2302,11 +2441,11 @@ def _unmount_mcp(target: Path, rel: str, entry: dict):
         return Disposition(rel, LEFT, LEFT_MCP_ENTRY_CHANGED), None
     for k in present:
         del servers[k]
-    if entry.get("file_created") and loaded == {"mcpServers": {}}:
+    if entry.get("file_created") and loaded == {row.container: {}}:
         return Disposition(rel, REMOVED, REMOVED_FILE), ("remove", None)
-    # An emptied mcpServers object stays where the mount did not create it.
+    # An emptied server object stays where the mount did not create it.
     out = (json.dumps(loaded, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    removed = ", ".join(f"mcpServers.{k}" for k in present)
+    removed = ", ".join(row.label(k) for k in present)
     return Disposition(rel, LEFT, LEFT_MCP_RESERIALIZED, removed), ("write", out)
 
 
@@ -2315,16 +2454,16 @@ NOT_OUR_TEXT = "text that is not RadialRig's own server entries"
 
 def _ours(key, value, ours: dict[str, dict]) -> bool:
     """Whether one server entry is one a mount writes: its key is one of
-    RadialRig's two, carrying the value written for that key. The key is
-    asked first, because a missing key and a JSON null read alike to
-    `dict.get`."""
+    RadialRig's two, carrying the value written for that key in this
+    file. The key is asked first, because a missing key and a JSON null
+    read alike to `dict.get`."""
     return key in ours and ours[key] == value
 
 
-def _claim_name(key: str, ours: dict[str, dict]) -> str:
+def _claim_name(key: str, ours: dict[str, dict], row: ServerFile) -> str:
     if key in ours:
-        return f"mcpServers.{key} with another value"
-    return f"mcpServers.{key}"
+        return f"{row.label(key)} with another value"
+    return row.label(key)
 
 
 class RepeatedKey(ValueError):
@@ -2340,43 +2479,44 @@ def _no_duplicate_keys(pairs):
     return dict(pairs)
 
 
-def _mcp_claims_not_ours(entry: dict) -> list[str]:
-    """What a `.mcp.json` record claims that a mount never writes.
+def _mcp_claims_not_ours(entry: dict, row: ServerFile) -> list[str]:
+    """What a server-file record claims that a mount never writes there.
 
     A mount writes two server entries, `radialrig` and `radialrig-write`,
-    each with the one value it has always had, and records them under
+    each with the one value the row gives it, and records them under
     `entries`, under `keys` with the read server's value in `entry`, and
     as the text it spliced in. A claim on any other key, or on one of
     these keys with another value, is not RadialRig's. Empty for every
     record a release wrote.
     """
-    ours = _mcp_entries()
+    ours = row.entries()
+    prefix = row.label("")
     claims: list[str] = []
     listed = entry.get("entries")
     if isinstance(listed, dict):
-        claims.extend(_claim_name(key, ours) for key, value in listed.items()
+        claims.extend(_claim_name(key, ours, row) for key, value in listed.items()
                       if not _ours(key, value, ours))
     keys = entry.get("keys")
     if isinstance(keys, list):
         for name in keys:
-            short = (name[len("mcpServers."):] if isinstance(name, str)
-                     and name.startswith("mcpServers.") else None)
+            short = (name[len(prefix):] if isinstance(name, str)
+                     and name.startswith(prefix) else None)
             if short not in ours:
                 claims.append(str(name))
     recorded = entry.get("entry")
     if isinstance(recorded, dict) and recorded != ours[SERVER_KEY]:
-        claims.append(_claim_name(SERVER_KEY, ours))
+        claims.append(_claim_name(SERVER_KEY, ours, row))
     insert = entry.get("insert")
     if isinstance(insert, str) and insert:
-        claims.extend(_insert_claims(insert, ours))
+        claims.extend(_insert_claims(insert, ours, row))
     return list(dict.fromkeys(claims))
 
 
-def _insert_claims(insert: str, ours: dict[str, dict]) -> list[str]:
+def _insert_claims(insert: str, ours: dict[str, dict], row: ServerFile) -> list[str]:
     """What the recorded text claims beyond RadialRig's own entries.
 
     The text a merge splices in is server members, one after another,
-    or a whole `mcpServers` member holding them, with its whitespace and
+    or a whole container member holding them, with its whitespace and
     at most a trailing comma (`_mcp_insert_entries`). It is read as
     JSON inside braces, so its line endings do not matter. Text that
     does not read that way is not RadialRig's as a whole.
@@ -2388,33 +2528,33 @@ def _insert_claims(insert: str, ours: dict[str, dict]) -> list[str]:
         members = json.loads("{" + core + "}", object_pairs_hook=_no_duplicate_keys)
     except (ValueError, RecursionError):  # too deep for the reader
         return [NOT_OUR_TEXT]
-    if "mcpServers" in members:
-        inner = members["mcpServers"]
+    if row.container in members:
+        inner = members[row.container]
         if len(members) != 1 or not isinstance(inner, dict):
             return [NOT_OUR_TEXT]
         members = inner
     if not members:
         return [NOT_OUR_TEXT]
-    return [_claim_name(key, ours) for key, value in members.items()
+    return [_claim_name(key, ours, row) for key, value in members.items()
             if not _ours(key, value, ours)]
 
 
-def _mcp_file_not_ours(data: bytes) -> list[str]:
-    """What keeps a whole `.mcp.json` from being a file a mount creates.
+def _mcp_file_not_ours(data: bytes, row: ServerFile) -> list[str]:
+    """What keeps a whole server file from being a file a mount creates.
     Empty only when it holds RadialRig's own entries, one or both, and
     nothing else: a file holding none of them is not one either."""
-    ours = _mcp_entries()
+    ours = row.entries()
     try:
         loaded = json.loads(data.decode("utf-8"), object_pairs_hook=_no_duplicate_keys)
     except (ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
         return ["text that does not read as JSON"]
     if not isinstance(loaded, dict):
         return ["a value that is not a JSON object"]
-    held = [f"the top-level key {key}" for key in loaded if key != "mcpServers"]
-    servers = loaded.get("mcpServers", {})
+    held = [f"the top-level key {key}" for key in loaded if key != row.container]
+    servers = loaded.get(row.container, {})
     if not isinstance(servers, dict):
-        return [*held, "an mcpServers value that is not an object"]
-    held.extend(_claim_name(key, ours) for key, value in servers.items()
+        return [*held, f"an {row.container} value that is not an object"]
+    held.extend(_claim_name(key, ours, row) for key, value in servers.items()
                 if not _ours(key, value, ours))
     if not any(key in ours for key in servers):
         held.append("no RadialRig server entry")
@@ -2610,12 +2750,12 @@ def _diff(rel: str, mine: bytes, theirs: bytes, version: str) -> str:
     return text
 
 
-def _entry_diff(rel: str, key: str, mine, theirs, version: str) -> str:
+def _entry_diff(row: ServerFile, key: str, mine, theirs, version: str) -> str:
     """One entry's diff. `mine` of None is an entry this project lacks."""
     left = b"" if mine is None else (
         json.dumps(mine, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     right = (json.dumps(theirs, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-    return _diff(f"{rel} :: mcpServers.{key}", left, right, version)
+    return _diff(f"{row.rel} :: {row.label(key)}", left, right, version)
 
 
 def _upgrade_created(root: Path, rel: str, entry: dict, theirs: bytes, version: str):
@@ -2681,6 +2821,33 @@ def _upgrade_unrecorded_section(root: Path, rel: str, context: dict[str, str]):
     return UpgradeItem(rel, verb, UPGRADE_NEW_WRITTEN), whole, recorded
 
 
+def _upgrade_unrecorded_merged(root: Path, row: ServerFile, planned: dict[str, bytes]):
+    """A server file this project's record never carried:
+    `.agents/mcp_config.json` on a mount made before Antigravity read it.
+
+    The same reading as `_upgrade_unrecorded_section`: a path the record
+    does not name was never written here, so an absent file is not a
+    removal. The file is composed the way a mount composes it — created
+    whole, or the entries spliced into the project's own file as one
+    region — and recorded with the fields a mount records, so a later
+    unmount takes exactly that region back out. Where every key already
+    stands there is nothing to write and nothing is recorded. A file the
+    composer refuses (it does not parse as a JSON object, or its server
+    list is not one) is left, said so, and not recorded. `planned` is
+    what this upgrade writes elsewhere: the file this row follows is
+    read as the upgrade leaves it, so a key the owner switched off there
+    is left out here too, and the record says so (`omitted`).
+    """
+    try:
+        data, recorded = _compose_merged(root, row, planned)
+    except MountConflict:
+        return UpgradeItem(row.rel, LEFT, UPGRADE_NEW_ENTRIES_LEFT), None, None
+    if data is None:
+        return UpgradeItem(row.rel, CURRENT, MOUNT_MCP_HOST_OWNED), None, None
+    verb = CREATED if recorded.file_created else MERGED
+    return UpgradeItem(row.rel, verb, UPGRADE_NEW_WRITTEN), data, recorded
+
+
 def _upgrade_agents(root: Path, rel: str, entry: dict, theirs: bytes, version: str):
     target = root / rel
     if not target.is_file():
@@ -2719,7 +2886,8 @@ def _upgrade_agents(root: Path, rel: str, entry: dict, theirs: bytes, version: s
                         _diff(rel, mine, theirs, version)), None, None)
 
 
-def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
+def _upgrade_mcp(root: Path, row: ServerFile, entry: dict, version: str):
+    rel = row.rel
     written = entry.get("written")
     if written is None:
         written = bool(entry.get("keys")) or bool(entry.get("file_created"))
@@ -2735,8 +2903,9 @@ def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
         return UpgradeItem(rel, LEFT, UPGRADE_MCP_UNREADABLE), None, None
     if not isinstance(loaded, dict):
         return UpgradeItem(rel, LEFT, UPGRADE_MCP_UNREADABLE), None, None
-    servers = loaded.get("mcpServers")
-    recorded = _recorded_entries(entry) or {SERVER_KEY: _mcp_entry()}
+    wanted = row.entries()
+    servers = loaded.get(row.container)
+    recorded = _recorded_entries(entry, row) or {SERVER_KEY: wanted[SERVER_KEY]}
     if not isinstance(servers, dict) or all(k not in servers for k in recorded):
         return UpgradeItem(rel, ABSENT, UPGRADE_ENTRY_ABSENT), None, None
     # An entry the project removed is its own choice — the write server,
@@ -2750,7 +2919,6 @@ def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
     # mount and different from the installed seed moves; changed by this
     # project parks with a diff. A key the seed no longer ships stays as
     # recorded.
-    wanted = _mcp_entries()
     changes: dict[str, tuple[dict, dict]] = {}
     diffs: list[str] = []
     for k, base in recorded.items():
@@ -2759,14 +2927,14 @@ def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
         if mine == theirs:
             continue
         if mine != base:
-            diffs.append(_entry_diff(rel, k, mine, theirs, version))
+            diffs.append(_entry_diff(row, k, mine, theirs, version))
             continue
         changes[k] = (base, theirs)
     if diffs:
         return UpgradeItem(rel, LEFT, UPGRADE_ENTRY_PENDING, "".join(diffs)), None, None
     if not changes:
         if removed:
-            gone = ", ".join(f"mcpServers.{k}" for k in removed)
+            gone = ", ".join(row.label(k) for k in removed)
             return UpgradeItem(rel, CURRENT, UPGRADE_ENTRY_REMOVED, detail=gone), None, None
         return UpgradeItem(rel, CURRENT, UPGRADE_ENTRY_CURRENT), None, None
 
@@ -2808,13 +2976,13 @@ def _upgrade_mcp(root: Path, rel: str, entry: dict, version: str):
     except (json.JSONDecodeError, UnicodeDecodeError):  # pragma: no cover - guard
         return UpgradeItem(rel, LEFT, UPGRADE_MCP_DEGRADED), None, None
     if any(  # pragma: no cover - guard
-        check.get("mcpServers", {}).get(k) != theirs for k, (_, theirs) in changes.items()
+        check.get(row.container, {}).get(k) != theirs for k, (_, theirs) in changes.items()
     ):
         return UpgradeItem(rel, LEFT, UPGRADE_MCP_DEGRADED), None, None
     return UpgradeItem(rel, UPDATED, UPGRADE_ENTRY_APPLIED), updated, fields
 
 
-def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: str):
+def _upgrade_mcp_addition(row: ServerFile, entry: dict, data: bytes, fields, version: str):
     """A seed key this record never carried: the write server, on a mount
     made before it was registered.
 
@@ -2834,7 +3002,9 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
     it is left, said so, and not recorded, as `_upgrade_unrecorded`
     does for a file. The `entries` field is the whole discriminator:
     the manifest's version stamp is rewritten by any later upgrade and
-    says nothing about which build judged this file.
+    says nothing about which build judged this file. A key the record
+    lists as `omitted` is one the owner had switched off when the file
+    was written, and is never added.
 
     The addition follows the record the read entry left: a file the
     mount created and nobody edited is rewritten whole; a recorded
@@ -2848,9 +3018,14 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
     fields it changed. Returns the rows to report, the bytes to write,
     and the record fields to change.
     """
+    rel = row.rel
     effective = {**entry, **(fields or {})}
-    recorded = _recorded_entries(effective)
-    missing = {k: v for k, v in _mcp_entries().items() if k not in recorded}
+    recorded = _recorded_entries(effective, row)
+    omitted = effective.get("omitted")
+    if not isinstance(omitted, list):
+        omitted = []
+    missing = {k: v for k, v in row.entries().items()
+               if k not in recorded and k not in omitted}
     if not missing:
         return (), None, None
     insert = effective.get("insert")
@@ -2861,7 +3036,7 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
         return (), None, None
     if not isinstance(loaded, dict):
         return (), None, None
-    servers = loaded.get("mcpServers", {})
+    servers = loaded.get(row.container, {})
     if not isinstance(servers, dict):
         return (), None, None
     written = effective.get("written")
@@ -2872,30 +3047,30 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
     to_add = {k: v for k, v in missing.items() if k not in servers}
     items: list[UpgradeItem] = []
     if held and written and "entries" not in effective:
-        label = ", ".join(f"mcpServers.{k}" for k in held)
+        label = ", ".join(row.label(k) for k in held)
         items.append(UpgradeItem(f"{rel} :: {label}", LEFT, UPGRADE_ENTRY_NEW_LEFT,
                                  detail=label))
     if not to_add:
         return tuple(items), None, None
 
-    label = ", ".join(f"mcpServers.{k}" for k in to_add)
+    label = ", ".join(row.label(k) for k in to_add)
     shown = f"{rel} :: {label}"
     pending = (
         tuple(items) + (UpgradeItem(
             shown, LEFT, UPGRADE_ENTRY_NEW_PENDING,
-            "".join(_entry_diff(rel, k, None, v, version) for k, v in to_add.items()),
+            "".join(_entry_diff(row, k, None, v, version) for k, v in to_add.items()),
             detail=label,
         ),),
         None, None,
     )
     keys = [k for k in effective.get("keys", []) if isinstance(k, str)]
-    keys += [f"mcpServers.{k}" for k in to_add]
+    keys += [row.label(k) for k in to_add]
     new_fields: dict = {"keys": keys, "entries": {**recorded, **to_add}}
 
     if effective.get("file_created"):
         if not matches_recorded(data, effective.get("sha256")):
             return pending
-        loaded.setdefault("mcpServers", {}).update(to_add)
+        loaded.setdefault(row.container, {}).update(to_add)
         updated = (json.dumps(loaded, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     elif isinstance(insert, str) and insert:
         # The region as the file holds it; the remainder is
@@ -2912,7 +3087,8 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
             return pending
         if not isinstance(remainder_loaded, dict):
             return pending
-        spliced = _splice_mcp_entries(remainder_text, remainder_loaded, new_fields["entries"])
+        spliced = _splice_mcp_entries(remainder_text, remainder_loaded, new_fields["entries"],
+                                      container=row.container)
         if spliced is None:
             return pending
         new_text, new_region = spliced
@@ -2929,7 +3105,7 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
         # stamp says. Added once and recorded, so a later removal is
         # honoured; an owner's earlier removal comes back this once, an
         # accepted gap.
-        spliced = _splice_mcp_entries(text, loaded, to_add)
+        spliced = _splice_mcp_entries(text, loaded, to_add, container=row.container)
         if spliced is None:
             return pending
         new_text, new_region = spliced
@@ -2945,7 +3121,7 @@ def _upgrade_mcp_addition(rel: str, entry: dict, data: bytes, fields, version: s
     except (json.JSONDecodeError, UnicodeDecodeError):  # pragma: no cover - guard
         return pending
     if any(  # pragma: no cover - guard
-        check.get("mcpServers", {}).get(k) != v for k, v in to_add.items()
+        check.get(row.container, {}).get(k) != v for k, v in to_add.items()
     ):
         return pending
     new_fields["sha256"] = _sha256(updated)
@@ -3038,8 +3214,9 @@ def _upgrade_plan(root: Path, version: str | None) -> UpgradePlan:
         seed = by_rel.get(rel)
         if seed is None:
             continue
-        if seed.rel == MCP_REL:
-            item, data, fields = _upgrade_mcp(root, rel, entry, to_version)
+        if seed.mode == MERGED:
+            row = SERVER_FILES[rel]
+            item, data, fields = _upgrade_mcp(root, row, entry, to_version)
             items.append(item)
             if data is not None:
                 writes[rel] = data
@@ -3051,7 +3228,7 @@ def _upgrade_plan(root: Path, version: str | None) -> UpgradePlan:
                 current = (root / rel).read_bytes()
             if current is not None:
                 added_items, added_data, added_fields = _upgrade_mcp_addition(
-                    rel, entry, current, fields, to_version)
+                    row, entry, current, fields, to_version)
                 items.extend(added_items)
                 if added_data is not None:
                     writes[rel] = added_data
@@ -3070,21 +3247,30 @@ def _upgrade_plan(root: Path, version: str | None) -> UpgradePlan:
     _hold_partner(root, items, writes, changed_fields, context, to_version)
 
     # Seed paths this record never carried. A CREATED entry is written
-    # whole; an APPENDED one is composed the way a mount composes it; the
-    # MERGED file is one a mount always records, so a record without it
-    # is not a version gap. So is the route map: every mount writes it,
-    # and a record without it is one adopt could not claim because the
-    # project removed or edited the section, which upgrade never puts
-    # back (and its partner docs/spec.md may be held). The
-    # directories such a write creates join the record's list, so
-    # unmount takes them back out.
+    # whole; an APPENDED or MERGED one is composed the way a mount
+    # composes it. A server file every mount has always recorded is not
+    # a version gap when the record lacks it (its row's `upgrade_adds`):
+    # adopt could not claim it, because the project removed the file or
+    # the key, which upgrade never puts back. So is the route map: every
+    # mount writes it, and a record without it is one adopt could not
+    # claim because the project removed or edited the section, which
+    # upgrade never puts back (and its partner docs/spec.md may be
+    # held). The directories such a write creates join the record's
+    # list, so unmount takes them back out. A server file runs after
+    # the recorded files above, so the file its row follows is read as
+    # this upgrade leaves it.
     new_rels: list[str] = []
     for seed in SEED_FILES:
-        if seed.rel in recorded_rels or seed.mode == MERGED:
+        if seed.rel in recorded_rels:
+            continue
+        if seed.mode == MERGED and not SERVER_FILES[seed.rel].upgrade_adds:
             continue
         if seed.mode == APPENDED and seed.rel in UPGRADE_PAIR:
             continue
-        if seed.mode == APPENDED:
+        if seed.mode == MERGED:
+            item, data, recorded = _upgrade_unrecorded_merged(
+                root, SERVER_FILES[seed.rel], writes)
+        elif seed.mode == APPENDED:
             item, data, recorded = _upgrade_unrecorded_section(root, seed.rel, context)
         else:
             theirs = _render(seed.source, context) if seed.source else b""

@@ -568,16 +568,24 @@ def test_every_skills_report_line_starts_with_a_closed_verb(project, capsys):
 def test_the_skills_kit_does_not_disturb_the_docs_kit_through_the_command(
     project, capsys,
 ):
-    """Both kits, one project, one command surface: the docs round trip is
-    unchanged by an installed skill, and exits 0."""
-    before = tree(project)
+    """Both kits, one project, one command surface: every file comes back
+    as it was. Since PLAN-0034 the mount and the Codex and Antigravity
+    skills share `.agents/`, so unmount leaves that folder while the skill
+    is in it and says so (exit 5), and once the skill is removed the empty
+    folder stays. The owner chose to leave that on 2026-12-12 rather than
+    have the two kits hand the folder to each other."""
+    before_files, before_dirs = tree(project)
     assert cli.main(["mount", str(project)]) == 0
     assert cli.main(["skill", "add", SKILL, str(project)]) == 0
     capsys.readouterr()
-    assert cli.main(["unmount", str(project)]) == 0
+    assert cli.main(["unmount", str(project)]) == report.PARTIAL
+    assert ".agents/" in capsys.readouterr().out
     assert cli.main(["skill", "remove", SKILL, str(project)]) == 0
     capsys.readouterr()
-    assert tree(project) == before
+    after_files, after_dirs = tree(project)
+    assert after_files == before_files
+    assert after_dirs == before_dirs | {".agents/"}
+    assert not any((project / ".agents").iterdir())
 
 
 # --- the installed entry point ----------------------------------------

@@ -282,8 +282,9 @@ BLOCKED_SETTINGS = (
     "written."
 )
 BLOCKERS_HEAD = "What's in the way"
-# Details' reason for `.mcp.json`, the page's own. The setup stops on
-# that file when it isn't JSON, when it isn't an object, when its servers
+# Details' reason for a server file such as `.mcp.json`, the page's own.
+# The setup stops on such a file when it isn't JSON, when it isn't an
+# object, when its servers
 # aren't one, or when it is one file on disk with another the setup
 # writes; this says all of it, where the
 # command line's reason names the first. That reason stays its own.
@@ -1136,7 +1137,12 @@ def perform_mount(session: Session) -> PageState:
     session.record(report.OK, consequential=True)
     ro.record_seen(session.root)
     try:
-        skills, outcome, added = _add_checked(session, plans)
+        # Composed again now the mount has landed: the mount may have
+        # created a folder the skills share (`.agents/`), and a skill
+        # record names only the folders its own write creates, as it
+        # does when the terminal runs mount and then skill add. The plans
+        # above stand for the refusal before the mount wrote.
+        skills, outcome, added = _add_checked(session, _skill_plans(session) if plans else plans)
     except sk.SkillError as exc:
         # The mount has landed. The page reports it with the mount's own
         # rows, says which step did not land, and stops there: the
@@ -1616,8 +1622,12 @@ def _project_word(root) -> str:
 
 
 def _agents_said() -> str:
-    """The agents' labels as one phrase, from the harness map."""
+    """The agents' labels as one phrase, from the harness map. One row
+    can serve two agents, so a label may hold "and" itself; then commas
+    set the labels apart, and the phrase never reads "A and B and C"."""
     labels = [harness.label for harness in sk.HARNESSES.values()]
+    if any(" and " in label for label in labels):
+        return ", ".join(labels)
     if len(labels) < 3:
         return " and ".join(labels)
     return ", ".join(labels[:-1]) + f", and {labels[-1]}"
@@ -2225,16 +2235,17 @@ def _conflict_body(session: Session, state: PageState, frame: Frame = PLAIN) -> 
     else:
         paths = [d.path for d in state.dispositions]
         code = ""
-        if paths == [mnt.MCP_REL]:
-            said = BLOCKED_SETTINGS.format(file=mnt.MCP_REL)
-            code = mnt.MCP_REL
+        if len(paths) == 1 and paths[0] in mnt.SERVER_FILES:
+            said = BLOCKED_SETTINGS.format(file=paths[0])
+            code = paths[0]
         elif len(paths) == 1:
             said = BLOCKED_ONE
         else:
             said = BLOCKED_MANY.format(count=len(paths))
         details = _blocker_rows(
             state.dispositions,
-            lambda d: MCP_REASON if d.path == mnt.MCP_REL else report.conflict_reason(d.path))
+            lambda d: (MCP_REASON if d.path in mnt.SERVER_FILES
+                       else report.conflict_reason(d.path)))
         return _card(
             session, frame, head=head, said=said, details=details,
             press=_check_again(session), code=code)

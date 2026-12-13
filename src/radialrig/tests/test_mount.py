@@ -50,6 +50,7 @@ NEXT_VERSION = newer_than(radialrig.__version__)
 # The seed, restated here as a literal. The test must not import the list
 # it is checking, or a wrong entry in SEED_FILES would agree with itself.
 EXPECTED = {
+    ".agents/mcp_config.json",
     ".codex/config.toml",
     ".mcp.json",
     ".radialrig/mount.json",
@@ -1167,7 +1168,7 @@ def test_the_manifest_records_the_directories_the_mount_created(project):
     mnt.mount(project, today=MOUNT_DAY)
     manifest = mnt.read_manifest(project)
     assert manifest["dirs"] == [
-        ".codex", ".radialrig", "docs", "docs/archive", "docs/decisions",
+        ".agents", ".codex", ".radialrig", "docs", "docs/archive", "docs/decisions",
         "docs/plans", "docs/templates",
     ]
 

@@ -464,7 +464,7 @@ PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
     ("plan-review", "3.1.0"),
     ("promotion-gate", "3.1.0"),
     ("toolkit-standards", "4.0.0"),
-    ("memory-keeper", "1.0.1"),
+    ("memory-keeper", "1.1.0"),
     ("session-handoff", "3.6.0"),
     ("record-checkup", "1.0.0"),
 )

@@ -99,7 +99,7 @@ error.
 | `radialrig upgrade [PATH]` | Update the seed files you haven't edited, and the skills the project already has. |
 | `radialrig adopt [PATH]` | Rebuild a lost mount record from the files in place. Like a mount, it won't work inside a mounted project. |
 | `radialrig setup [PATH]` | The same mount, guided, in a local browser page. |
-| `radialrig skill add <name> [PATH]` | Install a skill for Claude Code (`.claude/skills/<name>/`) and Codex (`.agents/skills/<name>/`). Use `--all` instead of a name to install the missing skills and update the unedited ones, and `--harness` to pick one agent. |
+| `radialrig skill add <name> [PATH]` | Install a skill for Claude Code (`.claude/skills/<name>/`) and for Codex and Antigravity (`.agents/skills/<name>/`). Use `--all` instead of a name to install the missing skills and update the unedited ones, and `--harness` to pick one agent. |
 | `radialrig skill remove <name> [PATH]` | Uninstall a skill from both agents, or the one `--harness` names, and report anything it left behind and why. |
 | `radialrig skill list [PATH]` | Show each skill's state, one row per skill per agent. If one agent has a skill the other lacks, `skill add <name> --harness <agent>` fills the gap. |
 | `radialrig connect <client> [PATH]` | Register the project with an MCP client. This build knows `claude-desktop`. An unknown name lists the ones it knows. |
@@ -121,9 +121,9 @@ The seed files a mount adds and the skills `skill add` installs are
 tracked separately, and `radialrig upgrade` is the one command that
 updates both.
 
-The mount puts the route map in `AGENTS.md`, which Codex reads. Claude
-Code reads `CLAUDE.md` instead, so the mount also adds a fenced
-`@AGENTS.md` import there unless the project already has one.
+The mount puts the route map in `AGENTS.md`, which Codex and Antigravity
+read. Claude Code reads `CLAUDE.md` instead, so the mount also adds a
+fenced `@AGENTS.md` import there unless the project already has one.
 
 ## What to keep in git
 
@@ -147,18 +147,23 @@ git, the mount and connect reports remind you.
 
 A mount registers two servers, `radialrig-read` and `radialrig-write`.
 They go in `.mcp.json` for Claude Code and any other client that reads
-it, and in a fenced block of `.codex/config.toml` for Codex, in a
-trusted project. If a server isn't on your PATH, register it by its full
-path, from the folder `uv tool dir --bin` prints.
+it, in `.agents/mcp_config.json` for Antigravity's command line, `agy`,
+and in a fenced block of `.codex/config.toml` for Codex, in a trusted
+project. If a server isn't on your PATH, register it by its full path,
+from the folder `uv tool dir --bin` prints.
+
+The Antigravity desktop app isn't supported. It starts a project's
+servers outside the project, so they can't find its rules.
 
 The authoring server writes a ruling into your working copy and stops.
 Your agent sums up the ruling in one plain sentence, which the server
 checks and gives back. You approve that sentence, the agent reads the
 diff, and only then does the commit follow.
 
-To turn it off, delete the `radialrig-write` entry from both files: the
-key in `.mcp.json` and the table in `.codex/config.toml`. Nothing else
-changes, and unmount and upgrade still work.
+To turn it off, delete the `radialrig-write` entry from all three files:
+the key in `.mcp.json` and in `.agents/mcp_config.json`, and the table in
+`.codex/config.toml`. Nothing else changes, and unmount and upgrade still
+work.
 
 ```json
 "radialrig-write": { "command": "radialrig-write", "args": [] }
@@ -200,8 +205,8 @@ Close the RadialRig app, any manage page, and any other program that
 uses RadialRig first, because they hold the files the install replaces.
 
 The servers, the validator and the catalog generator all update with
-the engine. Mounted projects need no change, because `.mcp.json` and
-`.codex/config.toml` name the command, not a version.
+the engine. Mounted projects need no change, because the files that
+register the servers name the command, not a version.
 
 **The project's files** update with `radialrig upgrade`. It compares
 each seed file with the new engine's copy, and uses the mount record to
