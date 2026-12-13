@@ -2,8 +2,9 @@
 
 **This section routes; it does not rule.** The rulebook is
 [docs/spec.md](docs/spec.md). RadialRig maintains this section between
-its fence comments; edit outside them freely. Codex reads this file
-directly, Claude Code through the `@AGENTS.md` import in `CLAUDE.md`.
+its fence comments; edit outside them freely. Codex and Antigravity read
+this file directly, Claude Code through the `@AGENTS.md` import in
+`CLAUDE.md`.
 
 ### Routing rules
 

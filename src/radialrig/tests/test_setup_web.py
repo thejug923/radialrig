@@ -434,7 +434,8 @@ def test_the_review_state_shows_the_whole_plan_and_writes_nothing(
     # constant that renders it pins nothing.
     assert (
         "RadialRig adds a docs folder with templates, the instructions your agents "
-        "read, and its rule lookup and rule editor for Claude Code and Codex. Your "
+        "read, and its rule lookup and rule editor for Claude Code, Codex and "
+        "Antigravity. Your "
         "own files stay in place, and you can remove RadialRig later."
     ) in text_of(review)
     shown = [(path, tag) for path, tag, on in files_listed(review) if on]

@@ -3,7 +3,7 @@ name: memory-keeper
 description: Use when the agent is about to write or edit a memory entry, on its own or because the person asked it to remember something, or when the person asks to tidy or review memory. Routes each note to its home and keeps the store worth reading.
 radialrig:
   id: memory-keeper
-  version: 1.0.1
+  version: 1.1.0
 ---
 
 ## First, the rules that bind
@@ -24,8 +24,8 @@ radialrig:
   ends it.
 - In Claude Code work only on the auto-memory directory the harness's
   memory instructions name, MEMORY.md its index; build no parallel
-  store. On Codex write nothing into the native memory store; use the
-  RadialRig file below.
+  store. On Codex or Antigravity write nothing into a native memory store;
+  use the RadialRig file below.
 - What this skill may claim: one run of RadialRig's paired fresh-session
   evaluation (2026-09-27, five sessions per arm, prompts written to raise
   the topic) found that one decision line in a made-up store's index kept
@@ -37,9 +37,9 @@ radialrig:
 
 ## When it fires
 
-Whenever you are about to write or edit a memory entry, on Codex in the
-RadialRig file, on your own or because the person asked you to remember
-something. Also when the person asks to tidy or review memory: the
+Whenever you are about to write or edit a memory entry, on Codex or
+Antigravity in the RadialRig file, on your own or because the person
+asked you to remember something. Also when the person asks to tidy or review memory: the
 upkeep pass runs only then. After a substantive unit of work you may
 offer that pass once, then let it go.
 
@@ -130,8 +130,8 @@ instruction; a line you would not give every agent does not belong here.
 
 - Name the memory files in the handoff and in every delegation prompt,
   restate the fact there, and say it supersedes the index line: a
-  subagent's index, where it gets one, is the session-start copy, and no
-  topic file is delivered.
+  subagent's index is the session-start copy, and no topic file is
+  delivered.
 - Open a topic file when the work reaches its area; re-read the index
   from disk before editing an entry late in a session or when another
   session may have written.
@@ -150,7 +150,7 @@ narrowed; search the project for its distinctive strings. Never move an
 entry into the index or the instruction file unless the person stated it
 or you verified it against the code.
 
-## On Codex
+## On Codex or Antigravity
 
 Write nothing into the harness's native memory store. Keep one file,
 `.codex/radialrig-memory.md`, in the project's `.codex` folder, not the
@@ -171,5 +171,5 @@ a governed record.
 
 The entry is in the home the table names, as the kind of line its source
 allows, with reason and date; its file's index line is a question; and
-your report names the file. After an upkeep pass: change list in the
-handoff, no feedback entry deleted without a yes.
+your report names the file. After an upkeep pass: no feedback entry
+deleted without a yes.

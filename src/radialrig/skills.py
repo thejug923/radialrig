@@ -70,11 +70,13 @@ _CLAUDE_CODE = Harness(
     record=".claude/radialrig-skills.json",
 )
 
-# Codex reads project skills from `.agents/skills/`;
-# Claude Code reads only `.claude/skills/`, so the two trees never meet.
+# Codex and Antigravity both read project skills from `.agents/skills/`,
+# so one row serves both and its label names both; the key stays `codex`
+# for `--harness`. Claude Code reads only `.claude/skills/`, so the two
+# trees never meet.
 _CODEX = Harness(
     name="codex",
-    label="Codex",
+    label="Codex and Antigravity",
     skills=".agents/skills",
     record=".agents/radialrig-skills.json",
 )
@@ -158,7 +160,7 @@ SKILL_CATALOG: tuple[SkillEntry, ...] = (
     ),
     SkillEntry(
         name="memory-keeper",
-        version="1.0.1",
+        version="1.1.0",
         summary="Decides where agent memory notes belong and tidies them when asked.",
         files=("SKILL.md", "scripts/audit.py"),
     ),

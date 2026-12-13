@@ -22,8 +22,8 @@ reversal more careful.
 
 One bound the record cannot recover: the fields only the original
 mount could measure (the pre-mount hash, the spliced region, an added
-trailing newline). An adopted AGENTS.md, .codex/config.toml or
-.mcp.json therefore reverses by excision or stays host-owned; the
+trailing newline). An adopted AGENTS.md, .codex/config.toml or JSON
+server file therefore reverses by excision or stays host-owned; the
 restored-to-pre-mount verb is out of reach.
 """
 
@@ -170,8 +170,10 @@ def _adopt_agents(target: Path, context: dict[str, str], rel: str = mnt.AGENTS_R
     return recorded, mnt.Disposition(rel, verb, code)
 
 
-def _adopt_mcp(target: Path):
-    rel = mnt.MCP_REL
+def _adopt_mcp(root: Path, target: Path, row: mnt.ServerFile):
+    """One JSON server file: `.mcp.json`, or `.agents/mcp_config.json`.
+    `row` gives its path, its container and the entries a mount writes."""
+    rel = row.rel
     if target.is_dir():
         return None, mnt.Disposition(rel, mnt.LEFT, mnt.LEFT_NOT_A_FILE)
     if not target.is_file():
@@ -181,34 +183,40 @@ def _adopt_mcp(target: Path):
         loaded = json.loads(raw.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None, mnt.Disposition(rel, mnt.LEFT, mnt.ADOPT_MCP_UNPARSED)
-    servers = loaded.get("mcpServers", {}) if isinstance(loaded, dict) else None
+    servers = loaded.get(row.container, {}) if isinstance(loaded, dict) else None
     if not isinstance(servers, dict):
         return None, mnt.Disposition(rel, mnt.LEFT, mnt.ADOPT_MCP_UNPARSED)
     if mnt.SERVER_KEY not in servers:
         return None, mnt.Disposition(rel, mnt.LEFT, mnt.ADOPT_MCP_NO_KEY)
-    entry = mnt._mcp_entry()
+    ours = row.entries()
+    entry = ours[mnt.SERVER_KEY]
     if servers[mnt.SERVER_KEY] == entry:
         # The keys are claimed only on the same proof every other claim
         # takes: the whole file matches a file a mount creates fresh, as
         # it stands or with CRLF read as LF. Two such files
         # exist: the one written today,
-        # holding both servers, and the one a mount wrote before the
-        # write server was registered, holding the read server alone.
+        # holding both servers, and the one holding the read server
+        # alone, which a mount wrote before the write server was
+        # registered, or an upgrade wrote where the owner had switched
+        # capture off (`omitted`, recorded again here from the file the
+        # row follows, so a later upgrade keeps the owner's choice).
         # The record claims exactly the keys the file holds, so a later
         # upgrade adds the one it lacks. A matching entry inside any
         # other file cannot be told from one the host registered itself
         # before the lost mount (the lost record would have marked that
         # host-owned), so it lands host-owned, the careful side, and
         # unmount leaves it.
-        for present in (mnt._mcp_entries(), {mnt.SERVER_KEY: entry}):
-            fresh = mnt._fresh_mcp_bytes(present)
+        for present in (ours, {mnt.SERVER_KEY: entry}):
+            fresh = mnt._fresh_mcp_bytes(present, row.container)
             if not mnt.matches_recorded(raw, mnt._sha256(fresh)):
                 continue
+            omitted = tuple(k for k in mnt._switched_off(root, row, {})
+                            if k not in present)
             recorded = mnt.WrittenFile(
                 path=rel, mode=mnt.MERGED, sha256=mnt._sha256(mnt._lf(raw)),
                 file_created=True,
-                keys=tuple(f"mcpServers.{k}" for k in present),
-                written=True, entry=entry, entries=present,
+                keys=tuple(row.label(k) for k in present),
+                written=True, entry=entry, entries=present, omitted=omitted,
             )
             return recorded, mnt.Disposition(rel, mnt.CURRENT,
                                              mnt.ADOPT_MCP_SEED_ENTRY)
@@ -292,7 +300,7 @@ def _adopt_plan(root: Path, *, scope, owner, today) -> AdoptPlan:
             else:
                 recorded, row = _adopt_agents(target, context, entry.rel)
         else:
-            recorded, row = _adopt_mcp(target)
+            recorded, row = _adopt_mcp(root, target, mnt.SERVER_FILES[entry.rel])
         if recorded is not None:
             files.append(recorded)
         rows.append(row)
@@ -314,7 +322,7 @@ def _adopt_plan(root: Path, *, scope, owner, today) -> AdoptPlan:
     # mount ran here: a row from a seeded doc file, which only a mount
     # writes, edited or not; the fenced route map in AGENTS.md, eighty
     # lines only a mount writes and which mount refuses to write twice,
-    # edited or not; or a hash-proven claim on any path. A .mcp.json key
+    # edited or not; or a hash-proven claim on any path. A server-file key
     # adopt cannot tie to a mount is none of these: a project that
     # registered the key itself and never mounted shows the same row.
     # Neither is a fenced CLAUDE.md or .codex/config.toml on its own:

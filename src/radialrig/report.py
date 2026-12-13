@@ -299,8 +299,8 @@ def conflict_reason(rel: str) -> str:
     if rel in mnt.FENCES:
         return ("this project already carries a radialrig fenced section, or "
                 "this path is one file with another seed path")
-    if rel == mnt.MCP_REL:
-        return f"this project's {mnt.MCP_REL} does not parse as a JSON object"
+    if rel in mnt.SERVER_FILES:
+        return f"this project's {rel} does not parse as a JSON object"
     return "this project already has a file at this path"
 
 

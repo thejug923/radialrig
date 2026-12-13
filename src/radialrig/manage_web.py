@@ -3170,7 +3170,11 @@ def _agents_said(act: Action) -> str:
         found = sk.harnesses(act.targets)
     except sk.SkillError:
         return mnt.one_line(act.harness)
-    return " and ".join(h.label for h in found)
+    labels = [h.label for h in found]
+    # A label may hold "and" itself (one row serves two agents); commas
+    # then set the labels apart.
+    joiner = ", " if any(" and " in label for label in labels) else " and "
+    return joiner.join(labels)
 
 
 def _skill_of(path: str) -> str:
@@ -3794,8 +3798,8 @@ _REMOVED_UPGRADE = (
     mnt.UPGRADE_ABSENT, mnt.UPGRADE_ENTRY_ABSENT, mnt.UPGRADE_ENTRY_REMOVED,
     mnt.UPGRADE_ENTRY_HELD_REMOVED)
 _OWN_UPGRADE = (
-    mnt.UPGRADE_NEW_LEFT, mnt.UPGRADE_NEW_SECTION_LEFT, mnt.UPGRADE_ENTRY_NEW_LEFT,
-    mnt.UPGRADE_MCP_HOST_OWNED)
+    mnt.UPGRADE_NEW_LEFT, mnt.UPGRADE_NEW_SECTION_LEFT, mnt.UPGRADE_NEW_ENTRIES_LEFT,
+    mnt.UPGRADE_ENTRY_NEW_LEFT, mnt.UPGRADE_MCP_HOST_OWNED)
 _UNREAD_UPGRADE = (mnt.UPGRADE_SECTION_UNREADABLE, mnt.UPGRADE_MCP_UNREADABLE)
 _FOREIGN_SKILL = (mnt.SKILL_FILE_FOREIGN, mnt.SKILL_DIR_FOREIGN)
 

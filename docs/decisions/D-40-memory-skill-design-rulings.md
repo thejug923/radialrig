@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-10-22
-last-verified: 2026-12-08
+effective: 2026-12-12
+last-verified: 2026-12-12
 supersedes: none
 replaced-by: none
 depends-on: D-30, D-36, D-37
@@ -53,10 +53,11 @@ trade-offs stated:
    correction is needed, the skill makes the suggestion in rule 2.
 4. **Store shape follows the harness.** On Claude Code the skill works
    only on the harness's native auto-memory store, the one the harness
-   loads into every session, and builds no parallel store. On Codex the
-   skill writes nothing into the harness's native memory store, which the
-   agent may not edit, and instead keeps one small RadialRig-kept,
-   project-scoped memory file that is local to the machine and ignored
+   loads into every session, and builds no parallel store. On Codex and
+   on Antigravity the skill writes nothing into a native memory store
+   (Codex's may not be edited by the agent, and Antigravity has none),
+   and instead keeps one small RadialRig-kept, project-scoped memory
+   file, the same one for both, that is local to the machine and ignored
    by git; durable notes that must reach the person go to the handoff,
    the instruction file (with consent under rule 2), or a governed
    record.
@@ -90,6 +91,13 @@ writing the native store, which fixes rule 4; running logs of work in
 progress were the most-written, least-read and most-stale entries in this
 repository's own store, which settles rule 5; and D-37 rule 2 forbids an
 unmeasured claim, which requires rule 6.
+
+On 2026-12-12 rule 4 was amended to name Antigravity beside Codex,
+under PLAN-0034.
+Antigravity reads the skill from the folder Codex reads and gives the
+agent no memory store of its own, so the owner had it plugged into the
+file the skill already kept for Codex rather than given a store of its
+own.
 
 ## Consequences
 

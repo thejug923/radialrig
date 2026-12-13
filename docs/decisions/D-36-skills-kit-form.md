@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-10-02
-last-verified: 2026-12-08
+effective: 2026-12-12
+last-verified: 2026-12-12
 supersedes: none
 replaced-by: none
 depends-on: D-34, D-35
@@ -29,7 +29,8 @@ land?
 Ruled by the owner on 2026-08-18; rule 3 amended on the owner's
 direction on 2026-09-08; rule 1 amended on 2026-09-22 to follow D-34
 rule 3 as the owner clarified it; rule 2 amended on the owner's ruling
-of 2026-10-02:
+of 2026-10-02; rule 3 amended on 2026-12-12, when Antigravity joined the
+folder Codex reads:
 
 1. **The skills kit ships in the same package and through the same
    install surfaces** as the docs kit. The CLI and the guided page
@@ -44,17 +45,18 @@ of 2026-10-02:
    project already has with all its files in place and none edited.
    It never adds a skill, never puts back one whose files were
    removed, and never writes a file the person edited.
-3. **An installed skill lands where its agent reads it, and each agent
-   is its own path.** The target is data behind a harness-to-path map
-   with one row per agent — Claude Code at `.claude/skills/<name>/`,
-   Codex at `.agents/skills/<name>/` — and each row carries the plain
-   label the surfaces show; the engine itself stays harness-agnostic
-   (D-34 rule 2 applies unchanged). The guided page and the app offer
-   the skills as one list per agent, and a press there acts on the one
-   agent its list names, for one skill or for every skill; the command
-   line acts on every agent unless `--harness` names one. A skill
-   installed for one agent and not another is a state a person chose,
-   not a fault, and no surface reports it as one.
+3. **An installed skill lands where its agent reads it, and each skills
+   folder is its own path.** The target is data behind a harness-to-path
+   map with one row per skills folder — Claude Code at
+   `.claude/skills/<name>/`, and Codex and Antigravity, which read the
+   same folder, at `.agents/skills/<name>/` — and each row carries the
+   plain label the surfaces show; the engine itself stays
+   harness-agnostic (D-34 rule 2 applies unchanged). The guided page and
+   the app offer the skills as one list per row, and a press there acts
+   on the row its list names, for one skill or for every skill; the
+   command line acts on every row unless `--harness` names one. A skill
+   installed for one row and not another is a state a person chose, not
+   a fault, and no surface reports it as one.
 4. **Installed skills are tracked with content hashes.** A skill the
    user edited is never silently overwritten or removed — the docs
    kit's edit-detection ethic applies to the skills kit unchanged.
@@ -93,6 +95,12 @@ skills, and it did not. A skill the project already has is a choice
 the person made, so bringing it to the packaged version keeps that
 choice; adding one, or putting back one they removed, would make a
 choice for them.
+
+The 2026-12-12 amendment followed
+PLAN-0034.
+Antigravity reads project skills from `.agents/skills/`, the folder Codex
+reads, so the two share one row rather than two rows writing the same
+files, and the owner chose the label "Codex and Antigravity" for it.
 
 ## Consequences
 
