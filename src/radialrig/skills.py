@@ -142,8 +142,8 @@ SKILL_CATALOG: tuple[SkillEntry, ...] = (
     ),
     SkillEntry(
         name="plan-review",
-        version="3.1.0",
-        summary="Checks a plan for missing pieces and stops after two rounds.",
+        version="3.2.0",
+        summary="Keeps a review to its scope and stops after two rounds.",
         files=("SKILL.md",),
     ),
     SkillEntry(

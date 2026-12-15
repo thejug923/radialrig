@@ -20,6 +20,12 @@ Four properties this module owns:
      type system carries constraint 1 rather than a check
      (D-06, docs/decisions/D-06-stable-identifiers.md).
 
+One write is the transaction's own: a Move repoints the links that files
+already under `docs/archive/` hold to its source, so a retirement does
+not break its own history entries (D-18 constraint 5). That rewrite
+changes link targets and nothing else, and it is the one write over an
+archive file the transaction allows.
+
 No function here runs git except through validate_docs.git_head_baseline,
 which reads and never writes. Committing is the reviewer's (constraint 4).
 """
@@ -27,6 +33,7 @@ which reads and never writes. Committing is the reviewer's (constraint 4).
 from __future__ import annotations
 
 import datetime as dt
+import posixpath
 import re
 import shutil
 import tempfile
@@ -35,7 +42,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from radialrig.doc_core import read_governed
+from radialrig.doc_core import _FENCE_RE, _SPAN_RE, LINK_RE, read_governed
 from radialrig.validate_docs import BaselineUnavailable, git_head_baseline, validate
 
 DOCS = "docs"
@@ -151,22 +158,26 @@ def _check_paths(root: Path, ops: Sequence[Op]) -> str | None:
 
 
 def _archive_overwrite(
-    root: Path, baseline: dict[str, dict[str, str]], ops: Sequence[Op]
+    root: Path,
+    baseline: dict[str, dict[str, str]],
+    ops: Sequence[Op],
+    relinked: frozenset[str] = frozenset(),
 ) -> str | None:
     """The complaint for a change that would write over a file under
     `docs/archive/`, or None.
 
-    No rule and no verb rewrites a file there: SPEC-1 sections 8.1 to 8.3
-    each put a new file into the archive. A Write's path or a Move's
-    destination that names a file on disk whose bytes decode, or a key
-    git HEAD carries, is refused before anything is staged, so an
-    uncommitted entry is never replaced with no git copy to restore. A
-    file there that does not decode holds no record a reader can see; a
-    write at its path is its repair, and stays open.
+    No verb rewrites a file there: SPEC-1 sections 8.1 to 8.3 each put a
+    new file into the archive. A Write's path or a Move's destination
+    that names a file on disk whose bytes decode, or a key git HEAD
+    carries, is refused before anything is staged, so an uncommitted
+    entry is never replaced with no git copy to restore. A file there
+    that does not decode holds no record a reader can see; a write at its
+    path is its repair, and stays open. The one exception is `relinked`:
+    the paths _relink_ops rewrote, whose only change is a link target.
     """
     for op in ops:
         rel = op.path if isinstance(op, Write) else op.dst
-        if not rel.startswith(ARCHIVE):
+        if not rel.startswith(ARCHIVE) or rel in relinked:
             continue
         live = root / rel
         if live.is_file():
@@ -186,6 +197,93 @@ def _archive_overwrite(
             "by a direct edit under SPEC-1 section 8."
         )
     return None
+
+
+def _blank_code(text: str) -> str:
+    """`text` with fenced blocks and inline code spans blanked, its length kept.
+
+    `strip_code` removes them, and C4 reads what is left. Blanking finds
+    the same links at their own offsets in the file, so a rewrite can
+    replace a target and keep every other byte.
+    """
+    def blank(m: re.Match) -> str:
+        return re.sub(r"[^\n]", " ", m.group())
+
+    return _SPAN_RE.sub(blank, _FENCE_RE.sub(blank, text))
+
+
+def _relinked(rel: str, raw: str, moves: dict[str, str]) -> str:
+    """`raw`, the file at `rel` as it sits on disk, with each link into a
+    key of `moves` pointing at that key's value. A fragment and every other
+    character stay, line endings included.
+
+    A target is read as C4 reads it: in the text `read_governed` returns,
+    whose line endings are LF, the part before `#`, stripped, and taken
+    relative to the file's folder. Each target found there is replaced at
+    its own place in `raw`, so a CRLF file stays CRLF.
+    """
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    base = posixpath.dirname(rel)
+    spans: list[tuple[int, int, str]] = []
+    for m in LINK_RE.finditer(_blank_code(text)):
+        start, end = m.span(1)
+        path = text[start:end].split("#")[0]
+        target = path.strip()
+        if not target or "\\" in target or ":" in target or target.startswith("/"):
+            continue
+        dst = moves.get(posixpath.normpath(posixpath.join(base, target)))
+        if dst is None:
+            continue
+        at = start + path.index(target)
+        # Both rooted, so relpath never reads the working folder.
+        spans.append((at, at + len(target), posixpath.relpath("/" + dst, "/" + base)))
+    if not spans:
+        return raw
+    # The offset in `raw` of each character of `text`, and of its end.
+    where: list[int] = []
+    i = 0
+    while i < len(raw):
+        where.append(i)
+        i += 2 if raw.startswith("\r\n", i) else 1
+    where.append(len(raw))
+    parts: list[str] = []
+    last = 0
+    for start, end, new in spans:
+        parts += [raw[last:where[start]], new]
+        last = where[end]
+    return "".join(parts) + raw[last:]
+
+
+def _relink_ops(root: Path, ops: Sequence[Op]) -> list[Write]:
+    """A Write for each file already under `docs/archive/` that links to a
+    Move's source, with those links pointing at the Move's destination.
+
+    A retirement moves a record into the archive, and its history entries,
+    or any archived file, may link to the path it leaves. Without this
+    each such link fails C4 and the move is rejected, and no verb could
+    repair an archive file first. A file another operation writes, or one
+    whose bytes do not decode, is left to that operation and to C4.
+    """
+    moves = {op.src: op.dst for op in ops if isinstance(op, Move)}
+    archive = root / ARCHIVE
+    if not moves or not archive.is_dir():
+        return []
+    taken = set(targets(ops)) | set(moves)
+    out: list[Write] = []
+    for path in sorted(archive.rglob("*.md")):
+        rel = path.relative_to(root).as_posix()
+        if rel in taken or not path.is_file():
+            continue
+        try:
+            # The bytes as they are: `read_governed` would turn CRLF into
+            # LF, and the rewrite would then change every line ending.
+            raw = path.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        new = _relinked(rel, raw, moves)
+        if new != raw:
+            out.append(Write(rel, new))
+    return out
 
 
 # --- Applying ----------------------------------------------------------
@@ -313,12 +411,15 @@ def apply_change(
     """Validate `ops` on a copy of the corpus, then land all of them or none.
 
     Returns Applied, Rejected or TxnError (SPEC-3 section 7). A Rejected
-    or TxnError result has written nothing.
+    or TxnError result has written nothing. The archive files a Move
+    relinks are among the paths either result names.
     """
     root = Path(root).resolve()
     complaint = _check_paths(root, ops)
     if complaint:
         return TxnError(message=complaint)
+    relinks = _relink_ops(root, ops)
+    ops = [*ops, *relinks]
 
     try:
         baseline = git_head_baseline(root)
@@ -329,7 +430,9 @@ def apply_change(
                 "C1-C7 on the copy"
             )
         )
-    complaint = _archive_overwrite(root, baseline, ops)
+    complaint = _archive_overwrite(
+        root, baseline, ops, frozenset(w.path for w in relinks),
+    )
     if complaint:
         return TxnError(message=complaint)
 

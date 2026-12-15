@@ -715,7 +715,8 @@ def retire_ruling(
     successor {path, text}: the new record taking the question (8.3),
     under an id no file holds on any branch. Both files land together or
     neither does. propagate, unchanged: its dependents, as amend_ruling
-    takes them.
+    takes them. Links to its old path in archived files are repointed
+    for you, and named in paths.
     """
     records = load_records(ROOT)
     record = _live_record(id, records)

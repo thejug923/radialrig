@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-11-13
-last-verified: 2026-12-12
+effective: 2026-12-14
+last-verified: 2026-12-14
 supersedes: none
 replaced-by: none
 depends-on: D-03, D-05, D-06, D-13, D-35
@@ -46,14 +46,19 @@ must:
    may make are named in SPEC-3 section 1. A person approves the ruling
    and a person commits; an agent reads the diff
    (D-35 commitment 2).
-5. Take the **whole file text from the caller**, except two values the
-   tool writes itself: the archive entry's `last-verified` (constraint
-   9), and the `last-verified` of a dependent the caller read and left
-   unchanged. The caller names such a dependent by path alone, and the
-   tool sets that one line to the review date and changes no other line
-   in the file. Otherwise the tool validates and rejects; it never
-   authors, rewrites, or repairs a body. Frontmatter, the head-of-file
-   line ([D-03](D-03-head-of-file-status.md)), and the archive voice line
+5. Take the **whole file text from the caller**, except three things
+   the tool writes itself. The first is the archive entry's
+   `last-verified` (constraint 9). The second is the `last-verified` of
+   a dependent the caller read and left unchanged: the caller names such
+   a dependent by path alone, and the tool sets that one line to the
+   review date and changes no other line in the file. The third is a
+   link target: when `retire_ruling` moves a record into
+   `docs/archive/`, each link to the record's old path in a file already
+   there points at its new path instead, no other byte of that file
+   changes, and the result names the file. Otherwise the tool validates
+   and rejects; it never authors, rewrites, or repairs a body.
+   Frontmatter, the head-of-file line
+   ([D-03](D-03-head-of-file-status.md)), and the archive voice line
    ([D-05](D-05-past-tense-archive.md)) are the caller's to get right and
    the gate's to enforce.
 6. Live in a **second MCP server, registered at mount beside the
@@ -118,6 +123,18 @@ gave the dependents as its reason. Naming an unchanged dependent by path keeps
 the completeness check and drops the copying, and the one line the tool
 writes is the stamp SPEC-1 section 8.5 already asks for
 (`reports/mcp-usage-2026-11/FINDINGS.md`, section 1).
+
+**Constraint 5's third exception came from use too.** On 2026-12-14 the
+only retirement through the verb in the owner's Claude Code session logs
+was rejected, because three history entries linked to the record's live
+path and the move broke each link. No verb could repair a file under
+`docs/archive/` first, so the agent edited the three by hand. That day,
+103 of the 146 in-force records in the ten mounted projects on the
+owner's PC had an archived file linking to them. The rewrite changes
+only a link the move itself broke, so no archived position changes; the
+owner chose it over having the caller send each history entry whole,
+the copying issue #98 was about, and over letting C4 accept a link
+that leads nowhere (issue #99, PLAN-0036).
 
 One known risk. A write server pointed at another corpus through
 `RADIALRIG_DOCS_ROOT` writes to that corpus. Until 2026-09-04
