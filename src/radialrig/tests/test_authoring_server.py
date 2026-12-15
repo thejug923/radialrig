@@ -1088,6 +1088,32 @@ def test_retire_with_a_successor_lands_both(corpus):
     assert isolation(corpus) == before
 
 
+def test_a_retirement_repoints_its_history_entries_and_names_them(corpus):
+    # Issue #99: a record that was ever amended has history entries whose
+    # head links to its live path (SPEC-1 8.1 step 3). Retiring it broke
+    # each link, the gate rejected the call, and the only way through was
+    # a hand edit of the archive. The verb now lands in one call, repoints
+    # the links to the archived record, and names each rewritten entry in
+    # its result, so the person sees them in the diff.
+    entry = "docs/archive/D-90-history-2026-07.md"
+    head = "\nThis archived the position [D-90](../decisions/D-90-test.md) held.\n"
+    write(corpus, entry, archived_text("D-90-history-2026-07") + head)
+    git(corpus, "add", "-A")
+    git(corpus, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "history")
+    before = isolation(corpus)
+
+    out = a.retire_ruling(
+        id="D-90", text=archived_text("D-90"), summary=S, propagate=[dep_entry()],
+    )
+    assert out["kind"] == "applied", out
+    assert entry in out["paths"]
+    assert read(corpus, entry) == archived_text("D-90-history-2026-07") + head.replace(
+        "../decisions/D-90-test.md", "D-90-test.md"
+    )
+    assert fm(corpus, "docs/archive/D-90-test.md")["status"] == "archived"
+    assert isolation(corpus) == before
+
+
 def test_a_successor_may_not_reuse_the_id(corpus):
     out = a.retire_ruling(
         id="D-90",

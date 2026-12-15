@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-12-03
-last-verified: 2026-12-12
+effective: 2026-12-14
+last-verified: 2026-12-14
 supersedes: none
 replaced-by: none
 depends-on: D-06, D-09, D-18, D-19, D-21, D-22, D-23, D-35, SPEC-2
@@ -46,9 +46,10 @@ what it adds.
 1. **The caller writes the text.** Every verb takes whole file text and
    validates it. No verb authors, rewrites, reformats or repairs a body,
    and no verb fills in a field the caller left wrong (D-18 constraint
-   5). Two values are the verb's to write: the archive entry's
-   `last-verified` (section 4.1), and the `last-verified` of a dependent
-   the caller names as read and unchanged (section 4.3).
+   5). Three things are the verb's to write: the archive entry's
+   `last-verified` (section 4.1), the `last-verified` of a dependent
+   the caller names as read and unchanged (section 4.3), and the target
+   of a link a retirement breaks in an archived file (section 5).
 2. **Validate on a copy, then write.** The verb materializes the proposed
    file set on a temporary copy of the corpus and runs C1–C7 against the
    result. The working tree is touched only after the gate passes
@@ -217,6 +218,16 @@ section 6 sets for a proposal, and requires the retired record's
 `replaced-by` to name it. The two files land together or not at
 all: a half-written 8.3 is the contradictory state
 [D-09](decisions/D-09-conflict-stop-rule.md) stops on.
+
+**Links to the record's old path are repointed** (D-18 constraint 5).
+A record's history entries usually link to its live path from the head
+paragraph SPEC-1 8.1 step 3 asks for, and the move breaks each link. So
+in the same change the verb points every link to the old path, in a
+file already under `docs/archive/`, at the record's new path. It reads
+a link as C4 does, leaves one inside code as it is, keeps any `#`
+fragment, and changes no other byte of the file. `paths` names each
+file it rewrote. A file the call itself writes, or one whose bytes do
+not decode, is not rewritten.
 
 Choosing between 8.1 and 8.3 is the caller's, under the test
 [SPEC-1](spec.md) section 8.3 states. If the change is an 8.1 it belongs

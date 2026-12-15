@@ -912,3 +912,108 @@ def test_a_move_rekeys_only_the_line_the_moved_record_owns(corpus):
     )
     assert out.kind == "applied", out
     assert out.inherited == (line,)
+
+
+# --- A move repoints the archive's links to its source (issue #99) -------
+
+def test_a_move_repoints_the_links_archived_files_hold_to_its_source(corpus):
+    # Issue #99: a retirement moves its record into the archive under its
+    # own filename, and its history entries link to the path it leaves, so
+    # each such link failed C4 and the retirement was rejected. No verb
+    # could repair an archive file first. The transaction now repoints
+    # those links itself, in the same change, and keeps every other byte:
+    # a fragment, the spacing inside the parentheses, an example in code,
+    # and a link to any other file.
+    src, dst = "docs/decisions/D-90-test.md", "docs/archive/D-90-test.md"
+    entry = "docs/archive/D-90-history-2026-07.md"
+    nested = "docs/archive/old/D-80-history-2026-06.md"
+    other = "docs/archive/D-81-history-2026-07.md"
+
+    def links(up: str) -> str:
+        return (
+            f"\nThis entry kept [D-90]({up}decisions/D-90-test.md)'s past position;\n"
+            f"see its [ruling]( {up}decisions/D-90-test.md#ruling ).\n"
+            f"An example stays: `[D-90]({up}decisions/D-90-test.md)`.\n"
+            f"\n```\n[D-90]({up}decisions/D-90-test.md)\n```\n"
+            "Beside it: [D-81](D-81-history-2026-07.md).\n"
+        )
+
+    texts = {
+        entry: archived("D-90-history-2026-07") + links("../"),
+        nested: archived("D-80-history-2026-06") + links("../../").replace(
+            "(D-81-history", "(../D-81-history"),
+        other: archived("D-81-history-2026-07") + "\nNothing here links to D-90.\n",
+    }
+    for rel, text in texts.items():
+        (corpus / rel).parent.mkdir(parents=True, exist_ok=True)
+        (corpus / rel).write_text(text, encoding="utf-8", newline="\n")
+    commit(corpus, "history entries that link to D-90's live path")
+
+    out = t.apply_change(corpus, [t.Move(src, dst, archived())], today=TODAY)
+
+    assert out.kind == "applied", out
+    assert set(out.paths) == {dst, entry, nested}
+    assert not (corpus / src).exists()
+    read = lambda rel: (corpus / rel).read_text(encoding="utf-8")
+    assert read(entry) == texts[entry].replace(
+        "[D-90](../decisions/D-90-test.md)'s", "[D-90](D-90-test.md)'s"
+    ).replace("( ../decisions/D-90-test.md#ruling )", "( D-90-test.md#ruling )")
+    assert read(nested) == texts[nested].replace(
+        "[D-90](../../decisions/D-90-test.md)'s", "[D-90](../D-90-test.md)'s"
+    ).replace("( ../../decisions/D-90-test.md#ruling )", "( ../D-90-test.md#ruling )")
+    assert read(other) == texts[other]
+    assert t.validate(corpus, TODAY, baseline={}) == []
+
+
+def test_a_move_does_not_open_the_archive_to_a_callers_own_write(corpus):
+    # The repoint is the only write over an archive file the transaction
+    # allows. A file a caller's own operation writes is left to that
+    # operation, so a caller's rewrite of a history entry is still refused,
+    # even in the change whose move would have repointed it.
+    src, dst = "docs/decisions/D-90-test.md", "docs/archive/D-90-test.md"
+    entry = "docs/archive/D-90-history-2026-07.md"
+    (corpus / entry).write_text(
+        archived("D-90-history-2026-07") + "\n[D-90](../decisions/D-90-test.md)\n",
+        encoding="utf-8", newline="\n",
+    )
+    commit(corpus, "a history entry that links to D-90's live path")
+    before = blobs(corpus)
+
+    out = t.apply_change(
+        corpus,
+        [
+            t.Move(src, dst, archived()),
+            t.Write(entry, archived("D-90-history-2026-07") + "\n[D-90](D-90-test.md)\n"),
+        ],
+        today=TODAY,
+    )
+    assert out.kind == "error", out
+    assert entry in out.message and "docs/archive/" in out.message
+    assert blobs(corpus) == before, "a refused change moved a byte"
+
+
+def test_a_repoint_keeps_the_file_s_own_line_endings(corpus):
+    # PLAN-0036 phase 1 review: the repoint read the file through
+    # read_governed, which turns CRLF into LF, and wrote it back, so every
+    # line of a CRLF history entry changed with the one link. The repoint
+    # now works on the bytes as they are, and a CRLF or mixed file keeps
+    # each of its line endings.
+    src, dst = "docs/decisions/D-90-test.md", "docs/archive/D-90-test.md"
+    entry = "docs/archive/D-90-history-2026-07.md"
+    lines = archived("D-90-history-2026-07").split("\n") + [
+        "Kept [D-90](../decisions/D-90-test.md)'s position.",
+        "```",
+        "[D-90](../decisions/D-90-test.md)",
+        "```",
+        "",
+    ]
+    raw = "\r\n".join(lines[:-3]) + "\n" + "\r\n".join(lines[-3:])
+    (corpus / entry).write_bytes(raw.encode("utf-8"))
+    commit(corpus, "a CRLF history entry with one lone LF")
+
+    out = t.apply_change(corpus, [t.Move(src, dst, archived())], today=TODAY)
+
+    assert out.kind == "applied", out
+    assert entry in out.paths
+    want = raw.replace("[D-90](../decisions/D-90-test.md)'s", "[D-90](D-90-test.md)'s")
+    assert (corpus / entry).read_bytes() == want.encode("utf-8")

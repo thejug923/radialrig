@@ -461,7 +461,7 @@ def test_the_skill_stays_inside_the_pinned_budget(skills_dir, skill):
 # Each mediated skill, carrying the version its last change earned under
 # D-37: a rewrite bumps the major.
 PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
-    ("plan-review", "3.1.0"),
+    ("plan-review", "3.2.0"),
     ("promotion-gate", "3.1.0"),
     ("toolkit-standards", "4.0.0"),
     ("memory-keeper", "1.1.0"),
@@ -573,13 +573,24 @@ PLAN_HOLDS_EACH_PRESCRIPTION = (
     "is filed as ungraded",
     "or a call with a recommendation, never a rewrite",
 )
+# PLAN-0035: the skill covers any review, files only the leftovers worth
+# doing, keeps nits out of the backlog, and yields to a project's own
+# rule on review scope.
+PLAN_FILES_ONLY_WHAT_IS_WORTH_DOING = (
+    "a code change or commit",
+    "goes into `backlog/` at the project's root",
+    "Nits, wording slips, and notes on test coverage stay in the review's "
+    "record, one line each, and are not filed",
+    "follow that rule where it differs from this skill",
+)
 
 
 def test_the_plan_skill_states_its_scope_holds_each_prescription_and_stops_after_two_rounds(
     skills_dir,
 ):
     body = flowed(document(skills_dir, PLAN_SKILL))
-    says = PLAN_SCOPED_RULES + PLAN_HOLDS_EACH_PRESCRIPTION
+    says = (PLAN_SCOPED_RULES + PLAN_HOLDS_EACH_PRESCRIPTION
+            + PLAN_FILES_ONLY_WHAT_IS_WORTH_DOING)
     assert unmet(body, says, PLAN_OPEN_ENDED_RULES) == []
 
 

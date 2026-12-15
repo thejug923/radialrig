@@ -19,6 +19,9 @@ research-staging/** text eol=lf
 # The deb maintainer scripts run under dpkg's /bin/sh: a CRLF first
 # line reads as a bad interpreter and the package fails to remove.
 app/src-tauri/installer/deb/** text eol=lf
+# `cargo tauri build` rewrites Cargo.toml with LF endings, which left a
+# CRLF checkout looking modified after every release build (issue #92).
+app/src-tauri/Cargo.toml text eol=lf
 # The rules above mark everything under data/ as text. The web assets
 # PLAN-0005 Phase 4 ships include a woff2 and the favicon raster set:
 # those are byte streams that happen to contain 0x0D, and eol
