@@ -311,7 +311,8 @@ def _adopt_plan(root: Path, *, scope, owner, today) -> AdoptPlan:
     # plan whose every claim is empty-for-empty records none of them.
     empty_rels = {e.rel for e in mnt.SEED_FILES
                   if e.mode == mnt.CREATED and not e.source}
-    claimed_rels = {d.path for d in rows if d.verb == mnt.CURRENT}
+    claimed_rels = {d.path for d in rows
+                    if d.verb == mnt.CURRENT and d.code != mnt.HOST_HOLDS}
     if claimed_rels and claimed_rels <= empty_rels:
         files = [f for f in files if f.path not in claimed_rels]
         rows = [mnt.Disposition(d.path, mnt.LEFT, mnt.ADOPT_EMPTY_UNPROVEN)
@@ -353,6 +354,23 @@ def _adopt_plan(root: Path, *, scope, owner, today) -> AdoptPlan:
         files=tuple(sorted(files, key=lambda f: f.path)), dirs=dirs,
         dispositions=tuple(sorted(rows, key=lambda d: d.path)),
     )
+
+
+def unrecorded(root: Path) -> AdoptPlan | None:
+    """What an adopt would record here, where this folder holds RadialRig
+    without its mount record; None where it does not. Never raises.
+
+    A project cloned without its record and one whose record was lost
+    both read so, and so does nothing else: the record adopt would write
+    has to prove at least one path as the seed's own. A folder with files
+    of its own at the seed's paths proves none, and neither does a
+    project this computer unmounted that kept its edited files.
+    """
+    try:
+        plan = adopt_plan(Path(root))
+    except (mnt.MountError, OSError):
+        return None
+    return plan if plan.files and plan.claimed else None
 
 
 def _record_bytes(plan: AdoptPlan) -> bytes:

@@ -832,24 +832,294 @@ def test_the_record_holds_no_bytes_the_client_wrote(project, env, command):
     assert b"HOSTSECRET" not in cn.record_path(project).read_bytes()
 
 
-def test_the_record_refuses_a_path_outside_the_known_locations(
-    project, env, command, capsys,
+# A path no location in the client table produces, as the other operating
+# system spells one: each is another computer's on either of the two.
+FOREIGN = (
+    "C:/Users/someone/AppData/Roaming/Claude/claude_desktop_config.json",
+    "/home/someone/.config/Claude/claude_desktop_config.json",
+    "C:/Windows/System32/drivers/etc/hosts",
+)
+
+
+def made_elsewhere(project: Path, *paths) -> dict:
+    """This project's record, naming other settings paths than its own."""
+    body = record_of(project)
+    body["copies"] = [{**body["copies"][0], "path": str(path)} for path in paths]
+    rewrite_record(project, body)
+    return body
+
+
+@pytest.mark.parametrize("path", [*FOREIGN, None])
+def test_nothing_is_done_at_a_path_outside_the_known_locations(
+    project, env, command, capsys, tmp_path, path,
 ):
+    """A record naming one was made on another computer. An unconnect takes
+    the record out as a file, and neither this computer's settings nor
+    whatever stands at the path is touched. The last case names a file
+    that stands here and holds the very entries the record claims."""
     config = roaming_config(env)
     config.write_bytes(CONFIG_HOSTS["indent2"])
     cn.connect(project, env=env, today=CONNECT_DAY)
     settled = config.read_bytes()
+    decoy = tmp_path / "another" / "Claude" / "claude_desktop_config.json"
+    decoy.parent.mkdir(parents=True)
+    decoy.write_bytes(settled)
+    made_elsewhere(project, path or decoy.as_posix())
+    assert not cn.is_connected(project)
 
+    code, out, err = run(capsys, "unconnect", CLIENT, str(project), "--dry-run")
+    assert (code, err) == (0, "")
+    assert cn.record_path(project).is_file()
+    code, out, err = run(capsys, "unconnect", CLIENT, str(project))
+    assert (code, err) == (0, "")
+    assert report.CONNECT_ELSEWHERE_TAIL in out
+    assert cn.client_for(CLIENT).restart not in out, "nothing changed to restart for"
+    assert config.read_bytes() == settled
+    assert decoy.read_bytes() == settled
+    assert not cn.record_path(project).exists()
+
+
+def test_a_record_naming_one_known_path_and_one_other_is_another_computers(
+    project, both, command,
+):
+    """One path this computer doesn't produce is enough: the record was
+    not made here, so nothing it says is acted on."""
+    roaming_config(both).write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=both, today=CONNECT_DAY)
+    before = (roaming_config(both).read_bytes(), store_config(both).read_bytes())
+    made_elsewhere(project, roaming_config(both).as_posix(), FOREIGN[0])
+    plan = cn.unconnect(project, env=both)
+    assert plan.elsewhere and plan.writes == () and plan.removals == ()
+    assert (roaming_config(both).read_bytes(), store_config(both).read_bytes()) == before
+
+
+def test_a_connect_replaces_a_record_another_computer_made(project, env, command):
+    """Nothing the old record says travels into the new one: not its
+    folder note, and not its ignore-file note, though the ignore file came
+    along and stands."""
+    config = roaming_config(env)
+    config.write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    cn.unconnect(project, env=env)
+    cn.connect(project, env=env, today=CONNECT_DAY)
     body = record_of(project)
-    body["copies"][0]["path"] = "C:/Windows/System32/drivers/etc/hosts"
+    assert body["dir_created"] is True and body["ignore_created"] is True
+    made_elsewhere(project, FOREIGN[0])
+    config.write_bytes(CONFIG_HOSTS["indent2"])
+
+    result = cn.connect(project, env=env, today=CONNECT_DAY)
+    assert not result.current and not result.record_created
+    body = record_of(project)
+    assert [c["path"] for c in body["copies"]] == [config.as_posix()]
+    assert body["dir_created"] is False and body["ignore_created"] is False
+    assert set(body["entries"]) <= set(servers(config))
+    assert cn.unconnect(project, env=env).complete
+    assert config.read_bytes() == CONFIG_HOSTS["indent2"]
+    assert cn.ignore_path(project).read_bytes() == cn.IGNORE_BYTES
+
+
+def test_replacing_another_computers_record_writes_the_ignore_file_where_there_is_none(
+    project, env, command,
+):
+    roaming_config(env).write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    made_elsewhere(project, FOREIGN[0])
+    cn.ignore_path(project).unlink()
+    roaming_config(env).write_bytes(CONFIG_HOSTS["indent2"])
+
+    result = cn.connect(project, env=env, today=CONNECT_DAY)
+    assert marks(result)[cn.IGNORE_REL] == (mnt.CREATED, mnt.CONNECT_IGNORE_WRITTEN)
+    assert cn.ignore_path(project).read_bytes() == cn.IGNORE_BYTES
+    assert record_of(project)["ignore_created"] is True
+
+
+@pytest.mark.parametrize("claimed", [True, False])
+def test_removing_another_computers_record_takes_the_ignore_file_it_claims(
+    project, env, command, claimed,
+):
+    """The ignore file came along with the record that says a connect made
+    it, so the two go together. One the record doesn't claim stays."""
+    roaming_config(env).write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    made_elsewhere(project, FOREIGN[0])
+    body = record_of(project)
+    assert body["ignore_created"] is True
+    body["ignore_created"] = claimed
     rewrite_record(project, body)
 
+    plan = cn.unconnect(project, env=env)
+    assert plan.elsewhere and plan.ignore_created is claimed
+    assert cn.ignore_path(project).exists() is not claimed
+    assert not cn.record_path(project).exists()
+
+
+@pytest.mark.parametrize("linked", ["folder", "file"])
+def test_settings_reached_through_a_link_are_this_computers_own(
+    project, env, command, tmp_path, linked,
+):
+    """A settings folder or file that is itself a link, as a tool that
+    keeps settings in git leaves them. The record names the file the link
+    leads to, and it is still this computer's record: listed as connected,
+    and an unconnect takes the entries back out."""
+    config = roaming_config(env)
+    kept = tmp_path / "dotfiles" / "Claude"
+    kept.mkdir(parents=True)
+    target = kept / config.name
+    target.write_bytes(CONFIG_HOSTS["indent2"])
+    link, leads_to = (config.parent, kept) if linked == "folder" else (config, target)
+    if linked == "folder":
+        link.rmdir()
+    try:
+        link.symlink_to(leads_to, target_is_directory=linked == "folder")
+    except OSError as exc:
+        pytest.skip(f"this machine makes no links: {exc}")
+
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    assert [c["path"] for c in record_of(project)["copies"]] == [target.as_posix()]
+    assert cn.is_connected(project)
+    assert ro.verify(project).connected == CLIENT
+    plan = cn.unconnect(project, env=env)
+    assert not plan.elsewhere and plan.complete
+    assert target.read_bytes() == CONFIG_HOSTS["indent2"]
+
+
+# --- the ignore file a connect leaves beside its record ---------------
+
+def test_a_connect_keeps_its_record_out_of_git_and_unconnect_takes_that_back(
+    project, env, command,
+):
+    roaming_config(env).write_bytes(CONFIG_HOSTS["indent2"])
+    subprocess.run(["git", "init", "-q", "."], cwd=project, check=True)
+    mnt.mount(project, today=MOUNT_DAY)
+    before = tree(project)
+    planned = cn.connect_plan(project, env=env, today=CONNECT_DAY)
+    assert not cn.ignore_path(project).exists()
+
+    result = cn.connect(project, env=env, today=CONNECT_DAY)
+    assert marks(result) == marks(planned)
+    assert marks(result)[cn.IGNORE_REL] == (mnt.CREATED, mnt.CONNECT_IGNORE_WRITTEN)
+    assert cn.ignore_path(project).read_bytes() == b"connect.json\n"
+    listed = subprocess.run(
+        ["git", "status", "--porcelain", "-uall", ".radialrig"], cwd=project,
+        check=True, capture_output=True, text=True).stdout.splitlines()
+    assert listed == ["?? .radialrig/.gitignore", "?? .radialrig/mount.json"]
+
+    plan = cn.unconnect(project, env=env)
+    assert marks(plan)[cn.IGNORE_REL] == (mnt.REMOVED, mnt.CONNECT_IGNORE_DROPPED)
+    assert plan.complete and plan.removed == 1
+    assert tree(project) == before
+
+
+@pytest.mark.parametrize("theirs", [b"*\n", cn.IGNORE_BYTES])
+def test_an_ignore_file_the_connect_did_not_make_stays(
+    project, env, command, capsys, monkeypatch, tmp_path, theirs,
+):
+    """Neither written over nor taken out, the same bytes included, and
+    the connect then says the git line as it did before."""
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    subprocess.run(["git", "init", "-q", "."], cwd=project, check=True)
+    cn.ignore_path(project).parent.mkdir()
+    cn.ignore_path(project).write_bytes(theirs)
+    code, out, _ = run(capsys, "connect", CLIENT, str(project))
+    assert code == 0 and report.CONNECT_GIT_LINE in out
+    assert record_of(project)["ignore_created"] is False
+    assert run(capsys, "unconnect", CLIENT, str(project))[0] == 0
+    assert cn.ignore_path(project).read_bytes() == theirs
+
+
+def test_an_ignore_file_changed_since_the_connect_stays(project, env, command, capsys):
+    """And the report says it stayed, rather than that nothing was left."""
+    roaming_config(env).write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    cn.ignore_path(project).write_bytes(cn.IGNORE_BYTES + b"notes.txt\n")
+    plan = cn.unconnect_plan(project, env=env)
+    assert cn.IGNORE_REL not in marks(plan) and plan.complete
     code, out, err = run(capsys, "unconnect", CLIENT, str(project))
-    assert code == 1
-    assert out == ""
-    assert "nothing was changed" in err
-    assert config.read_bytes() == settled
-    assert cn.record_path(project).is_file()
+    assert (code, err) == (0, "")
+    assert report.CONNECT_CLEAN_TAIL not in out
+    assert report.CONNECT_IGNORE_LEFT_TAIL in out
+    assert cn.ignore_path(project).read_bytes() == cn.IGNORE_BYTES + b"notes.txt\n"
+    assert not cn.record_path(project).exists()
+
+
+def test_an_ignore_file_taken_out_since_the_connect_is_not_called_left(
+    project, env, command, capsys,
+):
+    roaming_config(env).write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    cn.ignore_path(project).unlink()
+    code, out, err = run(capsys, "unconnect", CLIENT, str(project))
+    assert (code, err) == (0, "")
+    assert report.CONNECT_CLEAN_TAIL in out
+
+
+def test_a_record_rewritten_here_keeps_its_ignore_note(project, both, command):
+    """A connect that finds a settings file its own record misses rewrites
+    the record. The note goes with it, and a record from a release before
+    the ignore file is given neither the note nor the file."""
+    for config in (roaming_config(both), store_config(both)):
+        config.write_bytes(CONFIG_HOSTS["indent2"])
+    roaming = {k: v for k, v in both.items() if k != "LOCALAPPDATA"}
+    for older in (False, True):
+        cn.connect(project, env=roaming, today=CONNECT_DAY)
+        if older:
+            body = record_of(project)
+            del body["ignore_created"]
+            rewrite_record(project, body)
+            cn.ignore_path(project).unlink()
+        cn.connect(project, env=both, today=CONNECT_DAY)
+        assert len(record_of(project)["copies"]) == 2
+        assert record_of(project)["ignore_created"] is not older
+        assert cn.ignore_path(project).exists() is not older
+        cn.unconnect(project, env=both)
+        assert not cn.ignore_path(project).exists()
+
+
+def test_a_reversal_that_cannot_remove_the_ignore_file_names_what_changed(
+    project, env, command, monkeypatch,
+):
+    config = roaming_config(env)
+    config.write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    original = pathlib.Path.unlink
+
+    def held(self, *args, **kwargs):
+        if self == cn.ignore_path(project):
+            raise OSError("held open")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "unlink", held)
+    with pytest.raises(cn.WriteStopped) as caught:
+        cn.unconnect(project, env=env)
+    assert str(caught.value).startswith(f"file error at {cn.ignore_path(project)}")
+    assert set(caught.value.left) == {str(config), str(cn.record_path(project))}
+
+
+@pytest.mark.parametrize(("field", "named"), [
+    ("key", "other"), ("key", ""), ("key", None), ("entries", "other"), ("entries", ""),
+])
+@pytest.mark.parametrize("verb", ["connect", "unconnect"])
+def test_the_record_refuses_an_entry_key_radialrig_never_writes(
+    project, env, command, capsys, field, named, verb,
+):
+    """Such a record would steer a removal at another server's entry, so
+    neither verb acts on it: the settings file and the record stay as
+    they are."""
+    config = roaming_config(env)
+    config.write_bytes(CONFIG_HOSTS["indent2"])
+    cn.connect(project, env=env, today=CONNECT_DAY)
+    body = record_of(project)
+    if field == "key":
+        body["key"] = named
+    else:
+        body["entries"][named] = {"command": "x", "args": []}
+    rewrite_record(project, body)
+    before = (config.read_bytes(), cn.record_path(project).read_bytes())
+
+    code, out, err = run(capsys, verb, CLIENT, str(project))
+    assert (code, out) == (1, "")
+    assert f"names an entry key this build never writes: '{named}'" in err
+    assert (config.read_bytes(), cn.record_path(project).read_bytes()) == before
 
 
 def test_the_record_refuses_a_newer_schema(project, env, command, capsys):
@@ -1197,12 +1467,13 @@ def test_an_unregistered_project_says_so(project, env, command, capsys):
     assert tree(project) == before
 
 
-def test_a_connect_under_git_says_to_ignore_its_record(
+def test_a_connect_that_finds_an_ignore_file_says_to_ignore_its_record(
     tmp_path, env, command, capsys, monkeypatch,
 ):
     """Issue #66: the record holds this computer's paths, so a connect
-    says to keep it out of git, where there is git. It writes no ignore
-    file: one inside the folder would keep unmount from removing it."""
+    keeps it out of git. Where it makes the ignore file itself there is
+    nothing to say; where the project has one there already, the connect
+    leaves it and says so, where there is git."""
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     plain = _make_project(tmp_path / "plain")
     tracked = _make_project(tmp_path / "tracked")
@@ -1213,12 +1484,19 @@ def test_a_connect_under_git_says_to_ignore_its_record(
         for args in (("--dry-run",), ()):
             code, out, _ = run(capsys, "connect", CLIENT, str(root), *args)
             assert code == 0
+            assert said not in out
+        assert run(capsys, "unconnect", CLIENT, str(root))[0] == 0
+        (root / ".radialrig").mkdir()
+        (root / ".radialrig" / ".gitignore").write_bytes(b"# ours\n")
+        for args in (("--dry-run",), ()):
+            code, out, _ = run(capsys, "connect", CLIENT, str(root), *args)
+            assert code == 0
             assert (said in out) is expected
         # A second connect changes nothing and says only that.
         code, out, _ = run(capsys, "connect", CLIENT, str(root))
         assert said not in out
         assert (root / ".gitignore").read_bytes() == ignored[root]
-        assert not (root / ".radialrig" / ".gitignore").exists()
+        assert (root / ".radialrig" / ".gitignore").read_bytes() == b"# ours\n"
 
 
 def test_the_restart_line_is_the_last_line_of_both_real_runs(

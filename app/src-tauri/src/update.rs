@@ -708,6 +708,9 @@ mod tests {
         assert!(live < claimed);
 
         let ask = between(&code, "fn ask(", "\n}");
+        // A retry during the download must finish replacing the engine
+        // before the installer can end the app.
+        assert_eq!(ask.matches("hold(app);").count(), 1, "one hold in the ask");
         let held = ask.find("hold(app);").expect("the hold");
         let asked = ask.find("let closing = claim_close(app);").expect("the claim");
         let refused = ask.find("if !installs(closing) {").expect("the refusal");
@@ -720,21 +723,6 @@ mod tests {
         let given = failure.find(".release_closing();").expect("an unspent claim goes back");
         let told = failure.find("failed(").expect("the failure is said");
         assert!(given < told);
-    }
-
-    // The hold stands before the install, once.
-    // Without it, a pass that Try again started during the dialog
-    // or the download could still be running when the install ends the
-    // app, which would cut an engine replacement short. The hold's own test
-    // proves it works; this one proves the ask takes it in time.
-    #[test]
-    fn the_install_waits_for_the_hold() {
-        let code = code_of(include_str!("update.rs"));
-        let ask = between(&code, "fn ask(", "\n}");
-        assert_eq!(ask.matches("hold(app);").count(), 1, "one hold in the ask");
-        let held = ask.find("hold(app);").expect("the hold");
-        let installed = ask.find("update.install(").expect("the install");
-        assert!(held < installed, "the hold comes before the install");
     }
 
     // --- the version the signature was made for -----------------------

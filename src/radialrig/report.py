@@ -12,7 +12,6 @@ two surfaces cannot drift apart in wording.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
 from radialrig import mount as mnt
@@ -42,9 +41,11 @@ NEXT_STEP_NO_GIT = (
     "git history radialrig can read, so the lifecycle check reports that it "
     "did not run."
 )
-# Which of the two records a project's git keeps. Words only:
-# a mount writes no ignore file, because one inside `.radialrig/` would
-# keep unmount from removing the folder. Said only where git answers for
+# Which of the two records a project's git keeps. Words only from a
+# mount, which writes no ignore file: one inside `.radialrig/` would keep
+# unmount from removing the folder. A connect writes one where none
+# stands, and unconnect takes it out again, so its line is for a project
+# whose own ignore file is already there. Said only where git answers for
 # the folder.
 MOUNT_GIT_LINE = (
     "In git: commit .radialrig/mount.json, which upgrade and unmount need, "
@@ -147,8 +148,22 @@ CONNECT_LEFT_TAIL = (
     "now the client's own."
 )
 CONNECT_CLEAN_TAIL = "The connect record is removed. Nothing was left behind."
+# The ignore file a connect made, which somebody has since changed.
+CONNECT_IGNORE_LEFT_TAIL = (
+    "The connect record is removed. .radialrig/.gitignore has changed since "
+    "the connect, so it was left as it is."
+)
 CONNECT_NOT_CONNECTED = (
     "This project carries no connect record for this client. Nothing changed."
+)
+# A reversal of a record another computer made, which came here with the
+# project: the record goes, and no settings file is read or written.
+CONNECT_ELSEWHERE_HEAD = (
+    "{verb} the connect record another computer made for {label}: {root}"
+)
+CONNECT_ELSEWHERE_TAIL = (
+    "The record named settings files that are not this computer's, so no "
+    "settings file was touched."
 )
 # Never the bare name: `uv tool install radialrig` fetches whatever PyPI
 # holds under it, which D-39 rule 2 warns against. The README's line is
@@ -517,23 +532,14 @@ def nothing_to_adopt_report(root: Path, *, dry_run: bool = False) -> list[str]:
 
 
 def skill_add_report(result, *, dry_run: bool = False) -> list[str]:
-    """The whole answer of one `skill add`, in any of its three outcomes.
-
-    One builder rather than three, because the install, the no-op and the
-    refusal to touch an edited skill differ by their head and their tail
-    and by nothing a reader scans: the block between them is rendered the
-    same way in all three.
-    """
-    body, tails = _skill_add_parts(result, dry_run=dry_run)
-    return _skill_report(body, tails, dry_run=dry_run)
+    """The whole answer of one `skill add`, in any of its three outcomes."""
+    return skill_add_reports((result,), dry_run=dry_run)
 
 
-def _skill_add_parts(
+def _skill_add_body(
     result, *, dry_run: bool, head_only: bool = False,
-) -> tuple[list[str], list[str]]:
-    """One harness's head, block and diffs, and the tail its outcome
-    earns. The multi-harness report composes from these parts rather
-    than from a rendered report, so no line count is assumed.
+) -> list[str]:
+    """One harness's head, block and diffs.
 
     The head names the agent, from the map's label: two blocks that
     differ only in the tree they list would otherwise read as a repeat.
@@ -544,22 +550,19 @@ def _skill_add_parts(
     if result.current:
         head = (f"Already installed for {label}: {result.name} "
                 f"{result.version} in {result.root}")
-        tail = SKILL_CURRENT_TAIL
     elif result.edited:
         head = f"Left alone for {label}: {result.name} in {result.root}"
-        tail = SKILL_EDIT_TAIL
     else:
         verb = "Would add" if dry_run else "Added"
         head = f"{verb} {result.name} {result.version} for {label} to {result.root}"
-        tail = SKILL_NEXT_STEP
     if head_only:
-        return [head], [tail]
+        return [head]
     body = [head, ""]
     body.extend(render_block(result.dispositions))
     for text in result.diffs:
         body.append("")
         body.extend(text.splitlines())
-    return body, [tail]
+    return body
 
 
 def _skill_report(body: list[str], tails: list[str], *, dry_run: bool) -> list[str]:
@@ -585,14 +588,16 @@ def skill_add_reports(results, *, dry_run: bool = False) -> list[str]:
     tail when nothing moved anywhere.
     """
     results = tuple(results)
-    if len(results) == 1:
-        return skill_add_report(results[0], dry_run=dry_run)
     body: list[str] = []
     for result in results:
-        part, _ = _skill_add_parts(result, dry_run=dry_run, head_only=result.current)
         if body:
             body.append("")
-        body.extend(part)
+        body.extend(_skill_add_body(
+            result, dry_run=dry_run, head_only=len(results) > 1 and result.current))
+    return _finish_skill_add(body, results, dry_run=dry_run)
+
+
+def _finish_skill_add(body: list[str], results, *, dry_run: bool) -> list[str]:
     edited = any(r.edited for r in results)
     wrote = any(not r.current and not r.edited for r in results)
     tails: list[str] = []
@@ -655,19 +660,10 @@ def skill_add_all_report(results, *, dry_run: bool = False) -> list[str]:
             for text in r.diffs:
                 body.append("")
                 body.extend(text.splitlines())
-    edited_any = any(r.edited for r in results)
-    wrote_any = any(not r.current and not r.edited for r in results)
-    tails: list[str] = []
-    if edited_any:
-        tails.append(SKILL_EDIT_SOME_TAIL if wrote_any else SKILL_EDIT_TAIL)
-    if wrote_any:
-        tails.append(SKILL_NEXT_STEP)
-    if not tails:
-        tails.append(SKILL_CURRENT_TAIL)
-    return _skill_report(body, tails, dry_run=dry_run)
+    return _finish_skill_add(body, results, dry_run=dry_run)
 
 
-def _skill_remove_parts(plan, *, dry_run: bool) -> tuple[list[str], list[str]]:
+def _skill_remove_body(plan, *, dry_run: bool) -> list[str]:
     head = "Would remove" if dry_run else "Removed"
     body = [
         f"{head} {plan.name} for {plan.harness.label} from {plan.root} - "
@@ -675,21 +671,18 @@ def _skill_remove_parts(plan, *, dry_run: bool) -> tuple[list[str], list[str]]:
         "",
     ]
     body.extend(render_block(plan.dispositions))
-    return body, [SKILL_CLEAN_TAIL if plan.complete else SKILL_LEFT_TAIL]
+    return body
 
 
 def skill_remove_reports(plans, *, dry_run: bool = False) -> list[str]:
     """Every harness's answer to one `skill remove`, as one report; the
     same arrangement as `skill_add_reports`."""
     plans = tuple(plans)
-    if len(plans) == 1:
-        return skill_remove_report(plans[0], dry_run=dry_run)
     body: list[str] = []
     for plan in plans:
-        part, _ = _skill_remove_parts(plan, dry_run=dry_run)
         if body:
             body.append("")
-        body.extend(part)
+        body.extend(_skill_remove_body(plan, dry_run=dry_run))
     tail = SKILL_CLEAN_TAIL if all(p.complete for p in plans) else SKILL_LEFT_TAIL
     return _skill_report(body, [tail], dry_run=dry_run)
 
@@ -701,8 +694,7 @@ def skill_remove_report(plan, *, dry_run: bool = False) -> list[str]:
     record no longer names the skill: a record claiming bytes that are
     now the project's own would be a false record.
     """
-    body, tails = _skill_remove_parts(plan, dry_run=dry_run)
-    return _skill_report(body, tails, dry_run=dry_run)
+    return skill_remove_reports((plan,), dry_run=dry_run)
 
 
 def skill_list_report(root: Path, states) -> list[str]:
@@ -780,7 +772,7 @@ def connect_report(result, *, dry_run: bool = False) -> list[str]:
     lines = [f"{verb} {named} with {client.label}", ""]
     lines.extend(render_block(result.dispositions))
     lines.append("")
-    git_line = connect_git_line(result.root)
+    git_line = "" if result.ignore_created else connect_git_line(result.root)
     if git_line:
         lines.append(git_line)
     if dry_run:
@@ -818,8 +810,19 @@ def unconnect_report(plan, *, dry_run: bool = False) -> list[str]:
     piece. It counts files, not entries, because an excised file lost its
     entry yet stays listed as left — a count of entries would call that
     row both at once.
+
+    A record another computer made is said apart: nothing but the record
+    went, so no count of settings files and no restart line stands.
     """
     head = "Would remove" if dry_run else "Removed"
+    if plan.elsewhere:
+        lines = [CONNECT_ELSEWHERE_HEAD.format(
+            verb=head, label=plan.client.label, root=plan.root), ""]
+        lines.extend(render_block(plan.dispositions))
+        lines.extend(["", CONNECT_ELSEWHERE_TAIL])
+        if dry_run:
+            lines.append(DRY_RUN_TAIL)
+        return lines
     noun = "entry" if len(plan.keys) == 1 else "entries"
     lines = [
         f"{head} the radialrig {noun} from {plan.client.label} - "
@@ -828,7 +831,10 @@ def unconnect_report(plan, *, dry_run: bool = False) -> list[str]:
     ]
     lines.extend(render_block(plan.dispositions))
     lines.append("")
-    lines.append(CONNECT_CLEAN_TAIL if plan.complete else CONNECT_LEFT_TAIL)
+    if not plan.complete:
+        lines.append(CONNECT_LEFT_TAIL)
+    else:
+        lines.append(CONNECT_IGNORE_LEFT_TAIL if plan.ignore_left else CONNECT_CLEAN_TAIL)
     if dry_run:
         lines.append(DRY_RUN_TAIL)
         if plan.running:
@@ -1093,43 +1099,8 @@ def _seed_block(seed, *, dry_run: bool) -> list[str]:
     return lines
 
 
-@dataclass(frozen=True)
-class UpdateSection:
-    """One block of an update's report: its head line, the rows inside
-    it, and every line of it as the command line prints them, the head
-    and the rows included. The manage page draws the rows as a table
-    under the head and keeps the other lines as sentences, so what it
-    says is what the terminal said, block by block."""
-
-    head: str
-    rows: tuple[mnt.Disposition, ...]
-    lines: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class UpdateParts:
-    """An update's report in the pieces the page draws: the seed block;
-    the sentences between it and the agents, where the report has them
-    (the kit's none line, or the sentence for a skills half that did not
-    run); one block per agent; and the tail, the closing line and the
-    diffs. `lines` is the report itself, before the engine-half tail."""
-
-    seed: UpdateSection
-    said: tuple[str, ...]
-    agents: tuple[UpdateSection, ...]
-    tail: tuple[str, ...]
-
-    def lines(self) -> list[str]:
-        out = list(self.seed.lines)
-        out.extend(self.said)
-        for agent in self.agents:
-            out.extend(agent.lines)
-        out.extend(self.tail)
-        return out
-
-
-def update_parts(plan, *, dry_run: bool = False) -> UpdateParts:
-    """One update's report, in parts.
+def update_report(plan, *, dry_run: bool = False, closing: bool = True) -> list[str]:
+    """The whole answer of one update: both halves, the counts and the diffs.
 
     The skills half is one block per agent whose record lists a skill,
     the refreshed ones as the rows the add writes and the rest as the
@@ -1140,53 +1111,37 @@ def update_parts(plan, *, dry_run: bool = False) -> UpdateParts:
     skills half that did not run says what stopped it in the kit's own
     words, under the seed block that says what was written, and the
     closing line then counts the seed alone.
+
+    `closing=False` leaves off the engine-half tail and the rehearsal
+    line, for a report of several projects that prints them once.
     """
     seed = plan.seed
-    seed_lines = _seed_block(seed, dry_run=dry_run)
-    said: list[str] = []
-    agents: list[UpdateSection] = []
-    tail: list[str] = []
+    lines = _seed_block(seed, dry_run=dry_run)
     if plan.skills_error:
-        said = [UPDATE_SKILLS_FAILED.format(error=plan.skills_error), ""]
-        tail.append(UPDATE_CLOSING_SEED.format(
+        lines.extend([UPDATE_SKILLS_FAILED.format(error=plan.skills_error), ""])
+        lines.append(UPDATE_CLOSING_SEED.format(
             applied=seed.applied, pending=seed.pending))
     else:
         if not plan.skills:
-            said = [SKILL_NONE_TAIL, ""]
+            lines.extend([SKILL_NONE_TAIL, ""])
         for label in dict.fromkeys(r.harness.label for r in plan.skills):
             group = [r for r in plan.skills if r.harness.label == label]
-            head = UPDATE_AGENT_HEAD.format(label=label)
+            lines.extend([UPDATE_AGENT_HEAD.format(label=label), ""])
             unread = [r for r in group if r.error]
-            rows = () if unread else tuple(d for r in group for d in r.dispositions)
-            lines = [head, ""]
             if unread:
                 lines.append(UPDATE_AGENT_UNREAD.format(error=unread[0].error))
             else:
+                rows = [d for r in group for d in r.dispositions]
                 lines.extend(render_block(rows))
             lines.append("")
-            agents.append(UpdateSection(head, rows, tuple(lines)))
-        tail.append(UPDATE_CLOSING.format(
+        lines.append(UPDATE_CLOSING.format(
             applied=seed.applied, pending=seed.pending,
             refreshed=plan.refreshed, left=plan.pending_skills))
     diffs = [i.diff for i in seed.items if i.diff]
     diffs.extend(text for r in plan.skills for text in r.diffs)
     for text in diffs:
-        tail.append("")
-        tail.extend(text.splitlines())
-    return UpdateParts(
-        UpdateSection(seed_lines[0], tuple(seed.dispositions()), tuple(seed_lines)),
-        tuple(said), tuple(agents), tuple(tail),
-    )
-
-
-def update_report(plan, *, dry_run: bool = False, closing: bool = True) -> list[str]:
-    """The whole answer of one update: both halves, the counts, the
-    diffs, as `update_parts` composes them, then the engine-half tail.
-
-    `closing=False` leaves off the engine-half tail and the rehearsal
-    line, for a report of several projects that prints them once.
-    """
-    lines = update_parts(plan, dry_run=dry_run).lines()
+        lines.append("")
+        lines.extend(text.splitlines())
     if closing:
         lines.append("")
         lines.append(ENGINE_HALF)

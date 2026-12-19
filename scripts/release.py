@@ -36,15 +36,22 @@ The manifest carries a signature for the stamped installer and one for
 the AppImage, made with the owner's update key (PLAN-0021 phase 3,
 prescription 4). The key file is radialrig-updater.key in the .tauri
 folder of the owner's profile, outside every repository, and its
-password is the generic credential radialrig-updater-key in Windows
-Credential Manager. The password reaches the signer's environment and
-nothing else: no command line, no printed line, and not this script's
-own environment.
+password is stored under the name radialrig-updater-key, in Windows
+Credential Manager or in the Linux keyring. The password reaches the
+signer's environment and nothing else: no command line, no printed
+line, and not this script's own environment.
 
-The Linux bundles are not built here. This machine runs Windows, and
-PLAN-0009 phase 4 prescription 2 puts their build inside a
-ubuntu:22.04 container in continuous integration, where the glibc
-floor is set by the container and not by whatever built them. Run the
+Runs on Windows and, since PLAN-0039 phase 2, on Linux, where the
+owner's releases are made. On Linux the installer is cross-built with
+cargo-xwin and signed by app/src-tauri/installer/sign.sh, and
+osslsigncode reads its signature back against Microsoft's root
+certificate, kept as microsoft-identity-root-2020.pem beside the update
+key.
+
+The Linux bundles are not built here on either system. PLAN-0009 phase
+4 prescription 2 puts their build inside a ubuntu:22.04 container in
+continuous integration, where the glibc floor is set by the container
+and not by whatever built them. Run the
 release-linux workflow, download its linux-bundles artifact, and pass
 the unpacked directory to --linux. The digests recorded there are
 checked against the bytes before anything is assembled, and so is
@@ -116,8 +123,9 @@ COMMIT_FORM = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 # and the guard below is mechanical rather than remembered. `signtool`
 # is a name here rather than a path: the door resolves it to the newest
 # copy the Windows SDK installed, so a call site stays a literal the
-# guard can read.
-PROGRAMS = ("git", "uv", "cargo", "signtool")
+# guard can read. `osslsigncode` and `secret-tool` stand in for it and
+# for Credential Manager on Linux.
+PROGRAMS = ("git", "uv", "cargo", "signtool", "osslsigncode", "secret-tool")
 
 # git is allowed to read and nothing else. The two subcommands below are
 # the two this script needs; every other one, `push` and `commit` among
@@ -128,6 +136,11 @@ GIT_SUBCOMMANDS = ("rev-parse", "status")
 # signs; this script only checks what the bundler left, so the one
 # subcommand below is the whole of what SignTool is allowed to do.
 SIGNTOOL_SUBCOMMANDS = ("verify",)
+
+# Their Linux counterparts are held to reading too: osslsigncode checks a
+# signature, and secret-tool looks the update key's password up.
+OSSLSIGNCODE_SUBCOMMANDS = ("verify",)
+SECRET_TOOL_SUBCOMMANDS = ("lookup",)
 
 # cargo is narrowed the same way, to the two subcommands this script
 # uses: the build, and the signer that signs the update files (PLAN-0021
@@ -145,8 +158,9 @@ SIGNER = ("cargo", "tauri", "signer", "sign")
 # missing signature and an unreadable verify send the reader to the same
 # two places: the script that signs, and the login it signs through.
 SIGN_HELP = (
-    "the bundler signs through app/src-tauri/installer/sign.ps1, which "
-    "needs an 'az login' that holds the certificate profile signer role"
+    "the bundler signs through app/src-tauri/installer/sign.ps1, or "
+    "sign.sh on Linux, which needs an 'az login' that holds the "
+    "certificate profile signer role"
 )
 
 # The two lines `signtool verify /pa /v` states that this script quotes.
@@ -156,6 +170,32 @@ SIGN_HELP = (
 SIGNER_LINE = re.compile(r"^\s*Issued to:\s*(.+?)\s*$", re.M)
 TIMESTAMP_LINE = re.compile(
     r"^\s*The signature is timestamped:\s*(.+?)\s*$", re.M)
+
+# Which of the two systems this runs on. A name, so a test can read the
+# other system's path.
+WINDOWS = sys.platform == "win32"
+
+# The Linux build: cargo-xwin cross-compiles for Windows, and the overlay
+# swaps tauri.conf.json's sign command, which stays the Windows one.
+XWIN_TARGET = "x86_64-pc-windows-msvc"
+LINUX_SIGN_COMMAND = "sh installer/sign.sh %1"
+
+# Microsoft's root for the signing certificate and for its timestamps,
+# in the .tauri folder beside the update key. osslsigncode trusts this
+# one file, where SignTool asks Windows.
+MICROSOFT_ROOT_NAME = "microsoft-identity-root-2020.pem"
+
+# What `osslsigncode verify` prints on Linux: the signing certificate
+# first, then the timestamp and whether it verified.
+OSSL_SIGNER = re.compile(r"Signer's certificate:.*?Subject: CN=([^,\n]+)",
+                         re.S)
+OSSL_TIMESTAMP = re.compile(r"^\s*Timestamp time: (.+?)\s*$", re.M)
+OSSL_TIMESTAMP_OK = "Timestamp Server Signature verification: ok"
+
+# The name on the owner's certificate. The root above also stands over
+# every other Artifact Signing customer's certificate, so the Linux read
+# holds the installer to this name.
+SIGNER_NAME = "Patrick Williams"
 
 # The file the signer name and the timestamp are written to, beside the
 # digests. The notes template carries one slot and one only, so a
@@ -206,11 +246,14 @@ LINUX_PLATFORM = "linux-x86_64"
 # when the key is wanted, never at import, so a test can stand in for it.
 UPDATE_KEY_NAME = "radialrig-updater.key"
 
-# The Credential Manager entry the key's password sits in, and the line
-# the owner runs to put it there. cmdkey asks for the password itself, so
-# the password never stands on a command line, not even the owner's.
+# The entry the key's password sits in, in Credential Manager or the
+# Linux keyring, and the line the owner runs to put it there on each.
+# Both tools ask for the password themselves, so it never stands on a
+# command line, not even the owner's.
 CREDENTIAL = "radialrig-updater-key"
 CMDKEY_LINE = f"cmdkey /generic:{CREDENTIAL} /user:radialrig /pass"
+SECRET_TOOL_LINE = (f"secret-tool store --label='RadialRig update key "
+                    f"password' name {CREDENTIAL}")
 
 # The one variable the signer reads the password from. It is set in the
 # signer's own environment and in no other, this script's included.
@@ -731,16 +774,19 @@ def conceal(text: str, hidden: tuple[str, ...]) -> str:
 
 
 def run(argv: list[str], cwd: Path, capture: bool = False,
-        secret_env: dict[str, str] | None = None) -> str:
+        secret_env: dict[str, str] | None = None,
+        strip: bool = True) -> str:
     """Start one program, from the short list this script may start.
 
     Every subprocess in this file comes through here, and a program
     PROGRAMS does not name never starts. That is what keeps the publish
     stage a printed command rather than a step this script could take.
     git is narrowed further, to the two subcommands that only read, so
-    this script never commits or pushes. signtool is
-    narrowed the same way, to the one subcommand that only reads: this
-    script checks a signature and never makes one.
+    this script never commits or pushes. signtool, osslsigncode and
+    secret-tool are narrowed the same way, each to the one subcommand
+    that only reads: this script checks a signature and never makes one.
+    `strip` off returns captured output exactly as printed, for a
+    password whose blank ends count.
 
     cargo is narrowed to the build and the update signer (PLAN-0021
     phase 3, prescription 4). `secret_env` is the one way a secret, the
@@ -758,19 +804,15 @@ def run(argv: list[str], cwd: Path, capture: bool = False,
             f"this script starts {', '.join(PROGRAMS)} and nothing else; "
             f"it will not start {named!r}"
         )
-    if argv[0] == "git" and (len(argv) < 2 or argv[1] not in GIT_SUBCOMMANDS):
+    narrowed = {"git": GIT_SUBCOMMANDS, "signtool": SIGNTOOL_SUBCOMMANDS,
+                "osslsigncode": OSSLSIGNCODE_SUBCOMMANDS,
+                "secret-tool": SECRET_TOOL_SUBCOMMANDS}.get(argv[0])
+    if narrowed and (len(argv) < 2 or argv[1] not in narrowed):
         asked = argv[1] if len(argv) > 1 else "nothing"
         raise SystemExit(
-            f"this script runs git {' and git '.join(GIT_SUBCOMMANDS)} and "
-            f"nothing else; it will not run git {asked!r}"
-        )
-    if argv[0] == "signtool" and (len(argv) < 2
-                                  or argv[1] not in SIGNTOOL_SUBCOMMANDS):
-        asked = argv[1] if len(argv) > 1 else "nothing"
-        raise SystemExit(
-            f"this script runs signtool "
-            f"{' and signtool '.join(SIGNTOOL_SUBCOMMANDS)} and nothing "
-            f"else; it will not run signtool {asked!r}"
+            f"this script runs {argv[0]} "
+            f"{f' and {argv[0]} '.join(narrowed)} and nothing else; it "
+            f"will not run {argv[0]} {asked!r}"
         )
     if argv[0] == "cargo" and not any(
             tuple(argv[1:1 + len(sub)]) == sub for sub in CARGO_SUBCOMMANDS):
@@ -807,7 +849,8 @@ def run(argv: list[str], cwd: Path, capture: bool = False,
         if capture and done.stderr:
             print(conceal(done.stderr, hidden).rstrip(), file=sys.stderr)
         raise Failure(f"{argv[0]} exited {done.returncode}")
-    return conceal(done.stdout or "", hidden).strip() if capture else ""
+    said = conceal(done.stdout or "", hidden) if capture else ""
+    return said.strip() if strip else said
 
 
 # --- the update key: where it lives and what opens it ------------------
@@ -892,19 +935,24 @@ def update_key(key: Path | None = None) -> Path:
 
 
 def read_credential(name: str) -> str | None:
-    """The password Windows Credential Manager holds under one name, or None.
+    """The password this system's store holds under one name, or None.
 
-    PLAN-0021 phase 3, prescription 4. The Win32 CredReadW call through
-    ctypes, for a generic credential (type 1), so no dependency enters.
-    cmdkey stores the password as UTF-16 text, and that is how it is
-    read. No entry under the name reads None; so does any system other
-    than Windows, which has no Credential Manager. The caller refuses
-    both with the cmdkey line. The value is returned to the caller and
-    nowhere else: not printed, not logged, not put in an environment,
-    and not carried by any exception raised here.
+    PLAN-0021 phase 3, prescription 4. On Windows, the Win32 CredReadW
+    call through ctypes, for a generic credential (type 1), so no
+    dependency enters. cmdkey stores the password as UTF-16 text, and
+    that is how it is read. On Linux, `secret-tool lookup` (PLAN-0039
+    phase 2), which exits 1 when the keyring holds no such entry or
+    cannot be reached. Either way no password reads None, and the caller
+    refuses with the line that stores one. The value is returned to the
+    caller and nowhere else: not printed, not logged, not put in an
+    environment, and not carried by any exception raised here.
     """
-    if sys.platform != "win32":
-        return None
+    if not WINDOWS:
+        try:
+            return run(["secret-tool", "lookup", "name", name], ROOT,
+                       capture=True, strip=False)
+        except Failure:
+            return None
     import ctypes
     from ctypes import wintypes
 
@@ -965,8 +1013,14 @@ def read_credential(name: str) -> str | None:
         ) from None
 
 
+def password_store() -> tuple[str, str]:
+    """What this system keeps the password in, and the line that stores it."""
+    return (("Credential Manager", CMDKEY_LINE) if WINDOWS
+            else ("The keyring", SECRET_TOOL_LINE))
+
+
 def update_password(reader: Callable[[str], str | None] | None = None) -> str:
-    """The update key's password, or a refusal that names the cmdkey line.
+    """The update key's password, or a refusal that names the storing line.
 
     PLAN-0021 phase 3, prescription 4. No entry and an empty one are both
     refused: Decided 11 rules the password must not be empty, because an
@@ -978,17 +1032,16 @@ def update_password(reader: Callable[[str], str | None] | None = None) -> str:
     """
     read = read_credential if reader is None else reader
     said = read(CREDENTIAL)
+    store, line = password_store()
     if said is None:
         raise Refusal(
-            f"Credential Manager holds no generic credential named "
-            f"{CREDENTIAL}, so the update key cannot be opened; store its "
-            f"password with: {CMDKEY_LINE}"
+            f"{store} holds no password named {CREDENTIAL}, so the update "
+            f"key cannot be opened; store it with: {line}"
         )
     if not said.strip():
         raise Refusal(
-            f"Credential Manager holds an empty password under {CREDENTIAL}, "
-            f"or one of blanks alone; store the update key's password "
-            f"with: {CMDKEY_LINE}"
+            f"{store} holds an empty password under {CREDENTIAL}, or one "
+            f"of blanks alone; store the update key's password with: {line}"
         )
     return said
 
@@ -1216,8 +1269,8 @@ def preflight(allow_dirty: bool) -> tuple[Address, str, str]:
     print(f"  address           {address.owner}/{address.repo}")
     print(f"  engine floor      {floor}  (the app replaces an installed "
           "engine below it when it opens)")
-    print(f"  update key        {key}  (its password is in Credential "
-          "Manager)")
+    print(f"  update key        {key}  (its password is stored as "
+          f"{CREDENTIAL})")
     if dirty:
         print("  tree              dirty, allowed by --allow-dirty")
     return address, version, commit
@@ -1226,9 +1279,14 @@ def preflight(allow_dirty: bool) -> tuple[Address, str, str]:
 # --- step 2: the wheel -------------------------------------------------
 
 def build_wheel(version: str) -> Path:
-    """The wheel, under the exact name the pinned address ends with."""
+    """The wheel, under the exact name the pinned address ends with.
+
+    Built under Python 3.13, as every release so far: the digest comes
+    out the same only under the same Python on the same system.
+    """
     print("wheel")
-    run(["uv", "build", "--wheel", "--out-dir", "dist"], ROOT)
+    run(["uv", "build", "--wheel", "--python", "3.13", "--out-dir", "dist"],
+        ROOT)
     built = ROOT / "dist" / asset_names(version)[2]
     if not built.is_file():
         raise Failure(f"the build wrote no {built.name}")
@@ -1238,11 +1296,23 @@ def build_wheel(version: str) -> Path:
 # --- step 3: the installer ---------------------------------------------
 
 def build_installer(version: str) -> Path:
-    """The NSIS installer, under the name tauri.conf.json's version gives."""
+    """The NSIS installer, under the name tauri.conf.json's version gives.
+
+    On Linux cargo-xwin cross-builds it, the overlay signs through
+    sign.sh, and cargo writes it under the target's own folder
+    (PLAN-0039 phase 2).
+    """
     print("installer")
-    run(["cargo", "tauri", "build", "--bundles", "nsis"], TAURI_DIR)
-    built = (TAURI_DIR / "target" / "release" / "bundle" / "nsis"
-             / asset_names(version)[1])
+    if WINDOWS:
+        run(["cargo", "tauri", "build", "--bundles", "nsis"], TAURI_DIR)
+        out = TAURI_DIR / "target" / "release"
+    else:
+        overlay = {"bundle": {"windows": {"signCommand": LINUX_SIGN_COMMAND}}}
+        run(["cargo", "tauri", "build", "--bundles", "nsis",
+             "--runner", "cargo-xwin", "--target", XWIN_TARGET,
+             "--config", json.dumps(overlay)], TAURI_DIR)
+        out = TAURI_DIR / "target" / XWIN_TARGET / "release"
+    built = out / "bundle" / "nsis" / asset_names(version)[1]
     if not built.is_file():
         raise Failure(f"the bundler wrote no {built.name}")
     return built
@@ -1273,24 +1343,55 @@ def read_signature(output: str) -> Signature:
     return Signature(names[-1], stamped.group(1))
 
 
+def read_linux_signature(output: str) -> Signature:
+    """The signer and the timestamp, out of `osslsigncode verify`.
+
+    Pure, like read_signature. osslsigncode accepts a file with no
+    timestamp while the certificate still lives, so the timestamp is
+    asked for here, and so is the owner's name (SIGNER_NAME says why).
+    """
+    stamped = OSSL_TIMESTAMP.search(output)
+    if stamped is None or OSSL_TIMESTAMP_OK not in output:
+        raise Refusal(
+            "osslsigncode verify states no valid timestamp for this "
+            "installer, so the signature dies with the certificate; "
+            + SIGN_HELP
+        )
+    signer = OSSL_SIGNER.search(output)
+    if signer is None or signer.group(1) != SIGNER_NAME:
+        named = signer.group(1) if signer else "no one"
+        raise Refusal(
+            f"this installer is signed by {named}, not {SIGNER_NAME}; "
+            + SIGN_HELP
+        )
+    return Signature(signer.group(1), stamped.group(1))
+
+
 def verify_installer(built: Path) -> Signature:
     """Read the installer's signature back, or refuse to assemble it.
 
     The bundler signs; this reads what it left. An unsigned installer is
     a refusal here rather than a surprise on a reader's machine, and the
     two lines this returns are what the assembled release quotes beside
-    the digests.
+    the digests. On Linux osslsigncode reads it against Microsoft's root
+    (PLAN-0039 phase 2).
     """
     print("signature")
+    root = str(update_key_path().with_name(MICROSOFT_ROOT_NAME))
     try:
-        said = run(["signtool", "verify", "/pa", "/v", str(built)], ROOT,
-                   capture=True)
+        if WINDOWS:
+            said = run(["signtool", "verify", "/pa", "/v", str(built)], ROOT,
+                       capture=True)
+        else:
+            said = run(["osslsigncode", "verify", "-CAfile", root,
+                        "-TSA-CAfile", root, "-in", str(built)], ROOT,
+                       capture=True)
     except Failure as failed:
         raise Refusal(
             f"{built.name} carries no signature this machine accepts "
             f"({failed}); " + SIGN_HELP
         ) from failed
-    signature = read_signature(said)
+    signature = read_signature(said) if WINDOWS else read_linux_signature(said)
     print(f"  signed by {signature.signer}")
     print(f"  timestamped {signature.timestamp}")
     return signature

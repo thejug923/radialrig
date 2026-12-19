@@ -461,11 +461,11 @@ def test_the_skill_stays_inside_the_pinned_budget(skills_dir, skill):
 # Each mediated skill, carrying the version its last change earned under
 # D-37: a rewrite bumps the major.
 PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
-    ("plan-review", "3.2.0"),
+    ("plan-review", "3.3.0"),
     ("promotion-gate", "3.1.0"),
     ("toolkit-standards", "4.0.0"),
     ("memory-keeper", "1.1.0"),
-    ("session-handoff", "3.6.0"),
+    ("session-handoff", "3.6.1"),
     ("record-checkup", "1.0.0"),
 )
 
@@ -583,14 +583,30 @@ PLAN_FILES_ONLY_WHAT_IS_WORTH_DOING = (
     "record, one line each, and are not filed",
     "follow that rule where it differs from this skill",
 )
+# D-41 rule 7, for every project: reviews left their briefs and finding
+# lists in the tree for good, because the skill named a review's record and
+# never said where it lives or when the notes behind it go.
+PLAN_CLEARS_ITS_NOTES = (
+    "Once its last round has closed and its findings are worked, they leave "
+    "the project",
+    "It goes in the plan's execution log, or in the commit or pull request "
+    "description when there is no plan",
+    "The notes leave after the last round has closed and its fixes are in, "
+    "not sooner",
+    "Check that every finding is fixed in the work, filed in `backlog/`, or "
+    "named in the record as left",
+    "check the zip against them",
+    "ask the person, and name the place in the record",
+    "Ask the person before clearing out notes an earlier review left",
+)
 
 
-def test_the_plan_skill_states_its_scope_holds_each_prescription_and_stops_after_two_rounds(
+def test_the_plan_skill_states_its_scope_holds_each_prescription_stops_and_clears_its_notes(
     skills_dir,
 ):
     body = flowed(document(skills_dir, PLAN_SKILL))
     says = (PLAN_SCOPED_RULES + PLAN_HOLDS_EACH_PRESCRIPTION
-            + PLAN_FILES_ONLY_WHAT_IS_WORTH_DOING)
+            + PLAN_FILES_ONLY_WHAT_IS_WORTH_DOING + PLAN_CLEARS_ITS_NOTES)
     assert unmet(body, says, PLAN_OPEN_ENDED_RULES) == []
 
 
@@ -798,6 +814,19 @@ def test_file_prints_four_lines_and_passes_a_conformant_handoff(handoff, capsys,
     assert lines[1].startswith("ignore rule: ")
     assert lines[2].startswith("words: ")
     assert lines[3] == "check: pass"
+
+
+@pytest.mark.parametrize("name", EXPECTED_SECTIONS)
+def test_an_empty_section_fails_the_check_wherever_it_stands(handoff, capsys, tmp_path, name):
+    # Issue #101: "Pick up here" is the last heading, so the footer under
+    # it once counted as its body, and an empty one passed.
+    empty = HANDOFF_TEXT.replace(f"## {name}\nnone\n", f"## {name}\n")
+    assert empty != HANDOFF_TEXT
+    target = write_handoff(tmp_path, text=empty)
+    code, out = call(handoff, capsys, "check", str(target))
+    assert code == 1
+    assert out.splitlines()[-1] == (
+        f"check: FAILED - empty section: {name} (write 'none' rather than nothing)")
 
 
 def test_the_word_count_is_information_and_never_a_failure(handoff, capsys, tmp_path):
@@ -1118,6 +1147,43 @@ def test_copy_accepts_a_prompt_whose_absolute_path_carries_hyphens(handoff, caps
     code, out = call(handoff, capsys, "copy", str(prompt))
     assert code == 0, out
     assert out.startswith("copied to the clipboard with ")
+
+
+# A clipboard tool that answers at once and leaves a process behind with
+# the streams in `held` still open, as wl-copy and xclip do. That process
+# ends when the test asks it to, or after ten seconds, and says so.
+SERVING_TOOL = """#!/bin/sh
+cat > "$0.text"
+(
+  n=0
+  while [ ! -e "$0.stop" ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  : > "$0.ended"
+) {held} &
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in tool is a shell script")
+@pytest.mark.parametrize("held", ["> /dev/null", ""], ids=["stderr", "both"])
+def test_copy_does_not_wait_for_a_tool_that_keeps_serving(
+    handoff, capsys, tmp_path, monkeypatch, held,
+):
+    # Issue #102: wl-copy leaves its error stream open in the process that
+    # serves the clipboard, and xclip leaves both. Waiting on those streams
+    # held the copy for a minute and then called it a failure.
+    tool = tmp_path / "wl-copy"
+    tool.write_text(SERVING_TOOL.replace("{held}", held), encoding="utf-8")
+    tool.chmod(0o755)
+    monkeypatch.setattr(handoff, "_clipboard_attempts",
+                        lambda: [("wl-copy", [str(tool)], True)])
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("Fresh session pickup. Read the file first.\n", encoding="utf-8")
+
+    code, out = call(handoff, capsys, "copy", str(prompt))
+    waited = (tmp_path / "wl-copy.ended").exists()
+    (tmp_path / "wl-copy.stop").touch()
+    assert not waited, "the copy waited for the serving process to end"
+    assert (code, out) == (0, "copied to the clipboard with wl-copy\n")
+    assert (tmp_path / "wl-copy.text").read_bytes() == prompt.read_bytes()
 
 
 def test_kickoff_prints_the_same_bytes_every_run(handoff, capsys, tmp_path, monkeypatch):

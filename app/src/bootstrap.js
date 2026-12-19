@@ -37,20 +37,6 @@
   /* Between a step's count and its name in Details. */
   var DOT = " · ";
 
-  /* The nine keys the shell sends while a first install runs, in the
-     order they run. */
-  var STEPS = [
-    "progress_probe",
-    "progress_download",
-    "progress_verify",
-    "progress_extract",
-    "progress_path",
-    "progress_install",
-    "progress_resolve",
-    "progress_version",
-    "progress_start"
-  ];
-
   /* The four steps the screen names, in order. Their count is the
      number the two step sentences say. */
   var STEP_NAMES = ["step_download", "step_check", "step_install", "step_start"];
@@ -260,7 +246,7 @@
 
     show(at("stopped-row"), stopped && !ended);
     /* The steps are drawn while the run is going, and their current one
-       is the screen's one amber; a stop says what happened instead. */
+       is the screen's one accent; a stop says what happened instead. */
     show(at("progress"), running);
     show(at("actions"), stopped && !!view.retry);
 
@@ -280,7 +266,8 @@
       }
       track(step);
       /* What the step is doing right now, in one line behind Details. */
-      doing = STEPS.indexOf(key) >= 0 ? say(key, "") : "";
+      doing = key !== SWAP && Object.prototype.hasOwnProperty.call(STEP_OF, key)
+        ? say(key, "") : "";
     } else {
       /* A swap that gave up while named programs still hold the engine
          heads its stop with what holds it; the machine's own words stay

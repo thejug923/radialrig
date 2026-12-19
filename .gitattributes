@@ -22,6 +22,9 @@ app/src-tauri/installer/deb/** text eol=lf
 # `cargo tauri build` rewrites Cargo.toml with LF endings, which left a
 # CRLF checkout looking modified after every release build (issue #92).
 app/src-tauri/Cargo.toml text eol=lf
+# The install screen's font licenses are the engine's, byte for byte, and a
+# test compares them, so a Windows checkout must not give one a CRLF.
+app/src/fonts/** text eol=lf
 # The rules above mark everything under data/ as text. The web assets
 # PLAN-0005 Phase 4 ships include a woff2 and the favicon raster set:
 # those are byte streams that happen to contain 0x0D, and eol

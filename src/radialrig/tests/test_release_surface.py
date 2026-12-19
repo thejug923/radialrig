@@ -436,7 +436,7 @@ def test_the_four_versions_must_agree_or_the_build_refuses(
 
 # --- item 6: the script never presses outward --------------------------
 
-def test_the_script_starts_four_programs_and_gh_is_not_one_of_them(release):
+def test_the_script_starts_six_programs_and_gh_is_not_one_of_them(release):
     """Publishing is the owner's press, and the guard is mechanical.
 
     The script prints the two publish commands and starts neither of
@@ -449,9 +449,12 @@ def test_the_script_starts_four_programs_and_gh_is_not_one_of_them(release):
     SignTool is the fourth program, added by PLAN-0011 phase 1: the
     build now signs the installer, and this script reads that signature
     back before it assembles anything, so an unsigned installer refuses
-    here rather than reaching a reader's machine.
+    here rather than reaching a reader's machine. osslsigncode and
+    secret-tool are its Linux counterpart and the keyring's reader
+    (PLAN-0039 phase 2).
     """
-    assert release.PROGRAMS == ("git", "uv", "cargo", "signtool")
+    assert release.PROGRAMS == ("git", "uv", "cargo", "signtool",
+                                "osslsigncode", "secret-tool")
     assert "gh" not in release.PROGRAMS
 
     # git is narrowed to the two subcommands that only read: this script
@@ -494,6 +497,13 @@ def test_the_script_starts_four_programs_and_gh_is_not_one_of_them(release):
         release.run(["signtool", "sign", "somewhere"], ROOT)
     with pytest.raises(SystemExit):
         release.run(["signtool"], ROOT)
+    # The two Linux programs only read: no signing, no storing, no
+    # clearing of a password.
+    for argv in (["osslsigncode", "sign"], ["osslsigncode"],
+                 ["secret-tool", "store"], ["secret-tool", "clear"],
+                 ["secret-tool"]):
+        with pytest.raises(SystemExit):
+            release.run(argv, ROOT)
 
     # And the printed stage names both presses, so the owner reads what
     # the script declined to run.
@@ -591,6 +601,122 @@ def test_the_press_reads_the_signer_and_the_timestamp_back(
     assert "Sample Signer" in printed
     assert "Thu Sep 03 19:56:59 2026" in printed
     assert release.SIGNATURE_FILE == "signature.txt"
+
+
+# `osslsigncode verify` over a file jug signed on 2026-12-18, cut to the
+# lines the reader meets, with the signer's name replaced.
+OSSL_VERIFIED = """\
+Signer's certificate:
+\t------------------
+\tSigner #0:
+\t\tSubject: CN=Sample Signer,O=Sample Signer,C=US
+\t\tIssuer : CN=Microsoft ID Verified CS AOC CA 03,O=Microsoft Corporation,C=US
+
+Countersignatures:
+\tTimestamp time: Dec 18 23:44:36 2026 GMT
+
+Timestamp verified using:
+\t------------------
+\tSigner #0:
+\t\tSubject: CN=Microsoft Public RSA Time Stamping Authority,O=Microsoft Corporation,C=US
+
+Timestamp Server Signature verification: ok
+Signature verification: ok
+
+Number of verified signatures: 1
+Succeeded
+"""
+
+
+def test_on_linux_osslsigncode_reads_the_signature_back(
+    release, monkeypatch, tmp_path,
+):
+    """The Linux read: the owner's name and a valid timestamp, or a refusal.
+
+    Microsoft's root stands over every Artifact Signing customer, and
+    osslsigncode passes a signature with no timestamp, so neither its
+    exit code nor the chain settles those two.
+    """
+    root = tmp_path / ".tauri" / release.MICROSOFT_ROOT_NAME
+    monkeypatch.setattr(release, "WINDOWS", False)
+    monkeypatch.setattr(release, "update_key_path",
+                        lambda: root.with_name("radialrig-updater.key"))
+    monkeypatch.setattr(release, "SIGNER_NAME", "Sample Signer")
+    built = tmp_path / "RadialRig_9.9.9_x64-setup.exe"
+
+    def answering(said):
+        def runner(argv, cwd, capture=False):
+            assert argv == ["osslsigncode", "verify", "-CAfile", str(root),
+                            "-TSA-CAfile", str(root), "-in", str(built)]
+            assert capture is True
+            if said is None:
+                raise release.Failure("osslsigncode exited 1")
+            return said
+        return runner
+
+    monkeypatch.setattr(release, "run", answering(OSSL_VERIFIED))
+    assert release.verify_installer(built) == release.Signature(
+        "Sample Signer", "Dec 18 23:44:36 2026 GMT")
+
+    for broken in (
+        None,
+        OSSL_VERIFIED.replace("Timestamp time:", "Time:"),
+        OSSL_VERIFIED.replace("Signature verification: ok",
+                              "Signature verification: failed", 1),
+        OSSL_VERIFIED.replace("CN=Sample Signer", "CN=Someone Else"),
+    ):
+        monkeypatch.setattr(release, "run", answering(broken))
+        with pytest.raises(release.Refusal) as refused:
+            release.verify_installer(built)
+        assert "sign.sh" in str(refused.value)
+
+
+def test_the_wheel_is_built_under_python_3_13(release, monkeypatch, tmp_path):
+    """The pinned digest comes out the same only under one Python."""
+    monkeypatch.setattr(release, "ROOT", tmp_path)
+    wheel = tmp_path / "dist" / release.asset_names("9.9.9")[2]
+
+    def stand_in_run(argv, cwd):
+        assert argv[:3] == ["uv", "build", "--wheel"], argv
+        assert argv[argv.index("--python") + 1] == "3.13", argv
+        wheel.parent.mkdir()
+        wheel.write_bytes(b"a wheel")
+
+    monkeypatch.setattr(release, "run", stand_in_run)
+    assert release.build_wheel("9.9.9") == wheel
+
+
+def test_each_system_builds_the_installer_its_own_way(
+    release, monkeypatch, tmp_path,
+):
+    """Windows builds as it always has; Linux cross-builds and signs by sh.
+
+    The overlay names the one key that differs, and the installer is
+    looked for where each build writes it.
+    """
+    monkeypatch.setattr(release, "TAURI_DIR", tmp_path)
+    started: list[list[str]] = []
+    monkeypatch.setattr(release, "run",
+                        lambda argv, cwd: started.append(argv))
+    name = release.asset_names("9.9.9")[1]
+    for windows, folder in ((True, "target/release"),
+                            (False, "target/x86_64-pc-windows-msvc/release")):
+        monkeypatch.setattr(release, "WINDOWS", windows)
+        with pytest.raises(release.Failure):
+            release.build_installer("9.9.9")
+        made = tmp_path / folder / "bundle" / "nsis" / name
+        made.parent.mkdir(parents=True)
+        made.write_bytes(b"an installer")
+        assert release.build_installer("9.9.9") == made
+        made.unlink()
+
+    plain = ["cargo", "tauri", "build", "--bundles", "nsis"]
+    assert started[0] == plain
+    assert started[-1][:-1] == plain + [
+        "--runner", "cargo-xwin", "--target", "x86_64-pc-windows-msvc",
+        "--config"]
+    assert json.loads(started[-1][-1]) == {
+        "bundle": {"windows": {"signCommand": "sh installer/sign.sh %1"}}}
 
 
 def test_the_press_verifies_after_the_build_and_before_it_assembles(
@@ -1279,7 +1405,7 @@ def six_assets(version: str) -> tuple[str, ...]:
 
 @pytest.fixture(autouse=True)
 def no_real_update_key(release, monkeypatch, tmp_path):
-    """No test in this file reaches the owner's update key or its password.
+    """No test here reaches the owner's update key, its password or keyring.
 
     Constraint 8: the key and its password stay on the owner's computer,
     and a suite run does not so much as look for them. The key's place
@@ -1296,7 +1422,12 @@ def no_real_update_key(release, monkeypatch, tmp_path):
         pytest.fail(f"a test reached the real Credential Manager reader "
                     f"for {name}")
 
+    monkeypatch.setattr(release, "real_read_credential",
+                        release.read_credential, raising=False)
     monkeypatch.setattr(release, "read_credential", reached, raising=False)
+    # Most tests here pin the Windows sentences, on either host; a test of
+    # the Linux path says so.
+    monkeypatch.setattr(release, "WINDOWS", True)
 
 
 class StandInSubprocess:
@@ -1795,6 +1926,32 @@ def test_a_password_of_blanks_alone_is_refused_and_a_real_one_kept_whole(
         assert CMDKEY in str(refused.value), repr(blank)
     for kept in (" spaced password ", "password\t", "x"):
         assert release.update_password(lambda name, said=kept: said) == kept
+
+
+def test_on_linux_the_password_comes_from_the_keyring_unprinted(
+    release, monkeypatch, capsys,
+):
+    """secret-tool looks the password up; it is kept whole and not shown.
+
+    No such entry, which secret-tool answers with exit 1, is the refusal
+    that names the line that stores one.
+    """
+    monkeypatch.setattr(release, "WINDOWS", False)
+    keyring = StandInSubprocess(stdout=f" {STAND_IN_PASSWORD} ")
+    monkeypatch.setattr(release, "subprocess", keyring)
+    reader = release.real_read_credential
+    assert release.update_password(reader) == f" {STAND_IN_PASSWORD} "
+    assert keyring.calls[0][0] == [
+        "secret-tool", "lookup", "name", "radialrig-updater-key"]
+    said = capsys.readouterr()
+    assert STAND_IN_PASSWORD not in said.out + said.err
+
+    monkeypatch.setattr(release, "subprocess",
+                        StandInSubprocess(returncode=1, stdout=""))
+    with pytest.raises(release.Refusal) as refused:
+        release.update_password(reader)
+    assert ("secret-tool store --label='RadialRig update key password' "
+            "name radialrig-updater-key") in str(refused.value)
 
 
 def test_a_truncated_or_malformed_signature_is_refused(release):

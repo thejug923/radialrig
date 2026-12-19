@@ -543,8 +543,6 @@ def test_the_listing_leads_with_the_heading_and_the_name_first_rows(
     parent_rule = css.split(".screen .roster-row .parent {", 1)[1].split("}", 1)[0]
     assert "white-space: nowrap" in parent_rule
     assert "var(--muted)" in parent_rule
-    mono = css.split(".screen code, .screen .path, .screen .parent {", 1)[1].split("}", 1)[0]
-    assert "Cascadia Mono" in mono
     # The name's hit area is stretched over the whole row.
     assert ".screen button.row-name::after { content: \"\"; position: absolute; inset: 0; }" in css
 
@@ -742,7 +740,7 @@ def test_an_empty_roster_shows_the_add_block_in_the_listings_place(
     assert "<table" not in body and '<ul class="roster">' not in body
     assert body.count(f'id="{manage_web.ADD_ID}"') == 1
     head = body.index(f"<h1>{manage_web.ROSTER_HEAD}</h1>")
-    empty = body.index(f'<div class="empty"><h2>{manage_web.EMPTY_HEAD}</h2>'
+    empty = body.index(f'<div class="empty">{manage_web.FOLDER_MARK}<h2>{manage_web.EMPTY_HEAD}</h2>'
                        f"<p>{manage_web.EMPTY_LEDE}</p>"
                        f'<details class="add" id="{manage_web.ADD_ID}">'
                        f'<summary class="button primary">{manage_web.ADD_HEAD}</summary>')
@@ -1174,7 +1172,7 @@ def test_the_project_page_leads_with_the_name_and_says_the_path_once(
         page = project_page(run_, project)
         body = main_of(page)
         root = str(project.resolve())
-        assert (f'<div class="project-name"><h1>{project.name}</h1>'
+        assert (f'<div class="project-name">{manage_web.FOLDER_MARK}<h1>{project.name}</h1>'
                 f'<span class="path">{html.escape(root, quote=False)}</span></div>') in body
         assert body.count("<h1>") == 1
         assert text_of(without_commands(page)).count(root) == 1, project.name
@@ -1845,9 +1843,9 @@ def test_repair_stands_only_where_its_guard_offers_it(
 
     With the client detected, the status band carries Repair, the screen's
     one amber, and the Connections row reads Link lost with no press. With
-    `APPDATA` narrowed to a profile holding no client, the status says the
-    client isn't on this computer; with the read server's command not
-    locatable, it says RadialRig can't find its own rule lookup program.
+    the client's folder gone from this profile, the status says the client
+    isn't on this computer; with the read server's command not locatable,
+    it says RadialRig can't find its own rule lookup program.
     Neither offers any press that writes to the client.
     """
     alpha, beta, gamma = three_projects(tmp_path, capsys, client_here)
@@ -1868,7 +1866,8 @@ def test_repair_stands_only_where_its_guard_offers_it(
     assert body.count(PRIMARY) == 1
 
     # The client not detected: the status says so, and nothing is offered.
-    monkeypatch.setenv("APPDATA", str(tmp_path / "no-client"))
+    folder = client_here.parent
+    away = folder.rename(folder.with_name("taken-out"))
     assert cn.detect(cn.CLIENTS[CLIENT]) == ()
     assert ro.verify(root).connected == ro.CONNECTED_MISMATCH
     page = project_page(run_, beta)
@@ -1879,7 +1878,7 @@ def test_repair_stands_only_where_its_guard_offers_it(
         assert f'value="{value}"' not in main_of(page), value
 
     # The read server's command not locatable: the same, said its own way.
-    monkeypatch.setenv("APPDATA", env["APPDATA"])
+    away.rename(folder)
     assert cn.detect(cn.CLIENTS[CLIENT])
     monkeypatch.setattr(cn, "_which", lambda name: None)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "nowhere" / "python.exe"))
@@ -2880,10 +2879,10 @@ PUFFERY = ("magic", "just works", "seamless")
 # blocks come out of the text, because a token name is not a sentence a
 # reader reads.
 STYLED = re.compile(r"<(style|script)\b.*?</\1>", re.S)
-CHIP = re.compile(r'<span class="chip( touches)?">([a-z]+)</span>')
 FORM_TARGET = re.compile(r'<form method="post" action="([^"]+)">')
 PRIMARY = '<button class="primary"'
-AMBER = ("#f8bd5c", "#f0a32d", "#a95d00")
+# The accent, as the packaged stylesheet defines it in both contexts.
+ACCENT = ("#90d8c8", "#00685e")
 
 
 def reads_as(page: str) -> str:
@@ -3154,7 +3153,7 @@ def test_the_masthead_carries_the_installed_engine(env, manage):
 def test_one_amber_meaning_per_screen(
     tmp_path, env, client_here, command, capsys, manage,
 ):
-    """The colors are the packaged file's, and the amber means one thing.
+    """The colors are the packaged file's, and the accent means one thing.
 
     On a redesigned screen it is the one press the screen is for: the
     first Repair, else Update all, on Projects (Add a project on an empty
@@ -3176,10 +3175,10 @@ def test_one_amber_meaning_per_screen(
         assert bare in " ".join(sheet.split()), f"the {name} state serves its own stylesheet"
         body = main_of(page)
         assert "style=" not in body, name
-        for hue in AMBER:
+        for hue in ACCENT:
             assert hue not in body.lower(), name
 
-    assert "button.primary { background: var(--accent-strong);" in css
+    assert "button.primary { background: var(--accent);" in css
 
     def amber(page: str) -> int:
         """The ambers on a screen, but the Continue inside the folder
@@ -3229,11 +3228,11 @@ def test_dark_is_the_default(manage):
         "the dark treatment is behind a query rather than the default"
 
     dark, light = css.split("prefers-color-scheme: light", 1)
-    assert "--ground: #111318" in dark
-    assert "--ground: #f7f8fc" in light
-    # The amber anchor's ink, the pair test_setup_web.py pins.
-    assert "--on-accent: #111318" in dark
-    assert "--on-accent: #f7f8fc" in light
+    assert "--ground: #252421" in dark
+    assert "--ground: #f1eee6" in light
+    # The accent's ink, the pair test_setup_web.py pins.
+    assert "--on-accent: #112f29" in dark
+    assert "--on-accent: #fffefa" in light
 
     page = manage().page()
     assert '<meta name="color-scheme" content="dark light">' in page

@@ -1,12 +1,30 @@
-SpaceGrotesk-Medium.woff2 is vendored, unmodified, from the upstream
-Space Grotesk repository:
+The three faces the engine's pages use. Each woff2 is a variable font,
+vendored unmodified, under the SIL Open Font License, Version 1.1, in the OFL
+file beside it.
 
-  https://raw.githubusercontent.com/floriankarsten/space-grotesk/master/fonts/woff2/static/SpaceGrotesk-Medium.woff2
+Bitter and Roboto Condensed are the Latin subsets Google Fonts serves for
+weights 400 to 800, retrieved 2026-12-18. Their OFL files are copied from each
+family's folder in https://github.com/google/fonts.
 
-Retrieved 2026-08-18. sha256:
-f20a85be4c8a74ddad94d46fcce503666498855e5a87755d75cd728d801bbe58
+Source Sans 3 is Adobe's own whole file, retrieved 2026-12-19. Its license
+reserves the name "Source", which a changed copy may not carry, and a subset is
+a changed copy. So never subset or convert this one.
 
-The file is covered by the SIL Open Font License beside it in OFL.txt,
-copied from brand/OFL.txt in this repository. Space Grotesk Medium (500)
-is the brand face; the installer page embeds this file and requests no
-font from the network.
+Bitter.woff2, for the headings. License: OFL-Bitter.txt (ofl/bitter)
+  https://fonts.gstatic.com/s/bitter/v42/rax8HiqOu8IVPmn7f4xp.woff2
+  sha256 0efe0fbe6068354f3fad5a88bf31384051206652468eaa22232119354e7ea423
+
+SourceSans3.woff2, for the text. License: OFL-SourceSans3.txt, the release's
+LICENSE.md with LF line endings. Release 3.052R of
+https://github.com/adobe-fonts/source-sans, file
+WOFF2/VF/SourceSans3VF-Upright.ttf.woff2
+  https://raw.githubusercontent.com/adobe-fonts/source-sans/3.052R/WOFF2/VF/SourceSans3VF-Upright.ttf.woff2
+  sha256 5f16566f7a40d39b339ad26be151fa5a1ab1f0c2574c7a2e619765584a1acbd8
+
+RobotoCondensed.woff2, for commands and the skill versions. License:
+OFL-RobotoCondensed.txt (ofl/robotocondensed). The file's own name table
+still points at the Apache License, which the family was under before.
+  https://fonts.gstatic.com/s/robotocondensed/v31/ieVl2ZhZI2eCN5jzbjEETS9weq8-19K7DQ.woff2
+  sha256 8d230115e58faa2ed303bee567b91d1a792e0c958a0118998b53648b2ab7c057
+
+The pages carry these files inline and ask the network for no font.

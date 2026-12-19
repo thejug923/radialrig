@@ -131,17 +131,34 @@ RadialRig keeps two files in `.radialrig/`. Commit one and ignore the
 other.
 
 - Commit `.radialrig/mount.json`. `radialrig upgrade` and
-  `radialrig unmount` need it, so a clone without it needs
-  `radialrig adopt` first. Its paths are relative, so it's the same on
-  every computer.
+  `radialrig unmount` need it. Its paths are relative, so it's the same
+  on every computer.
 - Ignore `.radialrig/connect.json`. It only exists once you've connected
-  Claude Desktop, and it holds this computer's own paths. Add it to the
-  project's `.gitignore`. If git already tracks it,
+  Claude Desktop, and it holds this computer's own paths.
+  `radialrig connect` writes `.radialrig/.gitignore` to keep it out of
+  git, and `radialrig unconnect` removes that file. If the project
+  already has an ignore file there, connect leaves it as it is and
+  reminds you. If git already tracks the record,
   `git rm --cached .radialrig/connect.json` stops that and leaves the
   file where it is.
 
-RadialRig doesn't write a `.gitignore` for you. In a project that uses
-git, the mount and connect reports remind you.
+## A project cloned onto another computer
+
+Open the clone's folder from **Add a project** in the app. It joins that
+computer's project list and shows what the computer still lacks, such as
+Claude Desktop's connection.
+
+If `.radialrig/mount.json` didn't come with the clone, the app offers
+**Restore setup record**, which writes a new one and changes nothing else
+in the folder. From a terminal, `radialrig adopt` does the same.
+
+If the clone brought the other computer's `.radialrig/connect.json`, the
+project reads as not connected. Connecting replaces that file, and
+`radialrig unconnect` deletes it. Neither touches the settings files it
+names.
+
+If your user folder has the same path on both computers, the project
+reads **Needs repair** instead, and **Repair** connects it.
 
 ## The authoring server
 

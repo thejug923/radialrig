@@ -3,13 +3,14 @@ name: plan-review
 description: Use when reviewing a plan, code change, record or phase result against its requirement, briefing an agent to review, or starting a second round. Keeps to the scope, fixes only what would make the result wrong, files leftovers in backlog/.
 radialrig:
   id: plan-review
-  version: 3.2.0
+  version: 3.3.0
 ---
 
 ## First, the rules that bind
 
-- Where the project has its own rule for how reviews are scoped or where
-  leftovers go, follow that rule where it differs from this skill.
+- Where the project has its own rule for how reviews are scoped, where
+  leftovers go or how long a review's files stay, follow that rule where it
+  differs from this skill.
 - State the scope before reading: the work under review, and the requirement
   it is read against (a plan's prescriptions and done-condition, the request
   or issue that asked for the work, a rule or decision in force, the person's
@@ -34,6 +35,10 @@ radialrig:
   never amended to admit what failed them.
 - Two rounds, then stop. If something still seems to need review after the
   second, say so to the person instead of starting a third.
+- A review's files are working notes. Once its last round has closed and its
+  findings are worked, they leave the project and a few lines of record stay.
+  Kept, they drift from the code they describe, and an agent that searches
+  into them meets closed findings.
 
 ## When it fires
 
@@ -73,6 +78,30 @@ Sort the unfixed findings and the outside list once:
 
 Nothing in `backlog/` is a rule or a decision, and RadialRig does not check
 it. A filed item waits for the person; filing it is not a reason to fix it.
+
+## When the findings are worked
+
+The review's record is a few lines: what it found, what was fixed, and what
+was left and why. It goes in the plan's execution log, or in the commit or
+pull request description when there is no plan. Briefs, readers' reports,
+finding lists, probes and screenshots are working notes, wherever they sit.
+
+The notes leave after the last round has closed and its fixes are in, not
+sooner: a second round needs the findings and the probes to check the fixes.
+Then:
+
+1. Check that every finding is fixed in the work, filed in `backlog/`, or
+   named in the record as left.
+2. Move a tool or a test file that something still uses to where the project
+   keeps such things, and point what uses it there.
+3. Zip the notes outside the project and check the zip against them, unless
+   git already holds them and the person is content with that. Where the
+   project has no rule for where the zip goes, ask the person, and name the
+   place in the record.
+4. Delete them from the project, and repoint or remove any link to them.
+
+Ask the person before clearing out notes an earlier review left. That is the
+ask-first tier.
 
 ## When the work is a plan
 
@@ -121,6 +150,7 @@ The scope is stated at the top of the findings; every finding inside the scope
 carries its severity and its mark against the fix test; the outside list is
 present, even when empty; only the marked findings were fixed; each leftover
 worth doing is a file in `backlog/` and every other one is a line in the
-review's record; for a plan, each of the three absences is filed or noted as
-supplied; a second round names the fixes it checked; and no third round ran
-without the person's yes.
+review's record; the record is in the plan's log or the change's description
+and says where any zip went; the working notes have left the project; for a
+plan, each of the three absences is filed or noted as supplied; a second round
+names the fixes it checked; and no third round ran without the person's yes.

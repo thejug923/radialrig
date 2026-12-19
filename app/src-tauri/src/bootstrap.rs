@@ -179,14 +179,6 @@ pub struct View {
     /// name it. It belongs to the build, as the platform does, and not
     /// to any one stop, which keeps a stop at one value.
     pub engine_needed: &'static str,
-    /// The gate blocks, in the order they are named, for the steps that
-    /// will actually run.
-    pub blocks: Vec<&'static str>,
-    /// The absolute path of a uv this machine already carries, when
-    /// discovery found one there.
-    pub found_uv: Option<String>,
-    /// The directory the Path block would name.
-    pub bin_dir: Option<String>,
     /// The debug switch's notice, when it is in force.
     pub notice: Option<Slot>,
     /// What the PATH read found, on the platform where that step is a
@@ -209,9 +201,6 @@ impl View {
             phase: PHASE_GATE,
             platform: PLATFORM,
             engine_needed: config::pins().engine_min_version.as_str(),
-            blocks: Vec::new(),
-            found_uv: None,
-            bin_dir: None,
             notice: None,
             path_report: None,
             progress: None,
@@ -235,8 +224,6 @@ impl View {
 pub struct Discovery {
     /// A uv at the one documented location.
     pub uv: Option<PathBuf>,
-    /// What that uv answered a version probe with, when it answered.
-    pub uv_version: Option<String>,
     /// The probe's own stop, when the binary was there and did not answer.
     pub probe_failed: Option<Slot>,
     /// The directory uv installs commands into, when uv named one.
@@ -514,12 +501,9 @@ pub fn discover_with(
     // there, so nothing this app owns did.
     let mut unread = false;
     if let Some(uv) = &uv {
-        match probe_uv(uv) {
-            Ok(version) => found.uv_version = Some(version),
-            Err(stop) => {
-                found.probe_failed = Some(stop);
-                return found;
-            }
+        if let Err(stop) = probe_uv(uv) {
+            found.probe_failed = Some(stop);
+            return found;
         }
         match tool_bin_dir(uv) {
             Ok(dir) => found.bin_dir = Some(dir),
@@ -2108,11 +2092,10 @@ impl Shell {
     /// screen returns to the gate carrying the new set, and the press is
     /// asked for again.
     fn regate(&self, app: &AppHandle, blocks: Vec<&'static str>) {
-        self.consent_to(blocks.clone());
+        self.consent_to(blocks);
         self.started.store(false, Ordering::SeqCst);
         let mut view = self.snapshot();
         view.phase = PHASE_GATE;
-        view.blocks = blocks;
         view.progress = None;
         view.failure = None;
         view.held = None;
@@ -2151,14 +2134,6 @@ pub fn open(app: &AppHandle) {
     let blocks = plan(&found);
 
     let mut view = View::empty();
-    view.found_uv = found.uv.as_ref().map(|p| p.to_string_lossy().to_string());
-    // Before there is a uv to ask, the gate names the directory uv puts
-    // commands in by default, which is where this run would put uv itself.
-    view.bin_dir = found
-        .bin_dir
-        .clone()
-        .or_else(documented_dir)
-        .map(|dir| dir.to_string_lossy().to_string());
     // The PATH report, read before the gate is drawn, so what the step
     // will say is already on the screen where consent happens. The step
     // itself reads again when it runs.
@@ -2169,7 +2144,6 @@ pub fn open(app: &AppHandle) {
     if chosen.overridden {
         view.notice = Some(Slot::of(strings::FAIL_DEBUG_OVERRIDE, chosen.value.clone()));
     }
-    view.blocks = blocks.clone();
 
     let shell = app.state::<Shell>();
     shell.consent_to(blocks.clone());
@@ -3142,8 +3116,7 @@ mod tests {
 
         // A machine that already carries uv: the uv block does not run,
         // so it is not named.
-        let mut carries_uv = Discovery { uv: Some(PathBuf::from("C:\\u\\uv.exe")), ..bare.clone() };
-        carries_uv.uv_version = Some("0.12.5".to_string());
+        let carries_uv = Discovery { uv: Some(PathBuf::from("C:\\u\\uv.exe")), ..bare.clone() };
         assert_eq!(
             plan(&carries_uv),
             with_path_block(vec![strings::GATE_PYTHON, strings::GATE_ENGINE])

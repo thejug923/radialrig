@@ -502,6 +502,20 @@ def test_a_hosts_own_empty_gitkeep_alone_is_not_claimed(project):
     assert keep.read_bytes() == b""
 
 
+def test_a_hosts_own_gitkeeps_beside_its_own_import_are_not_claimed(project):
+    """A CLAUDE.md that already points at AGENTS.md is the project's own
+    way of doing what the seed's section does. It proves no mount, so it
+    is no contentful claim for an empty file to ride beside."""
+    (project / "AGENTS.md").write_text("# House rules\n", encoding="utf-8")
+    (project / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+    for rel in ("docs/decisions/.gitkeep", "docs/plans/.gitkeep"):
+        (project / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project / rel).write_bytes(b"")
+    plan = ad.adopt_plan(project, today=ADOPT_DAY)
+    assert plan.claimed == 0 and plan.files == ()
+    assert ad.unrecorded(project) is None
+
+
 def test_gitkeeps_stay_claimed_beside_a_contentful_claim(orphaned):
     # The demotion is for empty-for-empty claims standing alone; a
     # genuine orphan's other matches carry the evidence.
