@@ -24,7 +24,9 @@ per packaged skill and agent, unchecked to begin with, so a person
 installs a skill for one agent, the other, or both. The page has no
 behavior the command line lacks — it sequences `mnt.mount` and then the
 skill kit's add per ticked pair, which is `radialrig mount` followed by
-`radialrig skill add <name> --harness <agent>`.
+`radialrig skill add <name> --harness <agent>`. A folder that holds
+RadialRig's files without the mount record, such as a clone that came
+without it, gets one press of its own, which is `radialrig adopt`.
 
 All of it is one screen, Add a project, which
 the app's page serves too: the folder in the heading, two sentences, the
@@ -42,6 +44,7 @@ from __future__ import annotations
 
 import base64
 import html
+import os
 import re
 import secrets
 import sys
@@ -55,6 +58,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from radialrig import activity_log as al
+from radialrig import adopt as ad
 from radialrig import connect as cn
 from radialrig import mount as mnt
 from radialrig import report
@@ -134,6 +138,7 @@ GLYPH_MINUS = "−"    # minus sign
 GLYPH_UP = "↑"       # upwards arrow
 GLYPH_STOP = "×"     # multiplication sign
 GLYPH_BACK = "←"     # leftwards arrow
+GLYPH_PLUS = "+"
 MIDDOT = "·"         # middle dot
 
 # The words every screen shares.
@@ -148,16 +153,18 @@ CANCEL_LABEL = "Cancel"
 
 # A status's kind, and its mark: a glyph, and the outline the stylesheet
 # draws round it. Shape tells them apart; no status has a color of its
-# own. The manage page's four project statuses and its gone folder; this
+# own. The manage page's five project statuses and its gone folder; this
 # page uses the same marks for a result line's tone and a stopped setup.
 NEEDS_REPAIR = "needs-repair"
 UPDATE_READY = "update-ready"
+UNRECORDED = "unrecorded"
 NOT_SET_UP = "not-set-up"
 WORKING = "working"
 GONE = "gone"
 MARKS = {
     NEEDS_REPAIR: ("!", "repair"),
     UPDATE_READY: (GLYPH_UP, "update"),
+    UNRECORDED: (GLYPH_PLUS, "unrecorded"),
     NOT_SET_UP: (GLYPH_MINUS, "new"),
     WORKING: (GLYPH_CHECK, "ok"),
     GONE: (GLYPH_STOP, "stopped"),
@@ -340,6 +347,39 @@ ADD_LABEL = "Add to this project"
 # box's own, `CONNECT_BOX`.
 NOT_CONNECTED = "Not connected"
 
+# A folder that holds RadialRig's files without the record of its setup: a
+# project cloned without the record, or one whose record was deleted. The
+# words fit both, since nothing in the folder tells the two apart.
+RESTORE_HEAD = "Restore the setup record for {project}"
+RESTORE_SAID = (
+    "RadialRig's files are in this folder, but its setup record is missing. "
+    "Restoring it writes that one file and changes nothing else here. "
+    "RadialRig can then update or remove its files."
+)
+RESTORE_KEEPS_ONE = (
+    "RadialRig can't tell if it wrote this file. RadialRig will treat it as "
+    "yours and never overwrite or delete it:"
+)
+RESTORE_KEEPS_MANY = (
+    "RadialRig can't tell if it wrote these {count} files. RadialRig will "
+    "treat them as yours and never overwrite or delete them:"
+)
+RESTORE_LABEL = "Restore setup record"
+RESTORED_SAID = (
+    "Restored the setup record for {project}. RadialRig can now update or "
+    "remove its files."
+)
+RESTORED_KEPT_ONE = "It treats 1 file as yours."
+RESTORED_KEPT_MANY = "It treats {count} files as yours."
+RESTORE_FAILED = (
+    "RadialRig couldn't write the setup record, and nothing was changed. "
+    "Check Details for what stopped it."
+)
+RESTORE_PARTIAL = (
+    "RadialRig stopped while writing the setup record and couldn't undo it. "
+    "Check Details for what may be left."
+)
+
 # The result lines. `{skills}` is `SKILLS_ONE` or `SKILLS_MANY`, counting
 # each skill once whichever agents it was added for, the way a row of
 # Projects counts them.
@@ -451,6 +491,7 @@ PAGE_NO_CHANGE = "; nothing was changed"
 SKILL_ADD_LINE = "radialrig skill add {name} {root} --harness {harness}"
 CONNECT_LINE = "radialrig connect {client} {root}"
 MOUNT_LINE = "radialrig mount {root}"
+ADOPT_LINE = "radialrig adopt {root}"
 
 # A checkbox's posted value: the agent's map key and the skill's catalog
 # name, joined once. The page looks both halves up before anything
@@ -538,6 +579,8 @@ FAILED = "failed"
 SKILLED = "skilled"
 CONNECTED = "connected"
 CONNECT_FAILED = "connect-failed"
+RESTORE = "restore"
+RESTORED = "restored"
 
 # Which refusal a CONFLICT state is. Each has its own sentence and its
 # own next step on the screen, so the state says which it is rather than
@@ -547,6 +590,8 @@ WHY_INSIDE = "inside"      # the folder is inside a set-up project
 WHY_HOLDS = "holds"        # the folder holds a set-up project
 WHY_SKILL = "skill"        # a ticked skill's place is taken
 WHY_CONNECT = "connect"    # the client's settings block a ticked connection
+# And which press a FAILED state stopped, where it wasn't a setup.
+WHY_RESTORE = "restore"
 
 # The steps of a press that did not land, after an earlier one did.
 MISSED_SKILLS = "skills"
@@ -564,18 +609,15 @@ class PageState:
     lines: tuple = ()          # the command line's own lines for this state
     result: object | None = None
     message: str = ""
-    # The skills kit's two halves of the same page: what the checked
-    # boxes would write or wrote, and every catalog skill for every
-    # agent as this project stands — agent by agent in map order, skill
-    # by skill in catalog order — which is what the groups of boxes are
-    # drawn from.
+    # The rows the press wrote and the catalog the boxes are drawn from,
+    # in agent and skill order.
     skills: tuple = ()
     catalog: tuple = ()
     # The (agent, skill) pairs the press wrote for, which the finished
     # page's command lines are drawn from: a pair the press left alone
     # earns no line.
     added: tuple = ()
-    # The connect kit's half: what the offer would write or wrote, and
+    # The connection rows the press wrote, and
     # the detected client it would write to. `client` is None whenever
     # there is nothing to offer, which is what keeps the client's name
     # off a page that has no client behind it. After a press it is the
@@ -792,19 +834,6 @@ def _skill_states(session: Session) -> tuple:
     return tuple(s for s in sk.states_all(session.root) if s.packaged is not None)
 
 
-def _skill_plan(session: Session) -> tuple:
-    """What the checked boxes would write. Writes nothing.
-
-    The same composer the command line's --dry-run calls, and it raises
-    the same refusals — which is why it runs before the mount does, so a
-    blocked skill stops the whole press rather than half of it. One row
-    per path: an agent's record is one file
-    however many skills the press names for that agent, and the engine
-    reports it once per agent.
-    """
-    return tuple(d for result in _skill_plans(session) for d in result.dispositions)
-
-
 def _skill_plans(session: Session) -> tuple:
     """Every checked pair's plan, one result per pair, agent by agent in
     map order and skill by skill in catalog order. Writes nothing.
@@ -822,22 +851,18 @@ def _skill_plans(session: Session) -> tuple:
 
 
 def _add_checked(
-    session: Session, plans: tuple | None = None,
+    session: Session, plans: tuple,
 ) -> tuple[tuple, int, tuple]:
     """Install every checked pair. The same writer the command line's add
     verbs call, over every plan in one write, and the worst outcome of
-    the set. A press that already planned hands its plans in, so the
-    trees are composed once and written from that composition; one write
-    over every agent's plans, so no press leaves one agent's skills
-    installed and the other's not.
+    the set. One write covers every agent's plans, so no press leaves
+    one agent's skills installed and the other's not.
 
     The third value is the (agent, skill) pairs the press wrote for. A
     ticked box whose copy was edited posts like any other and is left
     alone; the finished page prints a command line per pair it wrote,
     not per pair it was asked for, so no line claims an add that never
     happened."""
-    if plans is None:
-        plans = _skill_plans(session)
     sk.write_add_plans(plans)
     outcome = report.OK
     added = []
@@ -851,7 +876,7 @@ def _add_checked(
     return dispositions, outcome, tuple(added)
 
 
-def _connect_client(session: Session):
+def _connect_client(root: Path):
     """The one client this project could still register with, or None.
 
     Never raises: the connect step is an offer, never a precondition. A
@@ -867,15 +892,15 @@ def _connect_client(session: Session):
         if not cn.detect(client):
             return None
         cn.read_command()
-        if cn.is_connected(session.root, client.name):
+        if cn.is_connected(root, client.name):
             return None
     except (cn.ConnectError, OSError):
         return None
     return client
 
 
-def _connect_plan(session: Session, client, *, drawn: bool = False) -> tuple:
-    """What the offer would write. Writes nothing.
+def _connect_plan(session: Session, client, *, drawn: bool = False) -> None:
+    """Check the offer for refusals before writing anything.
 
     The same `connect_plan` the command line's --dry-run calls, given the
     scope the page is about to mount with: at review time there is no
@@ -884,12 +909,10 @@ def _connect_plan(session: Session, client, *, drawn: bool = False) -> tuple:
     A press plans the connection only where its box is ticked. With
     `drawn`, the screen plans it as it is drawn, ticked or not, so a
     refusal stands in the box's place before any press rather than after
-    one; the rows come back only where the box is ticked.
+    one.
     """
-    if client is None or not (session.connect or drawn):
-        return ()
-    rows = cn.connect_plan(session.root, client.name, scope=session.scope).dispositions
-    return rows if session.connect else ()
+    if client is not None and (session.connect or drawn):
+        cn.connect_plan(session.root, client.name, scope=session.scope)
 
 
 def stopped_outcome(exc: BaseException) -> int:
@@ -1018,18 +1041,23 @@ def _holds_mounted_state(exc) -> PageState:
 def compute_state(session: Session) -> PageState:
     """What this project looks like right now. Writes nothing."""
     root = session.root
+    found = ad.unrecorded(root)
+    if found is not None:
+        return PageState(
+            RESTORE, report.NOOP, False,
+            dispositions=found.dispositions, result=found)
     try:
         catalog = _skill_states(session)
-        skills = _skill_plan(session)
+        _skill_plans(session)  # Surface refusals before offering the mount.
     except sk.SkillConflict as exc:
         return _skill_conflict_state(exc)
     except sk.SkillError as exc:
         return PageState(FAILED, report.ERROR, True, message=str(exc))
-    client = _connect_client(session)
+    client = _connect_client(root)
     notice = ""
     withheld: tuple = ()
     try:
-        connect = _connect_plan(session, client, drawn=True)
+        _connect_plan(session, client, drawn=True)
     except (mnt.WriteStopped, cn.WriteStopped) as exc:
         # A file error while the offer is still planned: nothing was
         # written, and the page says so rather than dropping the offer
@@ -1037,13 +1065,12 @@ def compute_state(session: Session) -> PageState:
         # the press plans it again once it is ticked, and stops there.
         if session.connect:
             return PageState(FAILED, report.ERROR, True, message=str(exc))
-        connect = ()
     except cn.ConnectRefused as exc:
         # A refused registration withdraws the offer; it never takes the
         # mount button with it. The connect is an offer, never a
         # precondition, so the page says why it is not on the table and
         # leaves the press that brought the reader here alone.
-        client, connect = None, ()
+        client = None
         withheld = tuple(exc.conflicts)
         notice = report.connect_withheld_notice(
             exc.client.name, session.root, exc.conflicts)
@@ -1052,7 +1079,6 @@ def compute_state(session: Session) -> PageState:
         # an unticked one stands as it did before the screen planned it.
         if session.connect:
             client = None
-        connect = ()
     try:
         if mnt.is_mounted(root):
             manifest = mnt.read_manifest(root)
@@ -1067,7 +1093,7 @@ def compute_state(session: Session) -> PageState:
                 ALREADY, report.NOOP,
                 not _ticks(session, catalog) and client is None,
                 lines=tuple(report.already_mounted_report(root, manifest)),
-                skills=skills, catalog=catalog, connect=connect, client=client,
+                catalog=catalog, client=client,
                 message=notice, withheld=withheld,
             )
         plan = mnt.mount_plan(root, scope=session.scope, owner=session.owner)
@@ -1081,7 +1107,7 @@ def compute_state(session: Session) -> PageState:
         return PageState(FAILED, report.ERROR, True, message=str(exc))
     return PageState(
         REVIEW, report.NOOP, False, dispositions=plan.dispositions(), result=plan,
-        skills=skills, catalog=catalog, connect=connect, client=client,
+        catalog=catalog, client=client,
         message=notice, withheld=withheld,
     )
 
@@ -1097,7 +1123,7 @@ def perform_mount(session: Session) -> PageState:
     on a directory this project owns, or an entry key another server
     already holds, stops the press before the mount writes its first byte.
     """
-    client = _connect_client(session)
+    client = _connect_client(session.root)
     try:
         plans = _skill_plans(session)
     except sk.SkillConflict as exc:
@@ -1177,9 +1203,31 @@ def perform_mount(session: Session) -> PageState:
     )
 
 
+def perform_restore(session: Session) -> PageState:
+    """The press on a folder holding RadialRig without its setup record:
+    `radialrig adopt`, which writes the record and no other byte. A folder
+    that changed since the screen was drawn, so no record is missing now,
+    answers with the screen it gets today."""
+    root = session.root
+    if ad.unrecorded(root) is None:
+        return compute_state(session)
+    try:
+        plan = ad.adopt(root)
+    except (mnt.MountError, cn.WriteStopped) as exc:
+        return PageState(FAILED, stopped_outcome(exc), True, message=str(exc),
+                         why=WHY_RESTORE)
+    session.record(report.OK, consequential=True)
+    ro.record_seen(root)
+    return PageState(
+        RESTORED, report.PARTIAL if plan.kept else report.OK, True,
+        dispositions=plan.dispositions,
+        lines=tuple(report.adopt_report(plan)), result=plan,
+    )
+
+
 def perform_skills(session: Session) -> PageState:
     """The two offers on their own, for a project that is already mounted."""
-    client = _connect_client(session)
+    client = _connect_client(session.root)
     offered = client is not None and session.connect
     if not session.skills and not offered:
         return compute_state(session)
@@ -1241,7 +1289,14 @@ FAVICONS = (
     ("favicon-16x16.png", "image/png", "16x16"),
 )
 APPLE_ICON = "apple-touch-icon.png"
-FONT_FILE = "fonts/SpaceGrotesk-Medium.woff2"
+# The faces the pages use, by the family name page.css calls each: the
+# headings, the text, and the commands. Each file holds every weight from
+# 400 to 800.
+FONTS = (
+    ("RadialRig Bitter", "fonts/Bitter.woff2"),
+    ("RadialRig Source Sans 3", "fonts/SourceSans3.woff2"),
+    ("RadialRig Roboto Condensed", "fonts/RobotoCondensed.woff2"),
+)
 
 
 # A comment in the stylesheet is for whoever edits page.css. Every
@@ -1261,14 +1316,14 @@ def served_css(css: str) -> str:
 def assets() -> dict:
     """Every byte the page carries, read once from package data.
 
-    A missing piece degrades rather than fails: no font means the platform
-    stack, no marks means a page with no logo. The walkthrough still runs,
+    A missing piece degrades rather than fails: a missing font means the
+    platform's, no marks means a page with no logo. The walkthrough still runs,
     because a mount is what the user came for.
     """
     base = packaged_web()
     out: dict = {
         "css": "", "js": "", "mark_dark": "", "mark_light": "",
-        "font": None, "icons": [], "apple": None,
+        "fonts": [], "icons": [], "apple": None,
     }
     if base is None:
         return out
@@ -1290,7 +1345,10 @@ def assets() -> dict:
     out["js"] = text("page.js")
     out["mark_dark"] = text("marks/radialrig-symbol-dark.svg").strip()
     out["mark_light"] = text("marks/radialrig-symbol-light.svg").strip()
-    out["font"] = data(FONT_FILE)
+    for family, rel in FONTS:
+        blob = data(rel)
+        if blob is not None:
+            out["fonts"].append((family, blob))
     for name, mime, sizes in FAVICONS:
         blob = data(f"favicon/{name}")
         if blob is not None:
@@ -1305,16 +1363,14 @@ def _data_uri(mime: str, blob: bytes) -> str:
     return f"data:{mime};base64,{base64.b64encode(blob).decode('ascii')}"
 
 
-def font_face(blob: bytes | None) -> str:
-    """The vendored brand face, inline. Empty when it is not installed."""
-    if not blob:
-        return ""
-    return (
-        "@font-face{font-family:\"RadialRig Space Grotesk\";font-style:normal;"
-        "font-weight:500;font-display:swap;src:url(\""
+def font_faces(fonts) -> str:
+    """The vendored faces, inline, for the ones that are installed."""
+    return "".join(
+        f"@font-face{{font-family:\"{family}\";font-style:normal;"
+        "font-weight:400 800;font-display:swap;src:url(\""
         + _data_uri("font/woff2", blob)
         + "\") format(\"woff2\");}\n"
-    )
+        for family, blob in fonts)
 
 
 # --- rendering --------------------------------------------------------
@@ -1409,6 +1465,15 @@ def connect_line(client_name: str, root) -> str:
     return CONNECT_LINE.format(client=quoted(client_name), root=quoted(str(root)))
 
 
+def adopt_line(root) -> str:
+    """The command line that restores one folder's record, or "" where no
+    quoting rule makes the folder's path safe."""
+    try:
+        return ADOPT_LINE.format(root=quoted(str(root)))
+    except Unquotable:
+        return ""
+
+
 def mount_line(session: Session) -> str:
     """`radialrig mount`, carrying whatever the page's own fields changed.
 
@@ -1428,18 +1493,6 @@ def mount_line(session: Session) -> str:
     except Unquotable:
         return ""
     return line
-
-
-def _command(text: str, *, name: str = "") -> str:
-    """The command frame the manage page draws for a press that did not
-    run: the line, and the button that copies it. `name` is the Copy
-    button's accessible name."""
-    named = f' aria-label="{_attr(name)}"' if name else ""
-    return (
-        f'<div class="cmd"><code>{_esc(text)}</code>'
-        f'<button class="copy" type="button" data-copy="{_attr(text)}"{named}>Copy</button>'
-        "</div>"
-    )
 
 
 def _form(session: Session, inner: str) -> str:
@@ -1467,6 +1520,22 @@ def _choices() -> str:
 # The manage page draws its screens with these same functions, so the two
 # pages cannot drift apart in look.
 
+# The folder drawn beside a project wherever it is named. The stylesheet
+# takes its paper out where RadialRig isn't set up, and leaves a dotted
+# outline where the folder is gone; the words beside it say both.
+FOLDER_MARK = (
+    '<svg class="folder" viewBox="0 0 40 34" aria-hidden="true">'
+    '<path class="back" d="M2 27V5.5A3.5 3.5 0 0 1 5.5 2H14L19 6H34A4 4 0 0 1 38 10V27Z"/>'
+    '<g class="papers"><path class="under" d="M5 23V8L32 6L33 22Z"/>'
+    '<path class="paper" d="M6 23V9H35V23Z"/>'
+    '<path class="ruled" d="M19 11H32M22 13H29"/></g>'
+    '<g class="cover"><path class="front" d="M1 12Q1 10 3 10H13L18 15H37Q39 15 39 17'
+    'L37 29Q36.5 32 33 32H7Q3.5 32 3 29Z"/>'
+    '<path class="glint" d="M1 12Q1 10.5 3 10.5H13L18 15.5H37Q39 15.5 39 17"/>'
+    '<path class="lines" d="M7 24H19M7 27H14"/></g></svg>'
+)
+
+
 def symbol(kind: str) -> str:
     """A status's mark: a glyph in an outline, found by shape and never
     by color, and hidden from a reader by ear because the words beside it
@@ -1480,10 +1549,10 @@ def state_mark(kind: str, said: str) -> str:
     return f'<span class="state">{symbol(kind)}<span>{_esc(said)}</span></span>'
 
 
-def copy_line(text: str) -> str:
+def copy_line(text: str, *, cls: str = "copy-line") -> str:
     """One line a reader may copy, with the button that copies it."""
     return (
-        f'<div class="copy-line"><code>{_esc(text)}</code>'
+        f'<div class="{_attr(cls)}"><code>{_esc(text)}</code>'
         f'<button class="copy" type="button" data-copy="{_attr(text)}" '
         f'aria-label="{_attr(COPY_NAME.format(command=text))}">'
         f"{_esc(COPY_LABEL)}</button></div>"
@@ -1640,7 +1709,7 @@ def _skills_said(count: int) -> str:
 def _name_head(session: Session, said: str) -> str:
     """The screen's heading, with the folder's path beside it."""
     return (
-        f'<div class="project-name"><h1>{_esc(said)}</h1>'
+        f'<div class="project-name">{FOLDER_MARK}<h1>{_esc(said)}</h1>'
         f'<span class="path">{_esc(session.root)}</span></div>'
     )
 
@@ -1931,16 +2000,24 @@ def _file_items(session: Session, state: PageState, boxes, offer: _Offer) -> str
             items += (
                 f"<li{_follows(keys, any_ticked)}>"
                 f"<code>{_esc(harness.record)}</code></li>")
-    if offer.key:
+    for rel in _connect_files(session.root) if offer.key else ():
         items += (
             f"<li{_follows((offer.key,), offer.shown)}>"
-            f"<code>{_esc(cn.CONNECT_REL)}</code></li>")
+            f"<code>{_esc(rel)}</code></li>")
     if not items:
         return ""
     return f'<h3>{_esc(FILES_HEAD)}</h3><ul class="files">{items}</ul>'
 
 
-def press_commands(session: Session, state: PageState, boxes=None,
+def _connect_files(root: Path) -> tuple[str, ...]:
+    """The files a connect writes into the project: its record, and the
+    ignore file beside it where the folder has none."""
+    if os.path.lexists(cn.ignore_path(root)):
+        return (cn.CONNECT_REL,)
+    return (cn.CONNECT_REL, cn.IGNORE_REL)
+
+
+def press_commands(session: Session, state: PageState, boxes,
                    client=None) -> tuple[tuple[str, tuple, bool], ...]:
     """Every command the screen's press could run, in the order it runs
     them: the setup, then a line per skill box, then the connection.
@@ -1954,8 +2031,6 @@ def press_commands(session: Session, state: PageState, boxes=None,
     if state.kind == REVIEW:
         out.append((mount_line(session), (), True))
     ticked = set(session.skills)
-    if boxes is None:
-        boxes = _setup_grid(session, state.catalog)[1]
     for s in boxes:
         pair = (s.harness.name, s.name)
         try:
@@ -2172,6 +2247,52 @@ def stopped_card(frame: Frame, *, head: str, path, said: str,
     )
 
 
+def attention(rows) -> str:
+    """The rows of a card that need attention: each file, and, where the
+    card's own words don't say it, why it is left."""
+    items = "".join(
+        f"<li><code>{_esc(mnt.one_line(path))}</code>"
+        + (f"<span>{_esc(label)}</span>" if label else "") + "</li>"
+        for path, label in rows)
+    return f'<ul class="attention">{items}</ul>' if items else ""
+
+
+def _kept_paths(plan) -> tuple[str, ...]:
+    """The paths an adopt leaves as the project's own, in path order."""
+    return tuple(d.path for d in plan.dispositions if d.verb == mnt.LEFT)
+
+
+def _restore_body(session: Session, state: PageState, frame: Frame = PLAIN) -> str:
+    """A folder that holds RadialRig without its setup record: one card
+    saying what the press writes, the files it would leave as the
+    project's own, and the press."""
+    kept = _kept_paths(state.result)
+    keeps = ""
+    if kept:
+        said = (RESTORE_KEEPS_ONE if len(kept) == 1
+                else RESTORE_KEEPS_MANY.format(count=len(kept)))
+        keeps = f"<p>{_esc(said)}</p>" + attention((path, "") for path in kept)
+    line = adopt_line(session.root)
+    commands = _command_items(((line, (), True),)) if line else ""
+    press = _form(
+        session,
+        '<button class="primary" type="submit" name="action" value="adopt">'
+        f"{_esc(RESTORE_LABEL)}</button>")
+    return (
+        '<div class="screen setup">' + frame.leave
+        + '<div class="stage"><section class="card">'
+        + f"<h1>{_esc(RESTORE_HEAD.format(project=_project_word(session.root)))}</h1>"
+        + f'<p class="path">{folder_path(session.root)}</p>'
+        + f"<p>{_esc(RESTORE_SAID)}</p>" + keeps
+        + f"<details><summary>{_esc(DETAILS_LABEL)}</summary>"
+        + '<div class="drawer">' + (show_commands() if commands else "")
+        + f'<h3>{_esc(FILES_HEAD)}</h3><ul class="files">'
+        + f"<li><code>{_esc(mnt.MANIFEST_REL)}</code></li></ul>{commands}</div></details>"
+        + f'<div class="action-zone">{press}{_cancel(frame)}</div>'
+        + "</section></div></div>"
+    )
+
+
 def _card(session: Session, frame: Frame, **said) -> str:
     """The card, for this session's folder."""
     return stopped_card(frame, path=session.root, **said)
@@ -2327,6 +2448,15 @@ def _git_item(line: str) -> str:
     return f"<p>{_esc(line)}</p>" if line else ""
 
 
+def _connect_git_line(root: Path, rows) -> str:
+    """The engine's word about the connection's record and git, as its
+    own report says it: for a press that connected, and not where the
+    connect wrote the ignore file itself."""
+    if not rows or any(d.path == cn.IGNORE_REL for d in rows):
+        return ""
+    return report.connect_git_line(root)
+
+
 def setup_said(session: Session, state: PageState, *, switch: bool = True) -> Said:
     """What the Set up project press did, as one result line.
 
@@ -2383,6 +2513,23 @@ def setup_said(session: Session, state: PageState, *, switch: bool = True) -> Sa
     )
 
 
+def restored_said(session: Session, state: PageState, *, switch: bool = True) -> Said:
+    """What the Restore setup record press did. Details carries what git
+    should keep, so the next clone arrives with the record, the command
+    the press ran, and the one file it wrote beside those it left."""
+    kept = len(_kept_paths(state.result))
+    sentence = RESTORED_SAID.format(project=_project_word(session.root))
+    if kept:
+        sentence += " " + (RESTORED_KEPT_ONE if kept == 1
+                           else RESTORED_KEPT_MANY.format(count=kept))
+    line = adopt_line(session.root)
+    return Said(
+        RESULT_DONE, sentence, changed=_changed(state.dispositions),
+        more=(_git_item(report.mount_git_line(session.root))
+              + _ran_items((line,) if line else (), switch=switch)),
+    )
+
+
 def added_said(session: Session, state: PageState, *, switch: bool = True) -> Said:
     """What a press on a set-up project did: the skills it added, the
     connection it made, or which of them it could not, and the commands
@@ -2427,7 +2574,7 @@ def added_said(session: Session, state: PageState, *, switch: bool = True) -> Sa
         tone, sentence,
         notes=_engine_notes(state, log=tone != RESULT_DONE),
         changed=_changed(state.skills, state.connect),
-        more=(_git_item(report.connect_git_line(session.root) if state.connect else "")
+        more=(_git_item(_connect_git_line(session.root, state.connect))
               + _ran_items(ran_commands(session, state), switch=switch)),
     )
 
@@ -2457,6 +2604,10 @@ def _added_body(session: Session, state: PageState, frame: Frame = PLAIN) -> str
     return _finished(session, state, frame, added_said(session, state))
 
 
+def _restored_body(session: Session, state: PageState, frame: Frame = PLAIN) -> str:
+    return _finished(session, state, frame, restored_said(session, state))
+
+
 def log_said() -> str:
     """The log line as a paragraph of a stop body, or nothing where this
     platform keeps no log. The manage page's stop
@@ -2475,6 +2626,12 @@ def _failed_body(session: Session, state: PageState, frame: Frame = PLAIN) -> st
     partial = state.outcome == report.PARTIAL
     notes = "".join(
         f"<p>{_esc(note)}</p>" for note in _engine_notes(state, log=True))
+    if state.why == WHY_RESTORE:
+        return _card(
+            session, frame,
+            head=RESTORE_HEAD.format(project=_project_word(session.root)),
+            said=RESTORE_PARTIAL if partial else RESTORE_FAILED, details=notes,
+            after=_closing(state, frame, CLOSED if partial else CLOSED_RETRY))
     return _card(
         session, frame, head=_setup_word(session),
         said=SETUP_PARTIAL if partial else SETUP_FAILED, details=notes,
@@ -2490,6 +2647,8 @@ BODIES = {
     SKILLED: _added_body,
     CONNECTED: _added_body,
     CONNECT_FAILED: _added_body,
+    RESTORE: _restore_body,
+    RESTORED: _restored_body,
 }
 
 
@@ -2535,7 +2694,7 @@ def document(
         f"<title>{_esc(title)}</title>\n"
         + "\n".join(links)
         + f'\n<style nonce="{nonce}">\n'
-        + font_face(kit["font"])
+        + font_faces(kit["fonts"])
         + kit["css"]
         + "</style>\n</head>\n<body>\n"
         '<div class="sheet">\n'
@@ -2546,16 +2705,6 @@ def document(
         f"<main>{body}</main>\n</div>\n"
         f'<script nonce="{nonce}">\n{kit["js"]}</script>\n'
         "</body>\n</html>\n"
-    )
-
-
-def render_page(session: Session, state: PageState, *, nonce: str) -> str:
-    """One walkthrough state, in the shared shell."""
-    return document(
-        session,
-        body=BODIES[state.kind](session, state),
-        terminal=state.terminal,
-        nonce=nonce,
     )
 
 
@@ -2596,6 +2745,29 @@ def _stamped(page: str, render_id: str) -> str:
 
 
 # --- the server -------------------------------------------------------
+
+def apply_setup(session: Session, fields) -> PageState:
+    """Apply a standalone or embedded walkthrough form."""
+    session.scope = _clean((fields.get("scope") or [""])[0], session.scope)
+    session.owner = _clean((fields.get("owner") or [""])[0], session.owner)
+    # The boxes are read only off a post from a form that drew them,
+    # which is what the marker says. The refusal's Check again draws
+    # none and carries no marker, so it says nothing about them and
+    # what the reader ticked before the refusal stands.
+    if CHOICES_FIELD in fields:
+        session.skills = _skill_pairs(fields.get("skill") or [])
+        # The one connect box, filtered against the client table the
+        # same way the skill names are filtered against the catalog.
+        session.connect = (fields.get("connect") or [""])[0] in cn.CLIENTS
+    action = (fields.get("action") or ["survey"])[0]
+    if action == "mount":
+        return perform_mount(session)
+    if action == "skills":
+        return perform_skills(session)
+    if action == "adopt":
+        return perform_restore(session)
+    return compute_state(session)
+
 
 class SetupHandler(BaseHTTPRequestHandler):
     """One page, one form target, nothing else. No directory listing
@@ -2745,27 +2917,14 @@ class SetupHandler(BaseHTTPRequestHandler):
         return compute_state(self.session)
 
     def _apply(self, fields) -> PageState:
-        session = self.session
-        session.scope = _clean((fields.get("scope") or [""])[0], session.scope)
-        session.owner = _clean((fields.get("owner") or [""])[0], session.owner)
-        # The boxes are read only off a post from a form that drew them,
-        # which is what the marker says. The refusal's Check again draws
-        # none and carries no marker, so it says nothing about them and
-        # what the reader ticked before the refusal stands.
-        if CHOICES_FIELD in fields:
-            session.skills = _skill_pairs(fields.get("skill") or [])
-            # The one connect box, filtered against the client table the
-            # same way the skill names are filtered against the catalog.
-            session.connect = (fields.get("connect") or [""])[0] in cn.CLIENTS
-        action = (fields.get("action") or ["survey"])[0]
-        if action == "mount":
-            return perform_mount(session)
-        if action == "skills":
-            return perform_skills(session)
-        return compute_state(session)
+        return apply_setup(self.session, fields)
+
+    def _body(self, state: PageState) -> str:
+        return BODIES[state.kind](self.session, state)
 
     def _render(self, state: PageState, nonce: str) -> str:
-        return render_page(self.session, state, nonce=nonce)
+        return document(
+            self.session, body=self._body(state), terminal=state.terminal, nonce=nonce)
 
     def _send_page(self, state: PageState) -> None:
         nonce = secrets.token_urlsafe(16)
@@ -2979,6 +3138,10 @@ def serve(
         sys.stderr.write(f"radialrig: no such directory: {root}\n")
         return report.ERROR
 
+    if _is_set_up(root):
+        # A folder already set up, such as a clone, is one of this
+        # computer's projects from here on.
+        ro.record_seen(root)
     session = Session(root, scope or mnt.default_scope(root), owner)
     handler = type("BoundSetupHandler", (SetupHandler,), {"session": session})
     try:

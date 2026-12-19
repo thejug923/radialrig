@@ -572,11 +572,13 @@ mod tests {
         }
 
         /// A copy of the system's ping placed at `relative`, started so it
-        /// waits about half a minute. Its own id comes back.
+        /// waits about half a minute. Its own id comes back. It starts from
+        /// the path as the system spells it, because Windows reports a
+        /// program by the path it was started from.
         fn start(&mut self, relative: &str) -> u32 {
             let system = std::env::var_os("SystemRoot").expect("the Windows folder");
             let program = PathBuf::from(system).join("System32").join("PING.EXE");
-            let copy = self.root.join(relative);
+            let copy = self.folder(relative);
             std::fs::create_dir_all(copy.parent().expect("a folder")).expect("a folder");
             std::fs::copy(&program, &copy).expect("a stand-in program");
             let child = std::process::Command::new(&copy)

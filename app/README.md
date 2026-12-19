@@ -19,8 +19,8 @@ starts it, and shows the pages the engine serves.
   address and checksum, the Python version, and the oldest engine this
   app works with.
 - `src/styles.css`, `src/marks/`, `src/fonts/`: the styling and the
-  shipped assets. The colors are copied from
-  `src/radialrig/data/web/page.css`, and a test keeps them in step.
+  shipped assets. The colors and fonts are copied from
+  `src/radialrig/data/web/`, and tests keep them in step.
 - `src-tauri/src/`, the Rust source:
   - `main.rs` builds the window and wires the pieces together.
   - `strings.rs` and `config.rs` read `strings.json` and
@@ -78,6 +78,12 @@ signing step needs the Windows SDK, Microsoft's Artifact Signing client
 library and an `az login`, and the build stops with one sentence when
 any of them is missing. [FORKING.md](../FORKING.md) says how to sign
 with your own account or build unsigned.
+
+`scripts/release.py` builds the same installer on Linux. It needs the
+`x86_64-pc-windows-msvc` Rust target, cargo-xwin, clang, lld, llvm, and
+NSIS 3.11 with its 32-bit stubs and plugins in `/usr/share/nsis`. It
+signs through `installer/sign.sh`, which needs Jsign and an `az login`,
+and checks the signature with osslsigncode.
 
 The Linux deb and AppImage are built by
 `.github/workflows/release-linux.yml`.

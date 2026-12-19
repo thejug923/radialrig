@@ -64,7 +64,9 @@ this file directly, Claude Code through the `@AGENTS.md` import in
 The retrieval server is registered as `radialrig`, running
 `{{TOOL_CMD}}`. It is read-only. It resolves the corpus from the working
 directory the client starts it in; when a client cannot set that
-directory, set `RADIALRIG_DOCS_ROOT` to this project's root.
+directory, set `RADIALRIG_DOCS_ROOT` to this project's root. When the
+RadialRig tools fail to start, RadialRig may not be installed on this
+computer: say so to the person, and work from the files under Paths.
 
 ### The authoring server
 

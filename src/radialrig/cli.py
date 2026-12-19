@@ -116,6 +116,9 @@ single-use link, and stops when the walkthrough ends or on Ctrl-C.
 Any skill checked on the page is installed by the same press, through the
 engine "radialrig skill add" drives. Nothing is checked to begin with.
 
+A folder that holds RadialRig's files without the mount record, such as
+a clone that came without it, gets one press that runs "radialrig adopt".
+
 Exit code: the outcome the page reached, over both kits. 0 done, 3 a
 refusal that wrote nothing, 4 nothing to do, 5 something was left,
 1 environment error.

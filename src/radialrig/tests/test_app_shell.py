@@ -27,6 +27,8 @@ import base64
 import html
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -62,8 +64,8 @@ SHORT_NAME = re.compile(r"\bRR\b")
 HALF_BRAND = re.compile(r"\bRadial\b(?! 47)")
 PUFFERY = ("magic", "just works", "seamless")
 
-# The amber, as the packaged stylesheet defines it in both contexts.
-AMBER = ("#f8bd5c", "#f0a32d", "#a95d00")
+# The accent, as the packaged stylesheet defines it in both contexts.
+AMBER = ("#90d8c8", "#00685e")
 
 # What a reader sees on the bootstrap screen: not the paint, not the
 # script, and not a comment left for whoever reads the markup next.
@@ -99,7 +101,6 @@ PLATFORM_KEYS = frozenset({"windows", "linux"})
 # hold naming it. `fail_tool_dir` left the set when PLAN-0021 phase 2
 # rewrote it without the program's file name, the one part that differed.
 PER_PLATFORM = frozenset({
-    "progress_extract",
     "progress_path",
     "fail_foreign_exe",
 })
@@ -345,14 +346,15 @@ OFF_PANEL = frozenset({"fail_picker_no_target", "fail_debug_override"})
 # next thing to do, not one selector in the file: the Ready card's press,
 # the step in flight, and the press forward from a stop a second press
 # can move. A stop no press can move has no amber at all. The two presses
-# share one hover rule, the same one the engine's pages give their
-# primary press. The focus ring is the accent's one appearance that says
-# nothing.
+# share one rule for being pointed at and one for being pressed, the same
+# ones the engine's pages give their primary press. The focus ring is the
+# accent's one appearance that says nothing.
 AMBER_SELECTORS = frozenset({
     "#consent",
     "#retry",
     "#consent:hover, #retry:hover",
-    ".progress li.current",
+    "#consent:active, #retry:active",
+    ".progress li.current::before",
     ":focus-visible",
 })
 
@@ -1150,9 +1152,6 @@ def test_the_card_counts_four_steps_and_keeps_the_machines_words_in_details(
     assert 'data-label="steps_label"' in markup
 
     script = read(SHELL_SRC / "bootstrap.js")
-    order = re.search(r"var STEPS = \[(.*?)\];", script, re.S)
-    assert order is not None, "the step order is gone from the filler"
-    assert tuple(re.findall(r'"([^"]+)"', order.group(1))) == STEP_ORDER
     names = re.search(r"var STEP_NAMES = \[(.*?)\];", script, re.S)
     assert names is not None, "the four steps are gone from the filler"
     assert tuple(re.findall(r'"([^"]+)"', names.group(1))) == STEP_NAMES
@@ -1163,7 +1162,7 @@ def test_the_card_counts_four_steps_and_keeps_the_machines_words_in_details(
     assert grouped is not None, "no key knows which step it belongs to"
     mapped = {key: int(step) for key, step in re.findall(r"(\w+): (\d)", grouped.group(1))}
     assert mapped == STEP_OF, set(mapped.items()) ^ set(STEP_OF.items())
-    assert frozenset(STEP_ORDER) | {"swap_running"} == frozenset(STEP_OF)
+    assert tuple(key for key in mapped if key != "swap_running") == STEP_ORDER
     # And in the order they run: the count never goes backwards.
     counted = [STEP_OF[key] for key in STEP_ORDER]
     assert counted == sorted(counted) and set(counted) == {1, 2, 3, 4}
@@ -1477,10 +1476,11 @@ MEASURE = re.compile(
 # The only bare words a color-bearing declaration may use. None of them
 # is a named color, which is the point: a named color has to fail.
 # `currentcolor` is the element's own text color, which is a token too, so
-# it invents nothing (a status mark's outline and Details' arrow draw in
-# it, as on the engine's pages).
+# it invents nothing (Details' arrow draws in it, as on the engine's
+# pages). `inset` says which side of a button's edge its line is drawn on.
 ALLOWED_WORDS = frozenset({
-    "solid", "none", "transparent", "inherit", "block", "currentcolor"})
+    "solid", "none", "transparent", "inherit", "block", "currentcolor",
+    "inset"})
 
 # Which declarations can carry a color at all. Every custom property is
 # in, because a token is where the colors of this file actually live.
@@ -1677,6 +1677,53 @@ def test_the_shell_colors_are_the_packaged_ones_and_the_amber_means_one_thing(
     assert STOP_STEP_CHOICE in script, (
         "a stop counts a step only for a run that happened")
     assert script.count('"current"') == 1
+
+
+def test_the_install_screen_ships_the_engines_own_font_files():
+    """The two faces this screen draws are the engine's files, byte for
+    byte, each beside its license, and the folder holds nothing else
+    (PLAN-0037 phase 2).
+
+    The engine's folder carries the note that says where each file came
+    from, so a copy here that drifted from it would have no source.
+    """
+    css = read(SHELL_SRC / "styles.css")
+    faces = re.findall(r'url\("fonts/([^"]+)\.woff2"\)', css)
+    assert faces, "the install screen loads no font of its own"
+    shipped = {f"{face}.woff2" for face in faces} | {f"OFL-{face}.txt" for face in faces}
+    assert {p.name for p in (SHELL_SRC / "fonts").iterdir()} == shipped
+    for name in shipped:
+        assert ((SHELL_SRC / "fonts" / name).read_bytes()
+                == (PAGE_CSS.parent / "fonts" / name).read_bytes()), name
+
+
+# Every button and switch a shadow draws the edge of, by stylesheet. Left
+# out are the presses dressed as a line of text and a switch there is
+# nothing to press on, which have no edge in any theme.
+HIGH_CONTRAST_EDGES = {
+    SHELL_SRC / "styles.css": {"button"},
+    PAGE_CSS: {
+        "button:not(.link, .row-name)",
+        ".screen summary.button",
+        ".screen .face:not(.has)",
+        ".screen :is(.agent-head, .setup-actions, .action-zone) button.link",
+    },
+}
+
+
+@pytest.mark.parametrize("sheet", HIGH_CONTRAST_EDGES, ids=["install screen", "engine pages"])
+def test_buttons_keep_an_edge_where_a_theme_takes_shadows_away(sheet):
+    """Shadows draw the edges of the buttons and the switches, and a
+    Windows high-contrast theme draws no shadow, so each stylesheet gives
+    every one of them a border there."""
+    css = re.sub(r"/\*.*?\*/", "", read(sheet), flags=re.S)
+    bordered = set()
+    for selectors, rule in re.findall(
+            r"@media \(forced-colors: active\) \{\s*([^{}]+)\{([^{}]*)\}", css):
+        if "border: 1px solid;" in rule:
+            # The commas between selectors, not the ones inside :not() or :is().
+            bordered |= {s.strip() for s in re.split(r",(?![^()]*\))", selectors)}
+    assert bordered == HIGH_CONTRAST_EDGES[sheet]
 
 
 # --- D14: the one name, in the four places Tauri needs it --------------
@@ -1928,6 +1975,53 @@ def test_the_bundle_signs_through_the_script_beside_its_metadata():
         lowered = said.lower()
         for banned in SIGNING_BANNED:
             assert banned not in lowered, f"{where} says '{banned}'"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="sign.sh is for Linux")
+def test_the_linux_sign_script_hands_the_token_over_unseen(tmp_path):
+    """PLAN-0039 phase 2: sign.sh, run against a stand-in az and jsign.
+
+    Jsign gets the account, profile and endpoint signing.json names, and
+    the access token in its environment: not on its command line, not
+    printed. No login is one sentence and exit 1, with nothing signed.
+    """
+    programs = tmp_path / "bin"
+    programs.mkdir()
+    argv, held = tmp_path / "argv", tmp_path / "held"
+
+    def stand_in(name, body):
+        (programs / name).write_text(f"#!/bin/sh\n{body}\n")
+        (programs / name).chmod(0o755)
+
+    stand_in("az", "echo stand-in-value")
+    stand_in("jsign", f"""printf '%s\\n' "$@" > '{argv}'
+echo "$JSIGN_ACCESS" > '{held}'""")
+
+    def sign():
+        return subprocess.run(
+            ["sh", "installer/sign.sh", "a file.exe"], cwd=TAURI, text=True,
+            capture_output=True,
+            env={"PATH": f"{programs}:/usr/bin:/bin"})
+
+    done = sign()
+    assert done.returncode == 0, done.stderr
+    assert held.read_text() == "stand-in-value\n"
+    given = argv.read_text().splitlines()
+    assert given[-1] == "a file.exe", given
+    said = " ".join(given)
+    for part in ("--storetype TRUSTEDSIGNING",
+                 "--keystore eus.codesigning.azure.net",
+                 "--storepass env:JSIGN_ACCESS",
+                 "--alias Patrick-Artifact/pwcodesigning", "--alg SHA-256",
+                 "--tsaurl http://timestamp.acs.microsoft.com"):
+        assert part in said, said
+    assert "stand-in-value" not in said + done.stdout + done.stderr
+
+    argv.unlink()
+    stand_in("az", "exit 1")
+    refused = sign()
+    assert refused.returncode == 1 and "az login" in refused.stderr
+    assert not argv.exists()
 
 
 # --- PLAN-0009 phase 4: the deb's two maintainer scripts ---------------
@@ -2284,7 +2378,7 @@ def test_the_package_stop_is_true_for_a_download_and_for_a_save(strings):
     plain_words("fail_package_download", strings["fail_package_download"])
 
 
-# --- the step counter's pacing (reports/release-0.1.4-2026-08-23) ------
+# --- the step counter's pacing (the v0.1.4 release test) ---------------
 
 def test_every_picture_routes_through_the_hold_queue():
     """A step card holds the screen long enough to be read.
@@ -2659,30 +2753,3 @@ def test_no_install_screen_sentence_names_uv_or_python_or_holds_a_command(
     # The command line's own subcommands are what a command line is read
     # by, so a new one is refused the day it ships.
     assert {"manage", "setup", "upgrade", "connect"} <= subcommands()
-
-
-# --- PLAN-0027 phase 4: the window check's app half ----------------------
-
-APP_FLOW = ROOT / "reports" / "ui-redesign-2026-11" / "tools" / "app_flow.mjs"
-
-
-# The window check's tools stay in the workshop, so the public tree has no
-# app_flow.mjs to read.
-@pytest.mark.skipif(not APP_FLOW.is_file(),
-                    reason="the window check's tools are not in this checkout")
-def test_the_window_check_counts_page_errors_from_before_a_state_is_drawn():
-    """An error the page throws while it draws a state fails that state
-    (PLAN-0027 phase 4 review R10).
-
-    The app half of the window check draws each state by loading the real
-    page and sending it the shell's pictures. It used to take its count of
-    page errors after the pictures were drawn, so an error thrown while
-    drawing was already in the count it compared against, and the state
-    passed. The count is taken before the page loads.
-    """
-    flow = read(APP_FLOW)
-    one = flow.split("for (const screen of input.screens) {", 1)[1]
-    counted = one.index("const before = errors.length;")
-    assert counted < one.index("await page.goto("), "the count is taken after the load"
-    assert counted < one.index("window.__shell(view)"), "the count is taken after drawing"
-    assert "errors.length > before" in one

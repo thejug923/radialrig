@@ -1,13 +1,13 @@
 ---
 id: D-41
-title: How review agents are scoped
+title: How reviews are scoped, and when reports leave the repository
 type: decision
 status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-11-01
-last-verified: 2026-11-01
+effective: 2026-12-19
+last-verified: 2026-12-19
 supersedes: none
 replaced-by: none
 depends-on: none
@@ -18,7 +18,8 @@ depends-on: none
 ## Question
 
 What may an agent asked to review work look at, what happens to what it
-finds, and how many rounds does a review run?
+finds, how many rounds does a review run, and how long do a review's files
+and other reports stay in the repository?
 
 ## Ruling
 
@@ -48,6 +49,24 @@ finds, and how many rounds does a review run?
 6. **Two rounds, then stop.** A review runs at most two rounds. If
    something after the second still seems to need review, the agent says
    so to the owner instead of starting a third.
+7. **A finished report leaves the repository.** `reports/` holds only what
+   open work still uses. A review's files leave in the commit that carries
+   its fixes. Any other report, such as a proof, a study or an audit,
+   leaves once what it says is in the code, a governed record or a plan's
+   log. Before either leaves:
+   - its record goes into the plan's execution log, or into the pull
+     request's description when there is no plan: a few lines on what it
+     found, what was fixed and what was left;
+   - a finding left unfixed that the owner still wants done goes to an
+     issue or a note in `bug/`;
+   - a tool, a test file or a reference that something still uses moves to
+     where that thing is kept;
+   - the files go into a zip outside the repository, checked against them,
+     so what happened can still be looked up.
+
+   Two things stay until they are done with: a file an in-force plan sends
+   its reader to, until that plan closes, and the newest release's record,
+   until the next release's replaces it.
 
 ## Why
 
@@ -84,9 +103,34 @@ only the serious ones may report less (the research guidance on
 anti-hobbling). The limit is on where a reviewer looks, not on how much it
 reports there.
 
+Rule 7 came on 2026-12-19. `reports/` then held 751 files and 51,496 of
+the repository's 76,474 lines of Markdown, nearly all of it about finished
+work. A search for `plan-review` outside the archive returned 359 lines,
+288 of them from `reports/`. The owner does not want to keep a pile of old
+report text that "drifts against the governed documents and, more
+importantly, against the code." His condition for removing a report
+is "that the information in them has already been put into a fix and the
+code already holds the thing that was being reported." On where it goes:
+"It should be accessible in case an agent needs to go look back at what
+happened but it definitely should not be active and obvious. It should be
+in some kind of archive or some kind of zipped-up external folder."
+
+He had made the same rule for a review's files in another of his projects
+on 2026-12-16. The research guidance carries the reason: context-rot asks
+for "a small set of high-signal tokens that gets the outcome", since
+"adding context has a cost", and documentation-bloat warns that "agents
+follow stale lines". A worked finding describes a fault the code no longer
+has, so an agent whose search lands on it reads a closed fault as an open
+one.
+
+The agent's choices, not his words: the wording of rule 7 and of the
+title, an issue or `bug/` as the place for a leftover he wants, and the
+two things that stay.
+
 Admission under [D-10](D-10-governed-scope.md): without this record,
 reviews here return to open-ended problem hunting, which the owner has
-corrected four times since 2026-10-23.
+corrected four times since 2026-10-23, and finished reports pile up beside
+the records again.
 
 ## Consequences
 
@@ -99,8 +143,15 @@ corrected four times since 2026-10-23.
   its scope.
 - This record does not say who reviews; the owner chooses the readers for
   each review.
-- The issue #72 review ran before this record, and its record
-  (`reports/issue-72-2026-11-01/review/`) shows every finding fixed.
-- The shipped plan-review skill states round rules of its own for the
-  projects it ships to. This record governs reviews run in this
-  repository; bringing the skill in line is a separate change.
+- The issue #72 review ran before this record, and its record shows every
+  finding fixed.
+- The first clear-out zipped everything under `reports/` as it stood at
+  commit `ce9deb7`. `reports/README.md` says where the zip is, how to read
+  one file from it or from git, what stayed, and until when.
+- A path under `reports/` written in a record, a closed plan, a bug note
+  or a comment stays as written after the file leaves, because it says
+  where the file was. A Markdown link to one is repointed or taken out in
+  the same commit.
+- The shipped plan-review skill carries these rules, in its own words, to
+  the projects it ships to. This record governs the reviews run in this
+  repository.

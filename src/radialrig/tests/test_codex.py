@@ -1015,8 +1015,8 @@ def test_no_skill_sentence_names_an_agent_and_the_label_arrives_from_the_map(pro
     other = sk.Harness(name="other", label="Some Other Agent",
                        skills=".other/skills", record=".other/radialrig-skills.json")
     added = sk._compose_add(project, SKILL, harness=other, today=INSTALL_DAY)
-    head = report._skill_add_parts(added, dry_run=True)[0][0]
+    head = report.skill_add_report(added, dry_run=True)[0]
     assert head.startswith(f"Would add {SKILL} ") and " for Some Other Agent to " in head
     removed = sk.remove_plan(project, SKILL, harness=other)
-    assert " for Some Other Agent from " in report._skill_remove_parts(
-        removed, dry_run=True)[0][0]
+    assert " for Some Other Agent from " in report.skill_remove_report(
+        removed, dry_run=True)[0]

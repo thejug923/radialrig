@@ -19,8 +19,8 @@ case, so search for it without matching case.
 | The release address | `package_source` in `app/src/bootstrap.json` and `plugins.updater.endpoints` in `app/src-tauri/tauri.conf.json` | `test_app_shell.py` |
 | The engine's digest | `package_sha256` in `app/src/bootstrap.json` | |
 | The update key | `plugins.updater.pubkey` in `app/src-tauri/tauri.conf.json`, and in `scripts/release.py` the key file's name, the password entry's name and the user name in its `cmdkey` line | `test_app_shell.py`, `test_no_secrets.py`, `test_release_surface.py` |
-| Code signing | `app/src-tauri/installer/signing.json`, `app/src-tauri/installer/sign.ps1` and `signCommand` in `app/src-tauri/tauri.conf.json` | `test_app_shell.py` |
-| The signer's name | `scripts/release-notes-template.md` and `README.md` | `test_release_surface.py` |
+| Code signing | `app/src-tauri/installer/signing.json`, `app/src-tauri/installer/sign.ps1`, `app/src-tauri/installer/sign.sh` and `signCommand` in `app/src-tauri/tauri.conf.json` | `test_app_shell.py` |
+| The signer's name | `scripts/release-notes-template.md`, `README.md` and `SIGNER_NAME` in `scripts/release.py` | `test_release_surface.py` |
 
 Your publisher's name also goes in the phrase `a <publisher> product`.
 `README.md` and the release notes template each say it exactly once,
@@ -77,6 +77,13 @@ there with:
 
 ```powershell
 cmdkey /generic:radialrig-updater-key /user:radialrig /pass
+```
+
+On Linux it reads the same key file in `~/.tauri`, and the password from
+the keyring. Save it there with:
+
+```sh
+secret-tool store --label='RadialRig update key password' name radialrig-updater-key
 ```
 
 The tests also pin the key's id. To find yours, decode the `.pub` file's

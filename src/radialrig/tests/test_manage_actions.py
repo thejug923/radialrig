@@ -83,7 +83,7 @@ from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     roaming_config,
     store_config,
 )
-from radialrig.tests.test_setup_web import UNSAFE, fixed_day  # noqa: F401 - fixed_day is a fixture
+from radialrig.tests.test_setup_web import UNSAFE, _host as _setup_host, fixed_day  # noqa: F401
 from radialrig.tests.test_mount import (  # noqa: F401 - helpers, by name
     MOUNT_DAY,
     _make_project,
@@ -111,15 +111,7 @@ CHOSEN = {setup_web.CHOICES_FIELD: "1"}
 
 
 def _host(root: Path) -> Path:
-    """A project that already has the two files a mount merges into, so
-    the byte oracle covers the merge paths and not only the created ones.
-    """
-    _make_project(root)
-    (root / "AGENTS.md").write_bytes(b"# Sample\n\nHouse rules.\n")
-    (root / ".mcp.json").write_bytes(
-        b'{\n    "mcpServers": {\n        "other": {"command": "elsewhere"}\n    }\n}\n'
-    )
-    return root.resolve()
+    return _setup_host(root).resolve()
 
 
 # --- helpers ----------------------------------------------------------
@@ -1131,13 +1123,14 @@ def test_add_a_project_in_the_app_matches_the_cli_three_verb_sequence(
 
     # Every project file the line lists is one those verbs reported, under
     # the tag the result line's grammar gives its verb. The connection's
-    # rows are its record and the client's settings file, compared below.
+    # rows are its own two files and the client's settings file, compared
+    # below.
     listed_ = re.findall(r"<li><code>([^<]*)</code> " + manage_web.MIDDOT
                          + r" ([a-z]+)</li>", landed)
     assert listed_
     for path, tag in listed_:
         path = html.unescape(path)
-        if path != cn.CONNECT_REL and not Path(path).is_absolute():
+        if path not in cn.KIT_FILES and not Path(path).is_absolute():
             assert path in printed, path
         assert tag in (setup_web.TAG_ADDED, manage_web.TAG_UPDATED), tag
     assert (cn.CONNECT_REL, setup_web.TAG_ADDED) in listed_
@@ -1174,7 +1167,7 @@ def test_a_setup_in_the_app_lands_on_the_projects_screen_and_the_server_stands(
 
     assert screen_kind(landed) == "project"
     body = main_of(landed)
-    assert (f'<div class="project-name"><h1>{root.name}</h1>'
+    assert (f'<div class="project-name">{manage_web.FOLDER_MARK}<h1>{root.name}</h1>'
             f'<span class="path">{html.escape(str(root), quote=False)}</span></div>') in body
     tone, sentence, warning, details = result_of(landed)
     assert (tone, sentence, warning) == (
@@ -1656,14 +1649,16 @@ def test_a_folder_inside_a_set_up_project_names_it_and_opens_it_in_the_app(
     assert setup_web.INSIDE_WHERE.format(path=parent) in said
     assert 'value="mount"' not in main_of(card)
     opens = [t for t in navigations(card, run_.session.token)
-             if f"view={manage_web.PROJECT}" in t]
+             if f"view={manage_web.SETUP}" in t]
     assert len(opens) == 1
     assert urllib.parse.urlencode({"root": str(parent)}) in opens[0]
+    clear(env)
     assert '<button class="primary" type="submit">Open team-radio</button>' in card
     status, project, _ = run_.get(opens[0])
     assert status == 200
     assert screen_kind(project) == "project"
     assert "<h1>team-radio</h1>" in main_of(project)
+    assert roots(env) == [str(parent)], "it joins the list, as one chosen there does"
     assert tree(parent) == before
 
 
@@ -1684,7 +1679,7 @@ def test_a_folder_that_holds_a_set_up_project_names_it_and_opens_it_in_the_app(
     assert setup_web.INSIDE_WHERE.format(path=nested) in said
     assert 'value="mount"' not in main_of(card)
     opens = [t for t in navigations(card, run_.session.token)
-             if f"view={manage_web.PROJECT}" in t]
+             if f"view={manage_web.SETUP}" in t]
     assert len(opens) == 1
     assert urllib.parse.urlencode({"root": str(nested)}) in opens[0]
     assert '<button class="primary" type="submit">Open briefings</button>' in card
@@ -2952,9 +2947,10 @@ def connected_host(tmp_path: Path, name: str) -> Path:
 
 
 def files(root: Path) -> dict[str, str]:
-    """Every file but the connection record, which names its own root
-    and so differs between any two projects."""
-    return {k: v for k, v in snapshot(root).items() if k != cn.CONNECT_REL}
+    """Every file but the connection's own two: its record, which names
+    its own root and so differs between any two projects, and the ignore
+    file beside it, which only a connected project has."""
+    return {k: v for k, v in snapshot(root).items() if k not in cn.KIT_FILES}
 
 
 def screen_of(page: str) -> str:

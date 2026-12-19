@@ -85,22 +85,7 @@ pub fn manage_line(line: &str) -> Option<&str> {
 /// Whether an address is the exact launch-address shape. Anything else
 /// is engine failure and this window never navigates to it.
 pub fn valid_launch_url(url: &str) -> bool {
-    let rest = match url.strip_prefix(LOOPBACK) {
-        Some(rest) => rest,
-        None => return false,
-    };
-    let (port, rest) = match rest.split_once('/') {
-        Some(split) => split,
-        None => return false,
-    };
-    if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
-        return false;
-    }
-    let token = match rest.strip_prefix(MANAGE_QUERY) {
-        Some(token) => token,
-        None => return false,
-    };
-    !token.is_empty() && token.bytes().all(is_token_byte)
+    launch_token(url).is_some()
 }
 
 fn is_token_byte(byte: u8) -> bool {

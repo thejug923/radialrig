@@ -3,7 +3,7 @@ name: session-handoff
 description: To read the latest handoff, open the newest file directly in handoffs/, never in archive/. Use when the user asks to read it, hand off, wrap up a session or pass work to a fresh agent; writing one ends with a kickoff prompt.
 radialrig:
   id: session-handoff
-  version: 3.6.0
+  version: 3.6.1
 ---
 
 ## First, the rules that bind
@@ -124,7 +124,7 @@ content or diffs.
 
 Footer, in the file: `Source: this session, <ISO date and time>. Review status: N of M
 entries verified; nothing here was read by a second reader. Confidence:
-<high|mixed|low> - <one clause>. Skill: session-handoff 3.6.0.`
+<high|mixed|low> - <one clause>. Skill: session-handoff 3.6.1.`
 
 When the file grows past what a cold reader needs, cut rather than append: resolved
 detours first, then background. A section with nothing to report says "none" and is

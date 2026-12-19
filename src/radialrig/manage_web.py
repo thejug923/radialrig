@@ -81,7 +81,7 @@ MANAGE_PATH = "/manage"
 # The masthead and the browser tab: the product's name. The shared
 # document builder writes this into both, so the name a reader reads on
 # the page is the name the tab carries.
-TITLE = "RadialRig"
+TITLE = setup_web.TITLE
 
 # The one line the desktop app parses. It is a prefix rather than a whole
 # sentence because everything after it is the URL and nothing else.
@@ -203,7 +203,7 @@ SKILL_ACTIONS = (SKILL_ADD, SKILL_ADD_ALL, SKILL_REMOVE)
 # forms post them and its own POST tail reads them. They carry no row in
 # the table above because they are not one verb: a walkthrough press is a
 # sequence, and the view names every verb in it beside the button.
-WALK_ACTIONS = ("mount", "skills", "survey")
+WALK_ACTIONS = ("mount", "skills", "survey", "adopt")
 
 # The removal flow's press, on the same footing and for the same reason:
 # a reversal is three verbs at most, each already carrying its own row
@@ -579,19 +579,21 @@ MIDDOT = setup_web.MIDDOT
 DETAILS_LABEL = setup_web.DETAILS_LABEL
 COPY_LABEL = setup_web.COPY_LABEL
 
-# A project's status. The four a project can be in, in the order the
-# list sorts them, and a fifth for a listed folder that is gone.
+# A project's status. The five a project can be in, in the order the
+# list sorts them, and a sixth for a listed folder that is gone.
 NEEDS_REPAIR = setup_web.NEEDS_REPAIR
 UPDATE_READY = setup_web.UPDATE_READY
+UNRECORDED = setup_web.UNRECORDED
 NOT_SET_UP = setup_web.NOT_SET_UP
 WORKING = setup_web.WORKING
 GONE = setup_web.GONE
-STATUS_ORDER = (NEEDS_REPAIR, UPDATE_READY, NOT_SET_UP, WORKING)
+STATUS_ORDER = (NEEDS_REPAIR, UPDATE_READY, UNRECORDED, NOT_SET_UP, WORKING)
 
 # On a row of Projects: the status as a word.
 STATUS_WORDS = {
     NEEDS_REPAIR: "Needs repair",
     UPDATE_READY: "Update ready",
+    UNRECORDED: "No setup record",
     NOT_SET_UP: "Not set up",
     WORKING: "Working",
 }
@@ -601,6 +603,7 @@ STATUS_GONE = "Folder gone"
 STATUS_SAID = {
     NEEDS_REPAIR: "{label} lost its link to this project.",
     UPDATE_READY: "An update is ready for this project.",
+    UNRECORDED: "RadialRig's files are in this project, but its setup record is missing.",
     NOT_SET_UP: "RadialRig is not set up in this project.",
     WORKING: "RadialRig is working in this project.",
 }
@@ -617,7 +620,10 @@ FACT_GONE = "This folder isn't on this computer now, so it's off the project lis
 # is read by, since a list holds several of each.
 REPAIR_BUTTON = "Repair"
 UPDATE_BUTTON = "Update"
+RESTORE_BUTTON = "Restore"
 SETUP_BUTTON = "Set up"
+# The two statuses whose button opens Add a project on the folder.
+ADD_BUTTONS = {UNRECORDED: RESTORE_BUTTON, NOT_SET_UP: SETUP_BUTTON}
 CLEAN_UP_BUTTON = "Clean up"
 ROW_BUTTON_NAME = "{action} {project}"
 
@@ -783,6 +789,12 @@ CONNECT_STOPPED = setup_web.CONNECT_STOPPED_SAID
 DISCONNECT_STOPPED = (
     "Couldn't finish disconnecting {label}. Some of its settings may be left "
     "changed. Check Details for the list.")
+# A connection record another computer made, taken out of the project: by
+# a Disconnect, or by a removal that had nothing else to take.
+ELSEWHERE_REMOVED = (
+    "Removed a connection record another computer left in {this}. {label}'s "
+    "settings weren't changed."
+)
 ALREADY_CONNECTED = "{label} is already connected."
 ALREADY_DISCONNECTED = "{label} is already disconnected."
 
@@ -947,6 +959,10 @@ REMOVES_UNMOUNTED_BOTH = (
     "Removes {skills} and the {label} connection. Your own files stay in place.")
 REMOVES_UNMOUNTED_SKILLS = "Removes {skills}. Your own files stay in place."
 REMOVES_UNMOUNTED_CONNECTION = "Removes the {label} connection."
+REMOVES_ELSEWHERE = (
+    "Removes a connection record another computer left in this project. "
+    "{label}'s settings stay as they are."
+)
 # A lost link has no disconnect step: the
 # removal leaves the client's settings and the project's own record.
 REMOVES_LOST_TAIL = (
@@ -1359,20 +1375,6 @@ def _missing(root: str) -> setup_web.PageState:
         message=NO_DIRECTORY.format(path=root))
 
 
-@dataclasses.dataclass(frozen=True)
-class _Project:
-    """A project root, in the shape `setup_web._connect_client` reads.
-
-    That function asks one question — is there a client on this machine
-    this project is not registered with — off the root alone. Handing it
-    this rather than restating the question keeps one gate for both pages,
-    so no press that writes to a client is offered on either where that
-    client is not detected.
-    """
-
-    root: Path
-
-
 def _repair_client(facts: ro.ProjectState):
     """The client the repair press would write to, or None.
 
@@ -1443,7 +1445,7 @@ def project_state(session: ManageSession, root: str) -> setup_web.PageState:
     if _needs_repair(facts):
         client = _repair_client(facts)
     else:
-        client = setup_web._connect_client(_Project(target))
+        client = setup_web._connect_client(target)
     return setup_web.PageState(
         PROJECT, report.OK, False,
         dispositions=ro.report_rows((facts,), ()),
@@ -1474,7 +1476,9 @@ def reversal_steps(facts) -> tuple[Action, ...]:
     """
     root = facts.root
     out: list[Action] = []
-    client = cn.CLIENTS.get(facts.connected)
+    # A record another computer made goes the same way, as a file of the
+    # project's: the disconnect then writes to no settings file.
+    client = cn.CLIENTS.get(facts.connected) or cn.CLIENTS.get(facts.elsewhere)
     if client is not None:
         out.append(Action(UNCONNECT, root=root, client=client.name))
     out.extend(Action(SKILL_REMOVE, root=root, skill=name) for name in facts.skills)
@@ -1551,7 +1555,11 @@ def _walk_state(session: ManageSession, root: str):
     if setup_web._is_set_up(target):
         # A folder already set up opens its own project screen, whatever
         # it still lacks: that screen offers the rest, and no walkthrough
-        # is opened on it.
+        # is opened on it. It joins this computer's project list, which a
+        # project cloned from another computer is not on yet; the write
+        # queues with the presses, which write the same file.
+        with session.actions:
+            ro.record_seen(target)
         return project_state(session, str(target)), None
     sub = walkthrough(session, target)
     return setup_web.compute_state(sub), sub
@@ -1584,26 +1592,6 @@ def _not_found(session: ManageSession, root: str) -> setup_web.PageState:
             result_line(RESULT_FAILED, PATH_UNUSABLE)))
 
 
-class _Press:
-    """The one attribute the setup page's POST tail reads off its handler.
-
-    A walkthrough press runs that tail rather than a copy of it: the field
-    parsing, the two performers and the order they run in are the setup
-    page's own, so what this page writes for a press is what that page
-    writes for the same press, and a change there needs no change here.
-    """
-
-    __slots__ = ("session",)
-
-    def __init__(self, sub: setup_web.Session) -> None:
-        self.session = sub
-
-
-def perform_walkthrough(sub: setup_web.Session, fields) -> setup_web.PageState:
-    """One press on an embedded walkthrough, through the setup page's own."""
-    return setup_web.SetupHandler._apply(_Press(sub), fields)
-
-
 # The states a setup press answers with once the folder is set up: the
 # setup itself, and a set-up project's own press. Each lands on the
 # project's screen with its one line.
@@ -1614,7 +1602,7 @@ _SET_UP_STATES = (setup_web.MOUNTED, setup_web.SKILLED, setup_web.CONNECTED,
 def setup_now(session: ManageSession, sub: setup_web.Session, fields) -> setup_web.PageState:
     """One press on Add a project, inside the app.
 
-    The press is the setup page's own (`perform_walkthrough`), unchanged,
+    The press is the setup page's own (`setup_web.apply_setup`), unchanged,
     so what it writes is what `radialrig setup` writes for the same press.
     Where it leaves the folder set up, the app lands on the new project's
     screen with the press's one result line: the
@@ -1629,12 +1617,14 @@ def setup_now(session: ManageSession, sub: setup_web.Session, fields) -> setup_w
     """
     client = cn.client_for(cn.DEFAULT_CLIENT)
     before = _contents(_settings_files(client))
-    press = perform_walkthrough(sub, fields)
+    press = setup_web.apply_setup(sub, fields)
     root = str(sub.root)
     if press.kind == setup_web.ALREADY:
         return _answered(session, PROJECT, root, press, "")
     if press.kind == setup_web.MOUNTED:
         said = setup_web.setup_said(sub, press, switch=False)
+    elif press.kind == setup_web.RESTORED:
+        said = setup_web.restored_said(sub, press, switch=False)
     elif press.kind in _SET_UP_STATES or (
             press.kind == setup_web.FAILED and press.missed):
         said = setup_web.added_said(sub, press, switch=False)
@@ -2087,17 +2077,6 @@ _esc = setup_web._esc
 _attr = setup_web._attr
 
 
-def _command(text: str) -> str:
-    """The shared command frame, with the Copy button named for its line.
-
-    Every Copy button on this surface says which command it copies: a
-    page with several presses has several such buttons, and a reader by
-    name needs each to differ. The frame's bytes are the setup page's
-    own; only the name is added.
-    """
-    return setup_web._command(text, name=COPY_NAME.format(command=text))
-
-
 def _command_of(act) -> str:
     """The line beside a press, where there is a whole line to give.
 
@@ -2117,7 +2096,7 @@ def _command_of(act) -> str:
     line = act.command
     if not line:
         return ""
-    return _command(line)
+    return setup_web.copy_line(line, cls="cmd")
 
 
 def _hidden(fields) -> str:
@@ -2183,7 +2162,7 @@ def _statuses(state: ro.ProjectState) -> tuple[str, ...]:
     if state.behind:
         held.append(UPDATE_READY)
     if not state.mounted:
-        held.append(NOT_SET_UP)
+        held.append(UNRECORDED if state.unrecorded else NOT_SET_UP)
     return tuple(held) or (WORKING,)
 
 
@@ -2191,6 +2170,8 @@ def _statuses(state: ro.ProjectState) -> tuple[str, ...]:
 # page's, which draws Add a project with them too.
 _symbol = setup_web.symbol
 _state = setup_web.state_mark
+# The folder beside a project's name, drawn by both pages.
+FOLDER_MARK = setup_web.FOLDER_MARK
 
 
 def _button(label: str, *, cls: str = "", name: str = "", glyph: str = "",
@@ -2388,9 +2369,10 @@ def _lost_label(facts: ro.ProjectState) -> str:
 # --- Projects ---------------------------------------------------------
 
 def _listing_order(state: ro.ProjectState) -> int:
-    """Rows that need attention first: needs repair, update ready, not
-    set up, then working, and a folder that is gone last. The sort is
-    stable, so each group keeps the project list's own order."""
+    """Rows that need attention first: needs repair, update ready, no
+    setup record, not set up, then working, and a folder that is gone
+    last. The sort is stable, so each group keeps the project list's own
+    order."""
     if not state.exists:
         return len(STATUS_ORDER)
     return STATUS_ORDER.index(_statuses(state)[0])
@@ -2441,7 +2423,7 @@ def _project_row(session: ManageSession, state: ro.ProjectState, guard,
     above = f'<span class="parent">{_esc(parent)}</span>' if parent else ""
     if not state.exists:
         return (
-            '<li class="roster-row gone">'
+            f'<li class="roster-row gone">{FOLDER_MARK}'
             f'<div class="who"><span class="row-name">{_esc(name)}</span>{above}</div>'
             + _state(GONE, STATUS_GONE)
             + f'<div class="about"><span>{_esc(FACT_GONE)}</span></div>'
@@ -2468,15 +2450,18 @@ def _project_row(session: ManageSession, state: ro.ProjectState, guard,
             name=ROW_BUTTON_NAME.format(action=UPDATE_BUTTON, project=name)),
             origin=ROSTER)
         commands = _commands(act)
-    elif kind == NOT_SET_UP:
+    elif kind in ADD_BUTTONS:
+        action = ADD_BUTTONS[kind]
         fix = _go(session, SETUP, _button(
-            SETUP_BUTTON, cls=cls,
-            name=ROW_BUTTON_NAME.format(action=SETUP_BUTTON, project=name)),
+            action, cls=cls,
+            name=ROW_BUTTON_NAME.format(action=action, project=name)),
             extra=(("root", state.root),))
-    opener = _go(session, PROJECT, _button(name, cls="row-name"),
-                 extra=(("root", state.root),))
+    # A folder with its setup record missing opens Add a project, which
+    # says what restoring the record writes; every other row its own screen.
+    opener = _go(session, SETUP if kind == UNRECORDED else PROJECT,
+                 _button(name, cls="row-name"), extra=(("root", state.root),))
     return (
-        f'<li class="roster-row" id="{_row_id(state.root)}">'
+        f'<li class="roster-row" id="{_row_id(state.root)}">{FOLDER_MARK}'
         f'<div class="who">{opener}{above}</div>'
         + _state(kind, STATUS_WORDS[kind])
         + f'<div class="about"><span>{_esc(_about(state, here))}</span>{warn}</div>'
@@ -2582,7 +2567,7 @@ def _leftover_row(session: ManageSession, left: _Leftover, *, amber: bool) -> st
         name=ROW_BUTTON_NAME.format(action=CLEAN_UP_BUTTON, project=name)),
         origin=ROSTER)
     return (
-        '<li class="roster-row leftover-row">'
+        f'<li class="roster-row leftover-row">{FOLDER_MARK}'
         f'<div class="who"><span class="row-name">{_esc(name)}</span>{above}</div>'
         + _state(NEEDS_REPAIR, STATUS_WORDS[NEEDS_REPAIR])
         + f'<div class="about"><span>{_esc(facts)}</span>'
@@ -2642,7 +2627,7 @@ def _roster_body(session: ManageSession, state: setup_web.PageState,
     and take the place of that folder's gone row where it has one. The
     screen's one amber goes to the first press of a row that needs
     repair, Clean up or Repair, else to Update all, else to the first
-    Set up, else, on an empty list, to Add a project.
+    Restore or Set up, else, on an empty list, to Add a project.
     """
     states, found = state.result
     here = cn.installed()
@@ -2657,7 +2642,7 @@ def _roster_body(session: ManageSession, state: setup_web.PageState,
         (s.root for s in ordered if s.root in guards and guards[s.root].offered), "")
     behind = any(s.behind for s in states)
     first_setup = "" if (leftovers or first_repair or behind) else next(
-        (s.root for s in ordered if s.exists and _statuses(s)[0] == NOT_SET_UP), "")
+        (s.root for s in ordered if s.exists and _statuses(s)[0] in ADD_BUTTONS), "")
     amber_row = first_repair or first_setup
     rows = "".join(
         _leftover_row(session, left, amber=index == 0)
@@ -2667,13 +2652,14 @@ def _roster_body(session: ManageSession, state: setup_web.PageState,
                      amber=bool(amber_row) and s.root == amber_row)
         for s in ordered)
     notice = f'<p class="notice">{_esc(state.message)}</p>' if state.message else ""
+    update = _update_line(session, states, amber=not (first_repair or leftovers))
     if rows:
         head = f"<h1>{_esc(ROSTER_HEAD)}</h1>" + _add_project(session)
-        listing = f'<ul class="roster">{rows}</ul>'
+        listing = f'<div class="surface">{update}<ul class="roster">{rows}</ul></div>'
     else:
         head = f"<h1>{_esc(ROSTER_HEAD)}</h1>"
         listing = (
-            f'<div class="empty"><h2>{_esc(EMPTY_HEAD)}</h2>'
+            f'<div class="empty">{FOLDER_MARK}<h2>{_esc(EMPTY_HEAD)}</h2>'
             f"<p>{_esc(EMPTY_LEDE)}</p>"
             + _add_project(session, amber=True) + "</div>"
         )
@@ -2681,7 +2667,6 @@ def _roster_body(session: ManageSession, state: setup_web.PageState,
         '<div class="screen projects">'
         f'<header class="page-head">{head}</header>'
         + result + notice
-        + _update_line(session, states, amber=not (first_repair or leftovers))
         + listing
         + _leftover(session, loose)
         + _footer(session)
@@ -2722,8 +2707,8 @@ def _status_band(session: ManageSession, facts: ro.ProjectState, guard) -> str:
             fix = _ask(session, act.fields, _button(UPDATE_BUTTON, cls=cls),
                        origin=PROJECT)
             steps = (act,)
-        elif kind == NOT_SET_UP:
-            fix = _go(session, SETUP, _button(SETUP_BUTTON, cls=cls),
+        elif kind in ADD_BUTTONS:
+            fix = _go(session, SETUP, _button(ADD_BUTTONS[kind], cls=cls),
                       extra=(("root", facts.root),))
         if fix:
             amber = False
@@ -2735,12 +2720,6 @@ def _status_band(session: ManageSession, facts: ro.ProjectState, guard) -> str:
     return f'<div class="status-band">{"".join(rows)}</div>'
 
 
-def _blocked_above(facts: ro.ProjectState, s: sk.SkillState) -> bool:
-    """Whether a file stands where a folder on the way to the skill's own
-    folder goes: the test Add a project's grid uses for the same cell."""
-    return setup_web.blocked_above(facts.root, s)
-
-
 def _cell_kind(facts: ro.ProjectState, s: sk.SkillState) -> str:
     """What one agent's cell for one shipped skill reads.
 
@@ -2750,7 +2729,7 @@ def _cell_kind(facts: ro.ProjectState, s: sk.SkillState) -> str:
     (the test the update uses), off otherwise. A target the engine would
     refuse to add into reads as the reason, never as a switch.
     """
-    if s.record_entry is None and (s.dir_is_file or _blocked_above(facts, s)):
+    if s.record_entry is None and (s.dir_is_file or setup_web.blocked_above(facts.root, s)):
         return CELL_FILE
     if s.record_entry is None and s.foreign:
         return CELL_FOREIGN
@@ -2907,7 +2886,8 @@ def _connections(session: ManageSession, state: setup_web.PageState) -> str:
             f'<div class="connection"><strong>{_esc(client.label)}</strong>'
             f"{said}{warn}{press}</div>" + _commands(act)
         )
-    return f'<h2 class="section">{_esc(CONNECTIONS_HEAD)}</h2>{rows}'
+    return (f'<div class="connections"><h2 class="section">{_esc(CONNECTIONS_HEAD)}</h2>'
+            f"{rows}</div>")
 
 
 def _versions(state: setup_web.PageState) -> str:
@@ -2935,7 +2915,7 @@ def _versions(state: setup_web.PageState) -> str:
         items += f"<li>{_esc(said)}</li>"
     if not items:
         return ""
-    return f"<h3>{_esc(VERSIONS_HEAD)}</h3><ul>{items}</ul>"
+    return f'<h3>{_esc(VERSIONS_HEAD)}</h3><ul class="versions">{items}</ul>'
 
 
 def _project_foot(session: ManageSession, state: setup_web.PageState, guard) -> str:
@@ -2989,7 +2969,7 @@ def _project_body(session: ManageSession, state: setup_web.PageState,
     return (
         '<div class="screen project">'
         + back
-        + f'<div class="project-name"><h1>{_esc(name)}</h1>'
+        + f'<div class="project-name">{FOLDER_MARK}<h1>{_esc(name)}</h1>'
         f'<span class="path">{_esc(facts.root)}</span></div>'
         + result
         + _status_band(session, facts, guard)
@@ -3032,18 +3012,21 @@ class _Answer:
     more: tuple = ()
 
 
+def _view_state(session: ManageSession, name: str, root: str) -> setup_web.PageState:
+    if name == PROJECT:
+        return project_state(session, root)
+    if name == REMOVAL:
+        return removal_state(session)
+    return roster_state(session)
+
+
 def _answered(session: ManageSession, origin: str, root: str,
               press: setup_web.PageState, line: str, *,
               more: tuple = ()) -> setup_web.PageState:
     """The screen the press came from, read now, carrying its line. A
     project that can no longer be drawn (its folder went) answers on
     Projects, where the line still reads."""
-    if origin == PROJECT:
-        view = project_state(session, root)
-    elif origin == REMOVAL:
-        view = removal_state(session)
-    else:
-        view = roster_state(session)
+    view = _view_state(session, origin, root)
     if view.kind not in (ROSTER, PROJECT, REMOVAL):
         view = roster_state(session)
     return setup_web.PageState(
@@ -3137,7 +3120,7 @@ def _settings_files(client, plan=None) -> list[Path]:
     except OSError:
         paths = []
     if plan is not None:
-        paths += [Path(d.path) for d in plan.dispositions if d.path != cn.CONNECT_REL]
+        paths += [Path(d.path) for d in plan.entries]
     return list(dict.fromkeys(paths))
 
 
@@ -3293,7 +3276,7 @@ def _connection_said(act: Action, state: setup_web.PageState, label: str,
         return RESULT_DONE, ALREADY_DISCONNECTED.format(label=label)
     held = sum(
         1 for d in state.dispositions
-        if d.path != cn.CONNECT_REL and d.verb == mnt.LEFT and d.code not in _ENTRY_GONE)
+        if d.path not in cn.KIT_FILES and d.verb == mnt.LEFT and d.code not in _ENTRY_GONE)
     if held == 1:
         return RESULT_PARTLY, DISCONNECTED_HELD.format(label=label)
     if held:
@@ -3318,7 +3301,7 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
         return RUNNERS[act.name](act, dry_run=False)
     root = str(target)
     client = cn.CLIENTS.get(act.client)
-    listed = False
+    listed = elsewhere = False
     keys: tuple[str, ...] = ()
     before: dict[Path, bytes | None] = {}
     if act.name in SKILL_ACTIONS:
@@ -3329,6 +3312,7 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
             plan = _unconnect_plan(target, client)
             if plan is not None:
                 keys = plan.keys or ((plan.key,) if plan.key else ())
+                elsewhere = plan.elsewhere
         before = _contents(_settings_files(client, plan))
     press = RUNNERS[act.name](act, dry_run=False)
     warning = check = ""
@@ -3337,6 +3321,8 @@ def perform_now(session: ManageSession, act: Action, origin: str) -> setup_web.P
     else:
         label = client.label if client is not None else mnt.one_line(act.client)
         tone, sentence = _connection_said(act, press, label, root)
+        if elsewhere and press.kind == DONE:
+            sentence = ELSEWHERE_REMOVED.format(label=label, **_this(origin, root))
         if _wrote_while_open(client, before):
             if act.name == CONNECT:
                 warning = RUNNING_AFTER_CONNECT.format(label=label)
@@ -3371,7 +3357,7 @@ def _repair_said(origin: str, root: str, steps, label: str) -> tuple[str, str]:
             d.code == mnt.CONNECT_KEY_HOST_OWNED for d in second.dispositions):
         return RESULT_PARTLY, (ROSTER_REPAIR_STALE if on_roster else REPAIR_STALE).format(**said)
     took_entry = any(
-        d.path != cn.CONNECT_REL and (
+        d.path not in cn.KIT_FILES and (
             d.verb in (mnt.REMOVED, mnt.RESTORED, mnt.EXCISED)
             or d.code == mnt.CONNECT_RESERIALIZED)
         for d in first.dispositions)
@@ -3478,7 +3464,9 @@ def _setup_frame(session: ManageSession, sub: setup_web.Session) -> setup_web.Fr
     leave = _leave(session, _row_id(str(sub.root)))
 
     def opener(folder: Path, label: str) -> str:
-        return _go(session, PROJECT, _button(label, cls="primary"),
+        # Through Add a project, so the folder it opens joins the list
+        # the way one chosen there does.
+        return _go(session, SETUP, _button(label, cls="primary"),
                    extra=(("root", str(folder)),))
 
     # The setup screen's own after-press sentence stands here too: a press
@@ -3752,12 +3740,9 @@ def _confirm_press(session: ManageSession, fields, label: str, origin: str,
     return f'<div class="{part}">{form}</div>' if part else form
 
 
-def _attention(rows) -> str:
-    """The rows that need attention: each file, and why it is left."""
-    items = "".join(
-        f"<li><code>{_esc(path)}</code><span>{_esc(label)}</span></li>"
-        for path, label in rows)
-    return f'<ul class="attention">{items}</ul>' if items else ""
+# The rows that need attention: each file, and why it is left. The setup
+# page's own, which lists what a restored record leaves with it.
+_attention = setup_web.attention
 
 
 def _file_list(rows) -> str:
@@ -3777,8 +3762,9 @@ def _card(session: ManageSession, confirm: _Confirm, *, head: str, body: str,
           details: str, zone: str) -> str:
     """The card: the question, its body, Details, and the press beside
     Cancel. It is the whole screen, so it stands in the middle."""
+    cls = "card" if confirm.action == REVERSAL else "card updates"
     return (
-        '<div class="screen confirm"><div class="stage"><section class="card">'
+        f'<div class="screen confirm"><div class="stage"><section class="{cls}">'
         f"<h1>{_esc(head)}</h1>" + body
         + f"<details><summary>{_esc(DETAILS_LABEL)}</summary>"
         f'<div class="drawer">{details}</div></details>'
@@ -4123,6 +4109,8 @@ def _removes_said(facts: ro.ProjectState, *, keep: bool = False, stuck: bool = F
         said = REMOVES_UNMOUNTED_BOTH
     elif facts.skills:
         said = REMOVES_UNMOUNTED_SKILLS
+    elif facts.elsewhere:
+        said = REMOVES_ELSEWHERE
     else:
         said = REMOVES_UNMOUNTED_CONNECTION
     said = said.format(skills=skills, label=label)
@@ -4399,7 +4387,7 @@ def _took_entry_out(steps) -> bool:
     left every copy as it was, such as a file that holds the entries
     twice, dropped only the project's record."""
     return any(
-        d.path != cn.CONNECT_REL and (_wrote((d,)) or d.code == mnt.CONNECT_RESERIALIZED)
+        d.path not in cn.KIT_FILES and (_wrote((d,)) or d.code == mnt.CONNECT_RESERIALIZED)
         for step in steps if getattr(step.result, "name", "") == UNCONNECT
         for d in step.dispositions)
 
@@ -4425,7 +4413,7 @@ def _removal_said(steps, facts: ro.ProjectState, said: dict, origin: str,
     if stopped is not None:
         if len(steps) == 1 and _untouched(stopped):
             return RESULT_FAILED, REMOVE_FAILED.format(**said)
-        touched = any(
+        touched = not facts.elsewhere and any(
             getattr(step.result, "name", "") == UNCONNECT
             and (step.kind == DONE or (step.kind == FAILED and not _untouched(step)))
             for step in steps)
@@ -4462,11 +4450,11 @@ def _removal_said(steps, facts: ro.ProjectState, said: dict, origin: str,
     elif link:
         sentence = REMOVED_CONNECTION_ONLY
     else:
-        sentence = ""
+        sentence = ELSEWHERE_REMOVED if facts.elsewhere else ""
     held = sum(
         1 for step in steps if getattr(step.result, "name", "") == UNCONNECT
         for d in step.dispositions
-        if d.path != cn.CONNECT_REL and d.verb == mnt.LEFT and d.code not in _ENTRY_GONE)
+        if d.path not in cn.KIT_FILES and d.verb == mnt.LEFT and d.code not in _ENTRY_GONE)
     one, many = (HELD_RECORD_ONE, HELD_RECORD_MANY) if record_only else (HELD_ONE, HELD_MANY)
     held_said = "" if not held else (one if held == 1 else many).format(
         label=label, count=held, **said)
@@ -4706,8 +4694,8 @@ def _step_project(session: ManageSession, facts: ro.ProjectState, steps,
     `stuck` is a lost link's record Repair can't clear, whose command What
     stays afterward gives."""
     name, _ = _name_parts(facts.root)
-    # The folder's whole path is the name's tooltip: the row is short, so
-    # a handful of them share a line.
+    # The folder's whole path is the name's tooltip: the list is a narrow
+    # column, with no room for it beside the name.
     who = f'<span class="name" title="{_attr(facts.root)}">{_esc(name)}</span>'
     if steps:
         end = _ask(session, (("action", REVERSAL), ("root", facts.root)), _button(
@@ -4717,7 +4705,7 @@ def _step_project(session: ManageSession, facts: ro.ProjectState, steps,
         end = f'<span class="facts">{_esc(STEP_RECORD_RUN if stuck else STEP_RECORD_LEFT)}</span>'
     else:
         end = f'<span class="facts">{_esc(STEP_NOTHING_LEFT)}</span>'
-    return f'<li class="removal-row">{who}{end}</li>'
+    return f'<li class="removal-row">{FOLDER_MARK}{who}{end}</li>'
 
 
 def _engine_commands() -> str:
@@ -4803,25 +4791,6 @@ BODIES = {
 }
 
 
-def _roster_view(session: ManageSession, fields) -> setup_web.PageState:
-    return roster_state(session)
-
-
-def _project_view(session: ManageSession, fields) -> setup_web.PageState:
-    return project_state(session, (fields.get("root") or [""])[0])
-
-
-def _removal_view(session: ManageSession, fields) -> setup_web.PageState:
-    return removal_state(session)
-
-
-VIEWS = {
-    ROSTER: _roster_view,
-    PROJECT: _project_view,
-    REMOVAL: _removal_view,
-}
-
-
 # --- the server -------------------------------------------------------
 
 class ManageHandler(setup_web.SetupHandler):
@@ -4871,11 +4840,8 @@ class ManageHandler(setup_web.SetupHandler):
             urlparse(self.path).query).get("root") or [""]
         return given[0]
 
-    # The walkthrough this request is about, and whether the state it
-    # answers ended one. Both are read by the renderer alone, and both are
-    # set again on every request this instance serves.
+    # The embedded walkthrough, set afresh for each request.
     _sub: setup_web.Session | None = None
-    _done: bool = False
 
     def _settled(self, state: setup_web.PageState) -> setup_web.PageState:
         """Any state this page renders, never terminal.
@@ -4883,24 +4849,20 @@ class ManageHandler(setup_web.SetupHandler):
         A state that arrives terminal — a finished walkthrough does —
         would set `_stop_with` on the way out and stop a server the
         reader is still using, so the flag is cleared here for every
-        state this page renders, once, rather than at each builder. What
-        the flag said is kept, because a walkthrough that has ended still
-        has to read as ended.
+        state this page renders.
         """
-        self._done = state.terminal
         return dataclasses.replace(state, terminal=False)
 
     def _view(self, name: str, fields) -> setup_web.PageState:
         self._sub = None
+        root = (fields.get("root") or [""])[0]
         if name == SETUP:
             # The one view that answers with a session as well as a state:
             # its bodies are the setup page's, and they read the session
             # they were written for.
-            state, self._sub = _walk_state(
-                self.session, (fields.get("root") or [""])[0])
+            state, self._sub = _walk_state(self.session, root)
             return self._settled(state)
-        builder = VIEWS.get(name, _roster_view)
-        return self._settled(builder(self.session, fields))
+        return self._settled(_view_state(self.session, name, root))
 
     def _press(self, fields) -> setup_web.PageState:
         """A walkthrough press, on the project its own form names.
@@ -5013,25 +4975,8 @@ class ManageHandler(setup_web.SetupHandler):
     def _body(self, state: setup_web.PageState) -> str:
         """The body for a state, drawn by whichever kit owns its kind."""
         if state.kind in setup_web.BODIES:
-            # The walkthrough's builders read the terminal flag this page
-            # clears, so it is given back to them here: a walkthrough that
-            # has ended is over for its project even though the server it
-            # is embedded in goes on standing.
-            return _setup_body(
-                self.session, self._sub,
-                dataclasses.replace(state, terminal=self._done))
+            return _setup_body(self.session, self._sub, state)
         return BODIES[state.kind](self.session, state)
-
-    def _render(self, state: setup_web.PageState, nonce: str) -> str:
-        # The stamp and the id are the inherited send's: this composes
-        # the document and nothing more.
-        return setup_web.document(
-            self.session,
-            body=self._body(state),
-            terminal=state.terminal,
-            nonce=nonce,
-            title=TITLE,
-        )
 
     # --- the hang-up that never reaches handle_error ------------------
 

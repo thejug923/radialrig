@@ -80,6 +80,8 @@ STAMP_FORMAT = "%Y%m%d_%H%M"
 SPELLED_RE = re.compile(r"^HANDOFF_([0-9]{8})_([0-9]{4})")
 IGNORE_FORMS = {HANDOFF_DIR, HANDOFF_DIR + "/", "/" + HANDOFF_DIR, "/" + HANDOFF_DIR + "/"}
 FOOTER_MARK = "Skill: session-handoff"
+# Where the footer starts: the rule, then its "Source:" line.
+FOOTER_START = re.compile(r"^---[ \t]*\n\s*Source:", re.MULTILINE)
 KICKOFF_MARK = "Fresh session pickup"
 
 # The one prompt the user pastes into the fresh session. One
@@ -319,7 +321,8 @@ def _ignore_rule(root: Path, *, write: bool) -> str:
 
 
 def _sections(text: str) -> list[tuple[str, str]]:
-    """Every H2 in the file, paired with the body under it."""
+    """Every H2 in the file, paired with the body under it. The footer
+    under the last one belongs to the file, not to that section."""
     parts: list[tuple[str, str]] = []
     heading, body = None, []
     for line in text.splitlines():
@@ -330,7 +333,7 @@ def _sections(text: str) -> list[tuple[str, str]]:
         elif heading is not None:
             body.append(line)
     if heading is not None:
-        parts.append((heading, "\n".join(body)))
+        parts.append((heading, FOOTER_START.split("\n".join(body))[0]))
     return parts
 
 
@@ -481,9 +484,13 @@ def _copy_text(text: str, source: Path) -> tuple[str, int]:
             continue
         tried.append(tool)
         try:
+            # Never a pipe for the tool's output: wl-copy and xclip leave a
+            # process serving the clipboard with it open, and the run would
+            # wait on that process rather than on the tool.
             done = subprocess.run(
                 argv, input=text.encode("utf-8") if feed else None,
-                capture_output=True, env=environment, timeout=60,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env=environment, timeout=60,
             )
         except (OSError, subprocess.SubprocessError):
             continue

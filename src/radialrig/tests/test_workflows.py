@@ -218,6 +218,16 @@ def test_every_job_that_runs_the_suite_installs_ripgrep_first():
     assert suites == 3, f"expected the three engine jobs, found {suites}"
 
 
+def test_the_windows_job_runs_the_apps_rust_tests():
+    """The app's Windows-only Rust tests run on no other job, so dropping
+    the step would leave them unrun without a failure anywhere."""
+    windows = [body for body in jobs(read("docs-gardening.yml")).values()
+               if "runs-on: windows-latest" in body]
+    assert len(windows) == 1
+    assert any(field(step, "run") == "cargo test --manifest-path app/src-tauri/Cargo.toml"
+               for step in steps(windows[0]))
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_the_workflows_decide_without_naming_a_repository(name):
     """Prescription 1: the same file serves both repositories, so it

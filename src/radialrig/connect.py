@@ -26,7 +26,10 @@ project. `mount._guard_paths` cannot judge it — a path outside the root
 is the normal case here, not the attack. The substitute guard is
 `_known_location`: a recorded target is acted on only when it is one of
 the paths this build's own client table can produce for the recorded
-client, on this machine, now.
+client, on this machine, now. A record naming any other path was made on
+another computer and came here with the project, in a clone or a copy: a
+connect writes this computer's own in its place and an unconnect deletes
+it, and neither reads or writes anything at the paths it names.
 
 `connect` never returns the partial outcome. A refusal is all-or-nothing
 across every copy, so there is no half-written state for it to describe.
@@ -50,6 +53,11 @@ from radialrig.paths import ROOT_ENV
 
 CONNECT_SCHEMA = 1
 CONNECT_REL = ".radialrig/connect.json"
+# The ignore file a connect leaves beside its record, so git never
+# carries this computer's paths to another one, and its whole content.
+IGNORE_REL = ".radialrig/.gitignore"
+IGNORE_BYTES = b"connect.json\n"
+KIT_FILES = (CONNECT_REL, IGNORE_REL)
 READ_COMMAND = "radialrig-read"
 WRITE_COMMAND = "radialrig-write"
 # The write server's key is the read server's key plus this suffix, so
@@ -331,7 +339,13 @@ def _matches_location(base: Path, parts: tuple[str, ...], candidate: Path) -> bo
 
 
 def _known_location(client: Client, path: Path, *, env, known) -> bool:
-    """The substitute for `mount._guard_paths` on paths outside the root."""
+    """The substitute for `mount._guard_paths` on paths outside the root.
+
+    A path counts by its shape, or by being where one of the table's own
+    paths leads now: `detect` follows links before a connect records what
+    it found, so a settings folder or file that is a link is recorded as
+    the file behind it, which has no shape the table describes.
+    """
     resolved = path.resolve()
     marker = os.path.normcase(str(resolved))
     if any(os.path.normcase(str(item.path)) == marker for item in known):
@@ -342,6 +356,9 @@ def _known_location(client: Client, path: Path, *, env, known) -> bool:
         if not base:
             continue
         if _matches_location(Path(base).resolve(), location.parts, resolved):
+            return True
+        if any(os.path.normcase(str(candidate.resolve())) == marker
+               for candidate in _expand(Path(base), location.parts)):
             return True
     return False
 
@@ -590,6 +607,10 @@ def record_path(root: Path) -> Path:
     return Path(root) / CONNECT_REL
 
 
+def ignore_path(root: Path) -> Path:
+    return Path(root) / IGNORE_REL
+
+
 def _record_copies(body: dict) -> list[dict]:
     entries = body.get("copies")
     if not isinstance(entries, list):
@@ -603,16 +624,20 @@ def _record_copies(body: dict) -> list[dict]:
 def read_record(
     root: Path, client_name: str = DEFAULT_CLIENT, *, env=None, paths=None,
 ) -> dict | None:
-    """The connect record as JSON, or None when this project carries none.
+    """This computer's connect record as JSON, or None when this project
+    carries none, or carries one another computer made.
 
     Every read goes through the guards below, because the record is a
     file the host can edit and the kit acts on the paths it names.
     """
-    client = client_for(client_name)
-    return _load_record(Path(root).resolve(), client, env, known=tuple(paths or ()))
+    client_for(client_name)
+    body = _load_record(Path(root).resolve())
+    if body is None or _elsewhere(body, env=env, known=tuple(paths or ())):
+        return None
+    return body
 
 
-def _load_record(root: Path, client: Client, env, *, known) -> dict | None:
+def _load_record(root: Path) -> dict | None:
     path = record_path(root)
     if not path.is_file():
         return None
@@ -620,17 +645,18 @@ def _load_record(root: Path, client: Client, env, *, known) -> dict | None:
         body = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ConnectError(f"{CONNECT_REL} does not parse as JSON: {exc}") from exc
-    return _readable_record(client, body, env=env, known=known)
+    return _readable_record(body)
 
 
-def _readable_record(client: Client, body, *, env, known) -> dict:
+def _readable_record(body) -> dict:
     """Refuse a record this build cannot act on, before any write.
 
-    Four checks, in the order a wrong record does damage: a schema this
-    build does not know, a client this build's table does not carry, a
-    key outside that client's prefix — which would be a record steering a
-    deletion at somebody else's server entry — and a path this build's
-    table could never produce.
+    Three checks, in the order a wrong record does damage: a schema this
+    build does not know, a client this build's table does not carry, and
+    a key outside that client's prefix, which would be a record steering
+    a deletion at somebody else's server entry. A path this build's table
+    could never produce is no refusal: `_elsewhere` reads it as a record
+    another computer made, and no verb acts on the paths of one.
     """
     mnt.check_schema(body, CONNECT_REL, CONNECT_SCHEMA, error=ConnectError, kind="connect",
                      remedy="remove the entry from the client's settings file "
@@ -651,17 +677,29 @@ def _readable_record(client: Client, body, *, env, known) -> dict:
                 f"{CONNECT_REL} names an entry key this build never writes: "
                 f"'{named}'; nothing was changed"
             )
-    for item in _record_copies(body):
-        if not _known_location(recorded_client, Path(item["path"]),
-                               env=env, known=known):
-            raise ConnectError(
-                f"{CONNECT_REL} names a path outside this client's settings "
-                f"on this machine: '{item['path']}'; nothing was changed"
-            )
     # A record naming another client is readable but not this verb's
     # business: every caller compares `body["client"]` to the client it
     # was asked about and answers "not registered" when they differ.
     return body
+
+
+def _elsewhere(body: dict, *, env, known=()) -> bool:
+    """Whether a readable record was made on another computer: it names a
+    settings path this computer's client table does not produce."""
+    client = CLIENTS[body["client"]]
+    return any(
+        not _known_location(client, Path(item["path"]), env=env, known=known)
+        for item in _record_copies(body)
+    )
+
+
+def made_elsewhere(body: dict, *, env=None) -> bool:
+    """Whether another computer made this record, for a reader that shows
+    one. False for a record this build refuses. Never raises."""
+    try:
+        return _elsewhere(_readable_record(body), env=env)
+    except (ConnectError, OSError, ValueError):
+        return False
 
 
 # --- the plans --------------------------------------------------------
@@ -726,6 +764,7 @@ class ConnectResult:
     record_after: dict | None
     current: bool = False                # every copy already registers this
     record_created: bool = False         # the record file did not exist yet
+    ignore_created: bool = False         # this run writes the ignore file beside it
     entries: dict = field(default_factory=dict)  # both entries, by key
     running: bool = False                # the client is open beside a copy this changes
 
@@ -742,6 +781,9 @@ class ConnectResult:
                 mnt.CREATED if self.record_created else mnt.UPDATED,
                 mnt.CONNECT_RECORD_WRITTEN,
             ))
+        if self.ignore_created:
+            rows.append(mnt.Disposition(
+                IGNORE_REL, mnt.CREATED, mnt.CONNECT_IGNORE_WRITTEN))
         return tuple(rows)
 
     @property
@@ -765,16 +807,20 @@ class UnconnectPlan:
     dir_created: bool = False            # the kit made .radialrig/ itself
     keys: tuple[str, ...] = ()           # every key the record claimed
     running: bool = False                # the client is open beside a copy this changes
+    ignore_created: bool = False         # the ignore file is a connect's own, unchanged
+    ignore_left: bool = False            # a connect made it, and it changed since
+    elsewhere: bool = False              # another computer made the record
 
     @property
     def entries(self) -> tuple[mnt.Disposition, ...]:
-        """Every row but the record's own.
+        """Every row but the kit's own files'.
 
-        What the head counts. The record is this kit's own file inside the
-        project, not an entry in the client's settings file, and the row
-        for it says it was removed in its own words.
+        What the head counts. The record and the ignore file beside it
+        are this kit's own files inside the project, not entries in the
+        client's settings file, and each has a row that says it was
+        removed in its own words.
         """
-        return tuple(d for d in self.dispositions if d.path != CONNECT_REL)
+        return tuple(d for d in self.dispositions if d.path not in KIT_FILES)
 
     @property
     def removed(self) -> int:
@@ -1022,8 +1068,12 @@ def _compose_connect(
     if not copies:
         raise ConnectError(report.CONNECT_NO_CLIENT)
 
-    record = _load_record(root, client, environ, known=copies)
-    if record is not None and record.get("client") != client.name:
+    record = _load_record(root)
+    if record is not None and (
+            record.get("client") != client.name
+            or _elsewhere(record, env=environ, known=copies)):
+        # Another computer's record is replaced whole: it describes no
+        # settings file here, so nothing it says travels into the new one.
         record = None
     resolved_scope = _resolve_scope(root, scope)
     key = entry_key(client, resolved_scope)
@@ -1075,6 +1125,10 @@ def _compose_connect(
 
     existed = record_path(root).is_file()
     make = () if existed else _missing_record_dirs(root)
+    # Only a record made new here gets an ignore file, and only where
+    # nothing stands at its place; an older record of this computer's own
+    # is rewritten with what it said.
+    ignores = record is None and not os.path.lexists(ignore_path(root))
     record_after = {
         "schema": CONNECT_SCHEMA,
         "radialrig": mnt.installed_version(),
@@ -1084,6 +1138,7 @@ def _compose_connect(
         "key": key,
         "hash": mnt.HASH_NAME,
         "dir_created": bool(make) or bool(record and record.get("dir_created")),
+        "ignore_created": ignores or bool(record and record.get("ignore_created")),
         # `key` and `entry` keep naming the read server, as every record
         # before the write server was registered did; `entries` carries
         # both.
@@ -1095,10 +1150,12 @@ def _compose_connect(
         plan.copy.path: plan.data for plan in plans if plan.data is not None
     }
     payload[record_path(root)] = mnt._dump_manifest(record_after)
+    if ignores:
+        payload[ignore_path(root)] = IGNORE_BYTES
     result = ConnectResult(
         root=root, client=client, scope=resolved_scope, key=key, entry=entry,
         connected=day, copies=tuple(plans), record_after=record_after,
-        record_created=not existed, entries=entries,
+        record_created=not existed, ignore_created=ignores, entries=entries,
         running=is_running(
             client, [plan.copy.path for plan in plans if plan.data is not None]),
     )
@@ -1381,7 +1438,7 @@ def _unconnect_plan(root: Path, client_name: str, *, env, paths) -> UnconnectPla
     root = Path(root).resolve()
     client = client_for(client_name)
     environ = os.environ if env is None else env
-    body = _load_record(root, client, environ, known=tuple(paths or ()))
+    body = _load_record(root)
     if body is None or body.get("client") != client.name:
         return UnconnectPlan(
             root=root, client=client, connected=False, key="",
@@ -1393,7 +1450,8 @@ def _unconnect_plan(root: Path, client_name: str, *, env, paths) -> UnconnectPla
     dispositions: list[mnt.Disposition] = []
     writes: dict[Path, bytes] = {}
     removals: list[Path] = []
-    for item in _record_copies(body):
+    elsewhere = _elsewhere(body, env=environ, known=tuple(paths or ()))
+    for item in () if elsewhere else _record_copies(body):
         disposition, action = _unconnect_copy(entries, client, item)
         dispositions.append(disposition)
         if action is None:
@@ -1411,13 +1469,29 @@ def _unconnect_plan(root: Path, client_name: str, *, env, paths) -> UnconnectPla
     dispositions.append(
         mnt.Disposition(CONNECT_REL, mnt.REMOVED, mnt.CONNECT_RECORD_DROPPED)
     )
+    claimed = bool(body.get("ignore_created")) and os.path.lexists(ignore_path(root))
+    ignores = claimed and _ignore_stands(root)
+    if ignores:
+        dispositions.append(mnt.Disposition(
+            IGNORE_REL, mnt.REMOVED, mnt.CONNECT_IGNORE_DROPPED))
     return UnconnectPlan(
         root=root, client=client, connected=True, key=key,
         dispositions=tuple(dispositions),
         writes=tuple(sorted(writes.items())), removals=tuple(sorted(removals)),
         dir_created=bool(body.get("dir_created")), keys=tuple(entries),
         running=is_running(client, [*writes, *removals]),
+        ignore_created=ignores, ignore_left=claimed and not ignores,
+        elsewhere=elsewhere,
     )
+
+
+def _ignore_stands(root: Path) -> bool:
+    """Whether the ignore file beside the record is still the one a
+    connect writes, byte for byte. A changed one is the project's own."""
+    try:
+        return ignore_path(root).read_bytes() == IGNORE_BYTES
+    except OSError:
+        return False
 
 
 def unconnect(
@@ -1429,15 +1503,18 @@ def unconnect(
         return plan
     _restore_copies(dict(plan.writes), plan.removals)
     record = record_path(plan.root)
-    try:
-        record.unlink()
-    except FileNotFoundError:  # pragma: no cover - the plan just read it
-        pass
-    except OSError as exc:
-        # The reversal landed and the record would not go: what the plan
-        # changed stands changed, and the error says so.
-        raise _stopped(exc, path=record, left=(
-            *(path for path, _ in plan.writes), *plan.removals)) from exc
+    changed = [*(path for path, _ in plan.writes), *plan.removals]
+    own = (record, ignore_path(plan.root)) if plan.ignore_created else (record,)
+    for path in own:
+        try:
+            path.unlink()
+        except FileNotFoundError:  # pragma: no cover - the plan just read it
+            pass
+        except OSError as exc:
+            # The reversal landed and this file would not go: what went
+            # before it stands changed, and the error says so.
+            raise _stopped(exc, path=path, left=tuple(changed)) from exc
+        changed.append(path)
     if plan.dir_created:
         try:
             record.parent.rmdir()

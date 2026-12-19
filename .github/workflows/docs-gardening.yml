@@ -15,13 +15,13 @@ on:
 # so a missing value saves nothing.
 
 # The gate tests every platform the product ships to, Windows and
-# Linux, so it carries four legs: the engine on Windows, the engine on
-# the current Ubuntu runner, the engine in a debian:12 container, and
-# the desktop shell in a second debian:12 container. With no Ubuntu or
-# Debian hardware in the room, the Linux legs are where most of the
-# Linux support is proved. The two engine Linux legs run the scripted
-# round trip; the shell leg runs the Rust suite and the headless
-# first-run proof.
+# Linux, so it carries four legs: the engine and the desktop shell on
+# Windows, the engine on the current Ubuntu runner, the engine in a
+# debian:12 container, and the desktop shell in a second debian:12
+# container. With no Ubuntu or Debian hardware in the room, the Linux
+# legs are where most of the Linux support is proved. The two engine
+# Linux legs run the scripted round trip; the Debian shell leg runs the
+# Rust suite and the headless first-run proof.
 
 # The token reads the checkout and nothing more, whatever either
 # repository's setting says.
@@ -57,6 +57,11 @@ jobs:
           Join-Path $env:RUNNER_TEMP $name | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Seeded-defect tests (package layout)
         run: uv run --extra test pytest --pyargs radialrig.tests -q
+      # The app's Rust tests, the Windows-only ones among them, which the
+      # Debian job cannot run. The runner image carries Rust and the MSVC
+      # build tools.
+      - name: Shell suite
+        run: cargo test --manifest-path app/src-tauri/Cargo.toml
 
   validate-ubuntu:
     runs-on: ubuntu-latest

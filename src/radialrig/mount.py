@@ -403,6 +403,8 @@ CONNECT_AMBIGUOUS = "CONNECT_AMBIGUOUS"
 CONNECT_RESERIALIZED = "CONNECT_RESERIALIZED"
 CONNECT_RECORD_DROPPED = "CONNECT_RECORD_DROPPED"
 CONNECT_RECORD_UNPROVEN = "CONNECT_RECORD_UNPROVEN"
+CONNECT_IGNORE_WRITTEN = "CONNECT_IGNORE_WRITTEN"
+CONNECT_IGNORE_DROPPED = "CONNECT_IGNORE_DROPPED"
 
 # --- adopt kit codes --------------------------------------------------
 # The adopt flow rebuilds a lost mount record from standing files. Same
@@ -592,6 +594,8 @@ REASONS: dict[str, str] = {
         "the registered entry appears more than once; removed nothing",
     CONNECT_RESERIALIZED: "changed since the connect; removed {detail} only",
     CONNECT_RECORD_DROPPED: "the connect record is removed",
+    CONNECT_IGNORE_WRITTEN: "keeps the connect record out of git",
+    CONNECT_IGNORE_DROPPED: "the connect made it, for the record beside it",
     CONNECT_RECORD_UNPROVEN:
         "the record names no entry this kit registered in this file; removed nothing",
 

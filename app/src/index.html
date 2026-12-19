@@ -7,6 +7,20 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- The folder the engine's pages draw beside each project, drawn once
+       here and placed below by name. -->
+  <svg hidden aria-hidden="true">
+    <symbol id="folder" viewBox="0 0 40 34">
+      <path class="folder-back" d="M2 27V5.5A3.5 3.5 0 0 1 5.5 2H14L19 6H34A4 4 0 0 1 38 10V27Z"/>
+      <path class="folder-under" d="M5 23V8L32 6L33 22Z"/>
+      <path class="folder-paper" d="M6 23V9H35V23Z"/>
+      <path class="folder-ruled" d="M19 11H32M22 13H29"/>
+      <path class="folder-front" d="M1 12Q1 10 3 10H13L18 15H37Q39 15 39 17L37 29Q36.5 32 33 32H7Q3.5 32 3 29Z"/>
+      <path class="folder-glint" d="M1 12Q1 10.5 3 10.5H13L18 15.5H37Q39 15.5 39 17"/>
+      <path class="folder-lines" d="M7 24H19M7 27H14"/>
+    </symbol>
+  </svg>
+
   <!-- The masthead the engine's own pages draw: the mark, then the name
        and the endorsement reading on from it as one phrase. Both arrive
        from strings.json. -->
@@ -33,13 +47,17 @@
          take this back out is said on Remove RadialRig, not on the screen
          that asks for the press. -->
     <section class="card" id="state-gate" hidden>
+      <div class="packet" aria-hidden="true">
+        <svg class="folder"><use href="#folder"/></svg>
+        <svg class="arrives" viewBox="0 0 24 24"><path d="M12 2v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+      </div>
       <h1 id="gate-head" data-key="gate_head"></h1>
       <p id="gate-lede" data-key="gate_lede"></p>
       <!-- Two labeled landing places, named as paths a reader can open,
            never as a command a reader could run. -->
       <dl class="lands">
-        <div class="lands-row" data-block="gate_programs"><dt data-slot="label"></dt><dd><code data-slot="path"></code></dd></div>
-        <div class="lands-row" data-block="gate_support"><dt data-slot="label"></dt><dd><code data-slot="path"></code></dd></div>
+        <div class="lands-row" data-block="gate_programs"><dt><svg class="folder" aria-hidden="true"><use href="#folder"/></svg><span data-slot="label"></span></dt><dd><code data-slot="path"></code></dd></div>
+        <div class="lands-row" data-block="gate_support"><dt><svg class="folder" aria-hidden="true"><use href="#folder"/></svg><span data-slot="label"></span></dt><dd><code data-slot="path"></code></dd></div>
       </dl>
       <p id="gate-reassure" data-key="gate_reassure"></p>
       <!-- What the PATH read found, on the platform where that step is a

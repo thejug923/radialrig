@@ -1,186 +1,193 @@
 /* The engine's pages. The base rules come first, and the look the
    screens share, all keyed to .screen, follows them.
-   Dark is the primary treatment; the light alternate is keyed to
-   prefers-color-scheme and swaps in the light-surface mark and the
-   light-context amber anchor. Tokens are the locked brand values. */
+   The look is Warm desktop (PLAN-0037): layered panels, switches and a
+   folder beside each project, in warm charcoal, with one accent for the
+   next thing to do. Dark is the primary treatment; the light alternate
+   is keyed to prefers-color-scheme and swaps in paper tones, the
+   light-surface mark and the darker accent. */
 
 :root {
-  --ground: #111318;
-  --panel: #1a1e27;
-  --sunken: #14171e;
-  --line: #343944;
-  --hair: #22262f;
-  --ink: #f7f8fc;
-  --muted: #aeb5c1;
-  --faint: #8b93a5;
-  --chip: #2a3140;
-  --chip-ink: #d5d9e1;
-  --choice: #202634;
-  --accent: #f8bd5c;
-  --accent-strong: #f0a32d;
-  --on-accent: #111318;
+  --ground: #252421;
+  --panel: #32312d;
+  --bar: #2c2b27;
+  --sunken: #201f1c;
+  --raised: #3b3a35;
+  --line: #fff4d81e;
+  --rim: #fff9e633;
+  --edge: #aca699;
+  --ink: #fbf8ef;
+  --muted: #cdc8bc;
+  --button: #4b4a44;
+  --choice: #5a5952;
+  --button-active: #42413b;
+  --accent: #90d8c8;
+  --on-accent: #112f29;
   --mark-dark: block;
   --mark-light: none;
-  --shadow: 0 1px 0 rgba(247, 248, 252, 0.03);
+  --shadow: 0 2px 4px #100f0c35, 0 1px 1px #100f0c45;
+  --shadow-deep: 0 10px 32px #28231822, 0 2px 5px #28231812;
+  /* The folder: its back and its front, the paper in it, the edge the
+     light catches, and the lines of its label. */
+  --folder-back: #8a816e;
+  --folder-front: #c6bba4;
+  --folder-label: #786f60;
+  --folder-glint: #fffce5c9;
+  --paper: #fff9ec;
+  --paper-back: #ded6c3;
+  /* Each icon is a mask, so it takes the color of the words beside it. */
+  --icon-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v16M4 12h16'/%3E%3C/svg%3E");
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E");
+  --icon-trash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'/%3E%3C/svg%3E");
+  --icon-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4v6h-6M4 20v-6h6M20 10a8.2 8.2 0 0 0-15-3M4 14a8.2 8.2 0 0 0 15 3'/%3E%3C/svg%3E");
+  --icon-desktop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h18v13H3zM12 17v4m-4 0h8'/%3E%3C/svg%3E");
+  --icon-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h5'/%3E%3C/svg%3E");
+  --text: "RadialRig Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --heading: "RadialRig Bitter", Georgia, serif;
+  --command: "RadialRig Roboto Condensed", "Arial Narrow", sans-serif;
+  --mono: Consolas, "Liberation Mono", ui-monospace, monospace;
+  --glyph: "Segoe UI Symbol", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --ground: #f7f8fc;
-    --panel: #ffffff;
-    --sunken: #e9ecf2;
-    --line: #d5d9e1;
-    --hair: #e9ecf2;
-    --ink: #111318;
-    --muted: #343944;
-    --faint: #626a78;
-    --chip: #d5d9e1;
-    --chip-ink: #343944;
-    --choice: #eef0f5;
-    --accent: #a95d00;
-    --accent-strong: #f0a32d;
-    /* Rig White on Amber 700, not Rig Black: the light anchor is dark
-       enough that ink on it would fall under 4.5:1 at chip size. */
-    --on-accent: #f7f8fc;
+    --ground: #f1eee6;
+    --panel: #fffdf7;
+    --bar: #e9e5da;
+    --sunken: #eeebe2;
+    --raised: #f8f5ed;
+    --line: #4f3f241f;
+    --rim: #44391d45;
+    --edge: #7c786e;
+    --ink: #282720;
+    --muted: #615d52;
+    --button: #fffefa;
+    --choice: #eeeae0;
+    --button-active: #ded9cc;
+    /* Paper on teal, not ink: the light accent is dark enough that ink
+       on it would fall under 4.5:1. */
+    --accent: #00685e;
+    --on-accent: #fffefa;
     --mark-dark: none;
     --mark-light: block;
-    --shadow: 0 1px 2px rgba(17, 19, 24, 0.06);
+    --shadow: 0 2px 5px #45371318, 0 1px 1px #45371324;
+    --folder-back: #776c56;
+    --folder-front: #b0a184;
+    --folder-label: #665b48;
+    --folder-glint: #fffdeabd;
   }
 }
 
-/* The @font-face rule is written by setup_web.py ahead of this file: it
-   carries the vendored woff2 inline, and it is left out entirely when the
-   font is missing from the installation, so the stack below falls through
-   to the platform face. A descriptor cannot read a custom property, which
-   is why the rule is not here. */
+/* The @font-face rules are written by setup_web.py ahead of this file:
+   they carry the vendored woff2 files inline, and a face that is missing
+   from the installation is left out, so each stack above falls through
+   to the platform's. A descriptor cannot read a custom property, which
+   is why the rules are not here. */
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; background: var(--ground); }
+html { -webkit-text-size-adjust: 100%; background: var(--ground); scrollbar-color: var(--button) var(--ground); }
 
-/* The masthead's bar runs the full width of the window while the sheet
-   under it keeps its measure: the bar is the first 46 pixels of this
-   background and the rule under it is the 47th, and .masthead is exactly
-   that tall. */
 body {
   margin: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--panel) 0 46px,
-    var(--line) 46px 47px,
-    var(--ground) 47px
-  );
+  background: var(--ground);
   color: var(--ink);
-  font-family: "RadialRig Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  font-weight: 500;
-  font-size: 16px;
-  line-height: 1.55;
+  font: 450 15px/1.35 var(--text);
+  font-variant-numeric: tabular-nums;
 }
+::selection { background: var(--ink); color: var(--ground); }
 
-/* A column, so a screen that wants the whole window can take what the
-   masthead leaves (Projects does, to keep its last line at the bottom). */
-.sheet {
-  max-width: 62rem;
+/* A column the height of the window, so a screen that wants the whole
+   window can take what the masthead leaves. */
+.sheet { position: relative; display: flex; flex-direction: column; min-height: 100vh; }
+.sheet > main {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 1220px;
   margin: 0 auto;
-  padding: 0 28px 56px;
-  display: flex;
-  flex-direction: column;
+  padding: 30px 26px 48px;
 }
-.sheet > main { flex: 1 0 auto; padding-top: 30px; }
 
 /* --- header ---------------------------------------------------------- */
 
 /* One line, 47 pixels with its rule: the mark, the name and the
-   endorsement reading on from it as one phrase, the endorsement in small
-   faint type, and the installed engine at the far end. It never wraps,
-   because the bar behind it is painted at a fixed height; on a narrow
-   window the endorsement gives way first. The name and the endorsement
-   touch, since the endorsement opens with its comma,
-   so the spacing sits on the mark and on the engine's stamp rather than
-   between every part. */
+   endorsement reading on from it as one phrase, and the installed engine
+   at the far end. It never wraps; on a narrow window the endorsement
+   gives way first. The name and the endorsement touch, since the
+   endorsement opens with its comma. */
 .masthead {
   flex: none;
   display: flex;
   align-items: center;
   height: 47px;
-  padding-bottom: 1px;
+  padding: 0 24px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
 }
-.masthead .mark { width: 28px; flex: none; margin-right: 9px; }
+.masthead .mark { width: 28px; flex: none; margin-right: 8px; }
 .masthead .mark svg { width: 100%; height: auto; display: block; }
 .masthead .mark.dark { display: var(--mark-dark); }
 .masthead .mark.light { display: var(--mark-light); }
-.masthead .name { font-size: 1.1rem; letter-spacing: -0.035em; }
-.masthead .endorse {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--faint);
-  font-size: 0.76rem;
-}
-/* The installed engine: the masthead's faint small
-   type, in the case a version is typed in. A screen whose own last line
-   carries the version shows it there and not twice. */
-.masthead .version {
-  margin-left: auto;
-  padding-left: 9px;
-  color: var(--faint);
-  font-size: 0.76rem;
-  letter-spacing: 0.02em;
-}
+.masthead .name { color: var(--ink); font: 680 17px/1.25 var(--heading); letter-spacing: -0.025em; }
+.masthead .endorse { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+/* A screen whose own last line carries the version shows it there and
+   not twice. */
+.masthead .version { margin-left: auto; padding-left: 9px; font-size: 13px; }
 .sheet:has(.foot .build) .masthead .version { display: none; }
 
 /* --- headings and copy ----------------------------------------------- */
 
 h1 {
-  font-size: 1.7rem;
-  font-weight: 500;
-  letter-spacing: -0.012em;
-  line-height: 1.25;
   margin: 0 0 10px;
-  text-wrap: balance;
+  font: 650 27px/1.22 var(--heading);
+  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
-.closing { color: var(--faint); font-size: 0.88rem; margin-top: 26px; }
+.closing { color: var(--muted); font-size: 14px; margin-top: 26px; }
 
-code, .path {
-  font-family: "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-}
+code { font: 13px/1.4 var(--mono); }
 
 /* --- buttons --------------------------------------------------------- */
 
-button {
-  font: inherit;
-  font-size: 0.92rem;
-  border-radius: 3px;
-  padding: 9px 22px;
-  border: 1px solid transparent;
+button, .screen summary.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 14px;
+  color: var(--ink);
+  background: var(--button);
+  border: 0;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--rim), 0 1px 2px #100f0c33;
+  font: 590 15px/1.35 var(--text);
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color 150ms ease-out;
 }
-button.primary { background: var(--accent-strong); color: #111318; border-color: var(--accent-strong); }
-button.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
-/* A press the script has switched off while the folder field is empty:
-   dimmed and inert, and the amber stays where it is so the screen's one
-   amber does not move when the field is filled. */
-button.primary:disabled { opacity: 0.45; cursor: not-allowed; }
-button.copy {
-  padding: 2px 10px;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  background: transparent;
-  color: var(--muted);
-  border-color: var(--line);
-}
-/* Hover swaps the fill to the accent anchor, which is darker in light
-   than the resting Amber 500, so the ink swaps with it. */
+button:hover, .screen summary.button:hover { background: var(--choice); }
+button:active, .screen summary.button:active { background: var(--button-active); }
+button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.primary:hover {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, white);
   color: var(--on-accent);
 }
-button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--accent); }
+button.primary:active { background: color-mix(in srgb, var(--accent) 90%, black); }
+/* A press the script has switched off while the folder field is empty:
+   dimmed and inert, and the accent stays where it is so the screen's one
+   accent does not move when the field is filled. */
+button.primary:disabled { background: var(--accent); opacity: 0.55; cursor: not-allowed; }
+button.copy { min-height: 24px; padding: 2px 7px; border-radius: 5px; font-size: 12px; }
+/* Shadows draw the edges of the buttons and the switches, and Windows'
+   high-contrast themes take every shadow away, so there each has a
+   border. The presses dressed as a line of text have no edge to keep. */
+@media (forced-colors: active) {
+  button:not(.link, .row-name), .screen summary.button, .screen .face:not(.has),
+  .screen :is(.agent-head, .setup-actions, .action-zone) button.link { border: 1px solid; }
+}
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -196,15 +203,14 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
   flex-wrap: wrap;
   max-width: 34rem;
   background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 9px;
   padding: 7px 12px;
-  margin-top: 6px;
+  margin: 6px 0 14px;
 }
-.cmd code { font-size: 0.85rem; overflow-wrap: anywhere; }
+.cmd code { overflow-wrap: anywhere; }
 .cmd .copy { margin-left: auto; }
 
-.said { color: var(--muted); font-size: 0.9rem; margin: 0 0 6px; overflow-wrap: anywhere; }
+.said { color: var(--muted); margin: 0 0 6px; overflow-wrap: anywhere; }
 
 /* Words a reader hears and a sighted reader does not need. */
 .sr {
@@ -216,11 +222,8 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
   white-space: nowrap;
 }
 
-@media (max-width: 34rem) {
-  .sheet { padding: 0 14px 40px; }
-  .sheet > main { padding-top: 22px; }
-  h1 { font-size: 1.4rem; }
-  .masthead .endorse, .masthead .version { font-size: 0.7rem; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition: none !important; }
 }
 
 /* ====================================================================
@@ -230,180 +233,219 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
    Everything here sits under .screen.
 
    A screen fits the app's window, 960 by 620, with Details closed. One
-   amber per screen marks the next thing to do. A status is a mark and
+   accent per screen marks the next thing to do. A status is a mark and
    a word, told apart by shape and never by color. Commands stay off
    the screen until its Show commands box is ticked.
+
+   A screen is a column the height of the window. Its list, or its skill
+   grid, takes the height the rest leaves, so a full screen draws its
+   rows closer together before it ever scrolls.
    ==================================================================== */
 
-.sheet:has(.screen) { max-width: 70rem; padding-bottom: 14px; }
-.sheet:has(.screen.projects) { min-height: 100vh; }
-.sheet > main:has(> .screen) { padding-top: 0; display: flex; flex-direction: column; }
+.sheet > main:has(> .screen) { display: flex; flex-direction: column; padding-top: 0; padding-bottom: 0; }
 
-.screen {
+.screen, .screen.setup > form:not(.nav) {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  padding-top: 14px;
-  font-size: 15px;
-  line-height: 1.45;
+  gap: 9px;
 }
+/* The forms that only carry a way back hold no place of their own. */
+.screen > form.nav, .screen > form > form.nav { display: contents; }
 .screen h1, .screen h2, .screen h3, .screen p, .screen ul, .screen form { margin: 0; }
 .screen ul { padding: 0; list-style: none; }
-/* A button below is laid out as a flex box, which would show one the
-   page ships hidden: the folder picker's, until the app reveals it. */
+/* A button is laid out as a flex box, which would show one the page
+   ships hidden: the folder picker's, until the app reveals it. */
 .screen [hidden] { display: none; }
-.screen h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.045em; text-wrap: wrap; }
-.screen h2 { font-size: 18px; font-weight: 500; line-height: 1.3; letter-spacing: -0.03em; }
-.screen h3 { font-size: 13px; font-weight: 500; color: var(--muted); }
-.screen strong { font-weight: 500; }
-.screen code, .screen .path, .screen .parent {
-  font-family: "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 12px;
-  font-weight: 400;
-  overflow-wrap: anywhere;
-}
+.screen h2 { font-size: 17px; font-weight: 650; line-height: 1.3; }
+.screen h3, .screen strong { font-size: 15px; font-weight: 650; line-height: 1.25; }
+.screen code { overflow-wrap: anywhere; }
+.screen .path, .screen .parent { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 
-/* --- buttons ---------------------------------------------------------- */
-/* A button is a quiet outlined box. The one that is the screen's next
-   action is amber. A press that only changes view, or is deliberately
-   quiet, is dressed as a line of text. */
-
-.screen button, .screen summary.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 4px 12px;
-  font: inherit;
+/* A press that only changes view, or is deliberately quiet, is dressed
+   as a line of text. */
+.screen button.link, .screen summary {
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--muted);
+  background: none;
+  box-shadow: none;
+  border-radius: 7px;
   font-size: 14px;
-  line-height: 1.2;
-  letter-spacing: 0;
-  text-transform: none;
-  white-space: nowrap;
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  cursor: pointer;
+  font-weight: 590;
 }
-.screen button:hover, .screen summary.button:hover {
-  color: var(--ink);
-  background: var(--choice);
-  border-color: var(--faint);
+.screen button.link:hover, .screen summary:hover { color: var(--ink); background: var(--line); }
+
+/* The icons. Every one is drawn beside words that say the same thing. */
+.screen summary.button::before,
+.screen summary:not(.button)::before,
+.screen .leftover .more::before,
+.screen .roster-row:not(.gone) .fix:empty::before,
+.screen .foot > form button.link::before,
+.screen .project-foot > form button.link::before,
+.screen .update-note::before,
+.screen .connection > strong::before,
+.screen .offer .link > strong::before,
+.screen .attention li::before,
+.screen.confirm .card::before {
+  content: "";
+  flex: none;
+  width: 17px;
+  height: 17px;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
 }
-.screen button.primary, .screen summary.button.primary {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
+.screen summary.button { --icon: var(--icon-plus); }
+.screen summary:not(.button), .screen .leftover .more, .screen .roster-row .fix { --icon: var(--icon-chevron); }
+.screen .foot > form, .screen .project-foot > form, .screen.confirm .card { --icon: var(--icon-trash); }
+.screen .update-note, .screen.confirm .card.updates { --icon: var(--icon-refresh); }
+.screen .connection > strong, .screen .offer .link > strong { --icon: var(--icon-desktop); }
+.screen .attention { --icon: var(--icon-paper); }
+
+/* The folder beside each project: a paper in it where RadialRig is set
+   up, none where it isn't, and a dotted outline where it is gone. Add a
+   project asks for the two names only for a folder not set up yet. */
+.screen .folder { flex: none; width: 31px; height: 27px; }
+.folder .back { fill: var(--folder-back); }
+.folder .front { fill: var(--folder-front); }
+.folder .glint { fill: none; stroke: var(--folder-glint); }
+.folder .lines { fill: none; stroke: var(--folder-label); stroke-width: 1.45; stroke-linecap: round; }
+.folder .under { fill: var(--paper-back); }
+.folder .paper { fill: var(--paper); }
+.folder .ruled { fill: none; stroke: var(--folder-back); stroke-width: 0.7; }
+.folder .papers, .folder .cover { transition: transform 170ms cubic-bezier(0.18, 0.82, 0.18, 1); }
+.folder .cover { transform-origin: center bottom; transform-box: fill-box; }
+.roster-row:has(.symbol.new) .papers,
+.screen.project:has(.status-band .symbol.new) .project-name .papers,
+.screen.setup:has(.names) .project-name .papers,
+.screen .empty .papers,
+:is(.gone, .leftover-row) :is(.papers, .glint, .lines) { display: none; }
+:is(.gone, .leftover-row) .folder { opacity: 0.7; }
+:is(.gone, .leftover-row) .folder :is(.back, .front) {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.7;
+  stroke-dasharray: 3 2;
 }
-.screen button.primary:hover, .screen summary.button.primary:hover {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--ink);
-}
-.screen button.primary:disabled { opacity: 0.45; cursor: not-allowed; border-color: var(--accent); }
-.screen button.copy {
-  min-height: 24px;
-  padding: 2px 9px;
-  font-size: 12px;
-  color: var(--muted);
-  background: transparent;
-}
-.screen button.link {
-  min-height: 24px;
-  padding: 0 2px;
-  font-size: 13px;
-  color: var(--muted);
-  background: transparent;
-  border: 0;
-  border-radius: 3px;
-}
-.screen button.link:hover {
-  color: var(--ink);
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.screen button.link.quiet { text-decoration: underline; text-underline-offset: 3px; }
 
 /* --- a status: a mark and a word -------------------------------------- */
 
-.screen .state { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.screen .state { display: inline-flex; align-items: center; gap: 8px; }
 .screen .symbol {
   flex: none;
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid currentColor;
+  width: 20px;
+  height: 20px;
+  border: 1.4px solid var(--edge);
   border-radius: 50%;
-  font: 600 12px/1 "Segoe UI Symbol", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  font: 600 14px/1 var(--glyph);
 }
-.screen .symbol.repair, .screen .symbol.update, .screen .symbol.stopped { border-radius: 4px; }
-.screen .symbol.new { border-style: dashed; }
+.screen .symbol.repair, .screen .symbol.stopped {
+  color: var(--ground);
+  background: var(--muted);
+  border: 0;
+  border-radius: 6px;
+  font: 750 16px/1 var(--text);
+}
+.screen .symbol.new { border-style: dashed; color: var(--muted); }
 
 /* The before-press and after-press sentences while a client app is
    open: words in the muted ink, never a warning color. */
-.screen .warn { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.screen .warn { color: var(--muted); font-size: 13px; line-height: 1.25; }
 
 /* --- Details, drawers and commands ------------------------------------ */
 
-.screen summary { list-style: none; cursor: pointer; }
+.screen summary { display: inline-flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; }
 .screen summary::-webkit-details-marker { display: none; }
-.screen details:not(.add):not(.leftover) > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.screen details:not(.add):not(.leftover) > summary:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.screen details:not(.add):not(.leftover) > summary::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  margin: 0 3px 0 1px;
-  border: solid currentColor;
-  border-width: 1px 1px 0 0;
-  transform: rotate(45deg);
-}
-.screen details[open]:not(.add):not(.leftover) > summary::before { transform: rotate(135deg); }
+.screen summary:not(.button)::before { transition: transform 160ms ease-out; }
+.screen details[open] > summary:not(.button)::before { transform: rotate(90deg); }
 .screen .drawer {
-  margin: 5px 0;
-  padding: 10px 14px;
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font-size: 13px;
+  margin: 4px 0 10px;
+  padding: 12px 16px;
+  background: var(--raised);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
-.screen .drawer h3 { margin: 8px 0 2px; }
+.screen .drawer h3 { margin: 8px 0 3px; font-size: 14px; }
 .screen .drawer li, .screen .drawer p { color: var(--muted); }
+/* The skill versions, in the face the commands take. */
+.screen .versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 3px 12px;
+  font-family: var(--command);
+}
 
 .screen .copy-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 3px 0;
 }
+.screen .copy-line + .copy-line { border-top: 1px solid var(--line); }
+/* Spaced so the two dashes of an option don't read as one. */
+.screen .copy-line code { font: 15px/1.3 var(--command); letter-spacing: 0.05em; }
+
+/* A tick box, and the one that shows a screen's commands drawn as a
+   switch. */
 .screen .check {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  width: fit-content;
   min-height: 24px;
-  font-size: 13px;
-  color: var(--muted);
   cursor: pointer;
 }
-.screen .check:hover { color: var(--ink); }
-.screen .check input { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); }
+.screen .check input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  background: var(--sunken);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.screen .check input:checked { background: var(--ink); border-color: var(--ink); }
+.screen .check input:checked::before {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border: solid var(--ground);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+.screen .check:has(.show-commands) { color: var(--muted); font-size: 14px; }
+.screen .check:has(.show-commands):hover { color: var(--ink); }
+.screen .check input.show-commands {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 33px;
+  height: 19px;
+  padding: 3px;
+  border-radius: 14px;
+}
+.screen .check input.show-commands::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: var(--muted);
+  border: 0;
+  border-radius: 50%;
+  transform: none;
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.screen .check input.show-commands:checked::before { width: 11px; height: 11px; background: var(--ground); transform: translateX(14px); }
 
 /* Show commands: one box per screen. Ticked, every press's commands
    stand under it, in the order it runs them, each with Copy. */
@@ -414,73 +456,146 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
    Details. */
 .screen:has(.show-commands:checked:not(details:not([open]) *)) .commands { display: block; }
 .screen:has(.show-commands:checked:not(details:not([open]) *)) tr.commands { display: table-row; }
+.screen div.commands { padding: 4px 10px; background: var(--sunken); border-radius: 7px; }
+.screen .drawer div.commands { margin-top: 8px; }
 
 /* --- the result line -------------------------------------------------- */
 /* What a press did, at the top of the screen it was made on: a mark,
    the sentence, the after-press sentence when there is one, and the
    changed files behind Details. */
 
-.screen .result, .screen .notice, .screen .update-note {
-  margin: 0 0 8px;
-  padding: 6px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font-size: 14px;
+.screen .result, .screen .notice, .screen .status-band {
+  background: var(--bar);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
-.screen .result { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
-.screen .result .words { flex: 1 1 0; min-width: 0; }
-.screen .result details { margin-left: auto; }
-.screen .result:has(details[open]) details { flex-basis: 100%; }
-.screen .result .drawer ul { margin-top: 2px; }
-.screen .notice { color: var(--muted); }
-
-/* --- Projects --------------------------------------------------------- */
-
-.screen .page-head { position: relative; min-height: 36px; margin-bottom: 14px; }
-/* Add a project is a button at the end of the heading's line. Pressed,
-   it opens the folder field under the heading, across the sheet. */
-.screen .page-head .add > summary { position: absolute; top: 1px; right: 0; padding: 6px 14px; }
-.screen .add form { display: flex; align-items: stretch; gap: 8px; margin-top: 10px; }
-.screen .add input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 10px;
-  color: var(--ink);
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font: 13px/1.4 "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-.screen .add input::placeholder { color: var(--faint); opacity: 1; font-family: inherit; }
-.screen .add input:focus-visible { border-color: var(--accent); }
-
-.screen .update-note {
+.screen .result {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 5px 8px 5px 12px;
+  gap: 0 12px;
+  min-height: 37px;
+  padding: 2px 8px 2px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
 }
-.screen .update-note .commands { flex-basis: 100%; }
+.screen .result .words { flex: 1 1 0; min-width: 0; padding: 3px 0; }
+/* A warning's press stands beside it rather than under it. */
+.screen .result .words:has(form) { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 12px; }
+.screen .result .words:has(form) > p:first-child { grid-column: 1 / -1; }
+.screen .result .words button { min-height: 25px; padding: 2px 8px; font-size: 13px; }
+.screen .result details { margin-left: auto; }
+.screen .result:has(details[open]) { padding-block: 8px; }
+.screen .result:has(details[open]) details { flex-basis: 100%; }
+.screen .result .drawer ul { margin-top: 2px; }
+.screen .notice { padding: 9px 16px; color: var(--muted); font-size: 14px; }
+
+/* --- Projects --------------------------------------------------------- */
+
+.screen.projects { gap: 10px; }
+.screen .page-head {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 58px;
+  padding-top: 8px;
+}
+.screen summary.button { color: var(--ink); background: var(--button); box-shadow: inset 0 0 0 1px var(--rim), 0 1px 2px #100f0c33; padding: 4px 14px; font-size: 15px; }
+.screen summary.button:hover { background: var(--choice); }
+.screen summary.button.primary { color: var(--on-accent); background: var(--accent); }
+.screen summary.button.primary:hover { background: color-mix(in srgb, var(--accent) 92%, white); }
+/* Add a project is a button at the end of the heading's line. Pressed,
+   it opens the folder field on a panel under it. */
+.screen .add form { display: flex; align-items: stretch; gap: 8px; }
+.screen .page-head .add form {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  width: min(650px, 100%);
+  padding: 16px;
+  background: var(--raised);
+  border-radius: 12px;
+  box-shadow: 0 10px 36px #0004, 0 1px 5px #0002;
+}
+.screen .add input, .screen .names input {
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: var(--sunken);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  font: inherit;
+}
+.screen .add input { flex: 1; }
+.screen .add input::placeholder { color: var(--muted); opacity: 1; }
+
+/* One panel: the update line as its head, then a row per project. */
+.screen .surface, .screen .connections, .screen .removal-rows {
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.screen.projects .surface { flex: 1 0 auto; display: flex; flex-direction: column; }
+.screen .update-note {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 49px;
+  padding: 4px 16px;
+  background: var(--raised);
+  border-radius: 12px 12px 0 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+}
+.screen .update-note::before { width: 19px; height: 19px; margin: 0 7px; }
+.screen .update-note form { margin-left: auto; }
+.screen .update-note .commands { flex-basis: 100%; margin-bottom: 6px; }
 
 /* One row per project. The name is the control that opens it, and its
    hit area is stretched over the whole row; the row's own button sits
    above that. */
-.screen .roster { margin-bottom: 10px; border-top: 1px solid var(--line); }
+.screen .roster { flex: 1 0 auto; display: flex; flex-direction: column; }
 .screen .roster-row {
   position: relative;
+  flex: 1 0 auto;
   display: grid;
-  grid-template-columns: minmax(164px, 1.15fr) minmax(130px, 0.8fr) minmax(160px, 1.7fr) auto;
+  grid-template-columns: 32px 33% 20px minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
-  gap: 2px 12px;
-  min-height: 50px;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--line);
+  column-gap: 12px;
+  min-height: 46px;
+  padding: 2px 16px;
 }
-.screen .roster-row:not(.gone):not(.leftover-row):hover { background: var(--sunken); }
-.screen .roster-row:has(.row-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.screen .roster-row + .roster-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 18px auto 59px;
+  height: 1px;
+  background: var(--line);
+}
+/* A short list keeps its rows at one height rather than stretching
+   them down the window. */
+.screen.projects .surface:not(:has(.roster-row:nth-child(5))) { flex-grow: 0; }
+.screen.projects .surface:not(:has(.roster-row:nth-child(5))) .roster-row { min-height: 62px; }
+/* The mark stands beside two lines: the status's word, then the facts. */
+.screen .roster-row .state { display: contents; }
+.screen .roster-row > .folder { grid-area: 1 / 1 / span 2; }
+.screen .who { grid-area: 1 / 2 / span 2; }
+.screen .roster-row .symbol { grid-area: 1 / 3 / span 2; }
+.screen .roster-row .state > span:last-child { grid-area: 1 / 4; align-self: end; font-weight: 610; line-height: 1.25; }
+.screen .about { grid-area: 2 / 4; align-self: start; min-width: 0; color: var(--muted); font-size: 14px; line-height: 1.27; }
+.screen .about span, .screen .about .warn { display: block; }
+.screen .roster-row:not(.gone):not(.leftover-row):hover { background: var(--line); border-radius: 8px; }
+.screen .roster-row:not(.gone):not(.leftover-row):is(:hover, :has(.row-name:focus-visible)) .cover { transform: scaleY(0.84); }
+.screen .roster-row:not(.gone):not(.leftover-row):is(:hover, :has(.row-name:focus-visible)) .papers { transform: translateY(-3px); }
+.screen .roster-row:has(.row-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
 .screen .who { min-width: 0; }
 .screen .row-name, .screen button.row-name {
   display: block;
@@ -491,15 +606,15 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-size: 18px;
-  line-height: 1.25;
-  letter-spacing: -0.035em;
+  font-size: 16.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
   color: var(--ink);
-  background: transparent;
-  border: 0;
+  background: none;
   border-radius: 0;
+  box-shadow: none;
 }
-.screen button.row-name:hover { background: transparent; }
 .screen button.row-name:focus-visible { outline: none; }
 .screen button.row-name::after { content: ""; position: absolute; inset: 0; }
 .screen .roster-row .parent {
@@ -508,65 +623,71 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
+  line-height: 1.27;
 }
 .screen .roster-row.gone .row-name, .screen .roster-row.gone .state { color: var(--muted); }
-.screen .about { min-width: 0; font-size: 13px; color: var(--muted); }
-.screen .about span, .screen .about .warn { display: block; }
-/* Wide enough for the widest of the four buttons, Clean up, so the
-   column is one width on every row and the columns before it line up
-   down the list. */
-.screen .fix { position: relative; z-index: 1; justify-self: end; min-width: 6rem; display: flex; justify-content: flex-end; }
-.screen .roster-row .commands { grid-column: 1 / -1; position: relative; z-index: 1; }
+.screen .fix { grid-area: 1 / 5 / span 2; position: relative; z-index: 1; display: flex; justify-content: flex-end; }
+.screen .fix:empty { pointer-events: none; color: var(--muted); }
+.screen .fix button, .screen .update-note form button { min-width: 96px; min-height: 31px; }
+.screen .roster-row .commands { grid-column: 1 / -1; position: relative; z-index: 1; margin: 2px 0 6px; }
 
-.screen .empty { margin: 30px 0; }
-.screen .empty p { margin: 4px 0 14px; color: var(--muted); }
-.screen .empty .add > summary { padding: 6px 14px; }
+.screen .empty {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 0 48px;
+}
+.screen .empty .folder { width: 76px; height: 66px; margin-bottom: 10px; }
+.screen .empty h2 { font: 650 22px/1.3 var(--heading); letter-spacing: -0.025em; }
+.screen .empty p { color: var(--muted); }
+.screen .empty .add { margin-top: 10px; text-align: center; }
+.screen .empty .add[open] { width: min(650px, 100%); }
+.screen .empty .add form { margin-top: 14px; }
 
 /* Entries a client app still holds for a project that is gone: one
    line, which opens onto them. */
-.screen .leftover {
-  margin: 0 0 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font-size: 13px;
-}
+.screen .leftover { flex: none; color: var(--muted); font-size: 14px; }
 .screen .leftover > summary {
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 34px;
-  padding: 4px 12px;
+  min-height: 40px;
+  padding: 0 16px 0 17px;
+  font-weight: 450;
 }
-.screen .leftover .more { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.screen .leftover > summary::before { display: none; }
+.screen .leftover .state { gap: 12px; }
+.screen .leftover .more { display: inline-flex; align-items: center; gap: 8px; font-weight: 590; }
 .screen .leftover[open] .more { display: none; }
+.screen .leftover ul { padding: 2px 16px; background: var(--sunken); border-radius: 9px; }
 .screen .leftover li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding: 6px 8px 6px 12px;
-  border-top: 1px solid var(--hair);
-  color: var(--muted);
+  padding: 7px 0;
 }
+.screen .leftover li + li { border-top: 1px solid var(--line); }
 .screen .leftover li code { color: var(--ink); }
 .screen .leftover li > span { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
-.screen .leftover li .commands { flex-basis: 100%; }
 
 /* The last line of Projects, at the bottom of the window when the list
    is short: the version, the commands box, the activity log, and the
    way to remove RadialRig. The log's drawer opens upward, over the list,
    so opening it never makes the screen scroll. */
-.screen .foot {
+.screen .foot, .screen .project-foot, .screen .setup-actions {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 8px 16px;
+  min-height: 48px;
   margin-top: auto;
-  padding-top: 8px;
   border-top: 1px solid var(--line);
-  color: var(--faint);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 14px;
 }
 .screen .foot .build { margin-right: auto; }
 .screen .foot .log { position: relative; }
@@ -575,130 +696,212 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
   right: 0;
   bottom: 100%;
   z-index: 2;
-  min-width: min(26rem, 80vw);
-  margin: 0 0 4px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
+  width: max-content;
+  max-width: min(44rem, 80vw);
+  margin: 0 0 8px;
+  box-shadow: 0 10px 36px #0004, 0 1px 5px #0002;
 }
 .screen .foot .log code { color: var(--ink); }
 
 /* --- one project ------------------------------------------------------ */
 
-.screen button.back { align-self: flex-start; gap: 6px; margin: 0 0 2px -2px; }
+.screen button.back { align-self: flex-start; gap: 4px; }
 .screen .project-name {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 16px;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 44px;
+  padding-top: 6px;
 }
-.screen .project-name .path { color: var(--muted); }
-/* On Add a project the folder sits on a line of its own under the
-   heading, at every width. */
-.screen.setup .project-name { flex-direction: column; align-items: flex-start; gap: 2px; }
+.screen .project-name h1 { max-width: calc(100% - 43px); }
+.screen .project-name .path { margin: 5px 0 0 4px; }
 
 /* The status: the mark, the sentence, and its fix at the end. Nearly
    always one row; a second state that also holds takes a second. */
-.screen .status-band {
-  margin: 0 0 10px;
-  padding: 3px 8px 3px 11px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-}
-.screen .status-row { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 2px 0; }
-.screen .status-row .words { flex: 1; min-width: 0; font-size: 14px; }
-.screen .status-row ~ .status-row { border-top: 1px solid var(--hair); }
-.screen .status-band .commands { padding: 0 0 4px 28px; }
+.screen .status-band { flex: none; padding: 0 16px; }
+.screen .status-row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 2px 0; font-weight: 500; }
+.screen .status-row .words { flex: 1; min-width: 0; }
+.screen .status-row ~ .status-row { border-top: 1px solid var(--line); }
+.screen .status-band .commands { margin-bottom: 8px; }
 
 /* The skill grid: a row per skill with its description once, a column
-   per agent. A cell is a small switch that says On or Off, or Update;
-   a cell RadialRig won't touch says why and has no switch. */
-.screen .skill-grid { width: 100%; margin-bottom: 10px; border-collapse: collapse; }
+   per agent. A cell is a switch that says On or Off, or Update; a cell
+   RadialRig won't touch says why and has no switch. The table is a panel
+   of its own, and takes the height the screen has left. */
+.screen .skill-grid {
+  flex: 1 0 auto;
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
 .screen .skill-grid thead th {
-  padding: 0 7px 4px;
-  font-size: 13px;
-  font-weight: 500;
-  vertical-align: bottom;
+  height: 38px;
+  padding: 0 4px;
+  background: var(--raised);
   border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 610;
 }
-.screen .skill-grid tbody th, .screen .skill-grid td {
-  height: 36px;
-  padding: 2px 7px;
-  font-weight: 500;
-  border-bottom: 1px solid var(--hair);
-}
-.screen .skill-grid :is(th, td):first-child { padding-left: 0; text-align: left; }
-.screen .skill-grid :is(th, td):not(:first-child) { width: 140px; text-align: center; }
-.screen .skill-info { display: flex; align-items: baseline; gap: 12px; }
-.screen .skill-info strong { flex: none; width: 132px; overflow-wrap: anywhere; }
-.screen .skill-info small { color: var(--muted); font-size: 13px; }
-.screen .agent-head { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-.screen .agent-head button.link {
-  min-height: 18px;
-  font-size: 11px;
-  color: var(--faint);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.screen .agent-head button.link:hover { color: var(--ink); }
+.screen .skill-grid thead th:first-child { padding-left: 16px; border-radius: 12px 0 0 0; }
+.screen .skill-grid thead th:last-child { border-radius: 0 12px 0 0; }
+.screen .skill-grid tbody th, .screen .skill-grid td { height: 36px; padding: 1px 4px; }
+.screen .skill-grid tbody th { padding-left: 16px; }
+.screen .skill-grid tbody tr + tr > * { border-top: 1px solid var(--line); }
+.screen .skill-grid :is(th, td):first-child { text-align: left; font-weight: inherit; }
+.screen .skill-grid :is(th, td):not(:first-child) { text-align: center; }
+.screen .skill-grid th:nth-child(2) { width: 20%; }
+.screen .skill-grid th:nth-child(3) { width: 25%; }
+.screen .skill-grid tbody tr:not(.commands):has(button:is(:hover, :focus-visible)) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.screen .skill-info { display: flex; flex-direction: column; }
+.screen .skill-info strong { line-height: 1.15; overflow-wrap: anywhere; }
+.screen .skill-info small { color: var(--muted); font-size: 14px; line-height: 1.15; }
+.screen .agent-head { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 .screen .skill-grid form { display: inline-flex; }
-.screen button.cell { min-width: 72px; min-height: 26px; padding: 2px 10px; font-size: 12px; }
-.screen button.cell.on { color: var(--chip-ink); background: var(--chip); }
-.screen button.cell.off { color: var(--faint); background: transparent; }
-.screen button.cell.update { background: transparent; border-color: var(--muted); }
-.screen button.cell:hover { border-color: var(--faint); }
-.screen button.cell.update:hover { border-color: var(--ink); }
-.screen .cell-note {
-  display: inline-block;
-  max-width: 126px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.25;
-  color: var(--faint);
+/* The small buttons of the grid: Add all, Update, and Remove for a skill
+   RadialRig no longer ships. */
+.screen .agent-head button.link, .screen button.cell:not(.on):not(.off), .screen .face.update {
+  min-height: 25px;
+  padding: 2px 8px;
+  gap: 5px;
+  color: var(--ink);
+  background: var(--button);
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--rim), 0 1px 2px #100f0c33;
+  font-size: 13px;
+  font-weight: 590;
 }
-.screen .skill-grid tr.commands td { height: auto; padding: 2px 0 6px; text-align: left; }
-.screen .skill-grid td.none { color: var(--muted); }
+.screen .agent-head button.link:hover, .screen button.cell:not(.on):not(.off):hover { background: var(--choice); }
+/* The switch: a knob carrying the mark, at the left for Off and at the
+   right for On, and the word beside it. */
+.screen button:is(.on, .off), .screen .face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 76px;
+  min-height: 28px;
+  padding: 2px 6px 2px 13px;
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: 590;
+  line-height: 1.35;
+}
+.screen :is(button, .face).off { color: var(--muted); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--rim); }
+.screen :is(button, .face).on {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  padding: 2px 10px 2px 17px;
+  gap: 15px;
+  color: var(--ground);
+  background: color-mix(in srgb, var(--ink) 89%, var(--ground));
+  box-shadow: none;
+}
+.screen :is(button, .face):is(.on, .off) > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font: 600 13px/1 var(--glyph);
+}
+.screen :is(button, .face).off > span { color: var(--sunken); background: var(--muted); }
+.screen :is(button, .face).on > span { color: var(--ink); background: var(--ground); }
+.screen button:is(.on, .off):hover { box-shadow: inset 0 0 0 1px var(--edge), 0 1px 4px #15130d2b; }
+.screen .cell-note { display: inline-block; max-width: 160px; font-size: 13px; font-weight: 610; line-height: 1.15; }
+.screen .skill-grid tr.commands td { height: auto; padding: 2px 16px; background: var(--sunken); text-align: left; }
+.screen .skill-grid td.none { color: var(--muted); padding-left: 16px; }
 
-.screen h2.section { margin: 0 0 1px; }
-.screen .connection {
+/* Connections: the heading, and a row per client app, on one panel. */
+.screen .connections {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 18px;
+  padding: 0 16px;
+}
+.screen .connections > :not(h2) { grid-column: 2; }
+.screen .connection, .screen .offer .link {
   display: flex;
   align-items: center;
-  gap: 4px 14px;
-  min-height: 38px;
+  gap: 4px 18px;
+  min-height: 44px;
   padding: 3px 0;
-  border-bottom: 1px solid var(--line);
 }
-.screen .connection .state { color: var(--muted); font-size: 13px; }
+.screen .connection > strong, .screen .offer .link > strong {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 450;
+}
+.screen .connection .state, .screen .offer .link .state { margin-left: auto; color: var(--muted); font-size: 13px; }
+.screen .connection .state:has(~ .warn) { margin-left: 0; }
 .screen .connection .warn { flex: 1; min-width: 0; text-align: right; }
-.screen .connection form { margin-left: auto; }
-.screen .connection .warn + form { margin-left: 0; }
+.screen .connections .commands { margin-bottom: 8px; }
 
-.screen .project-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 12px;
-  padding-top: 6px;
-}
-.screen .project-foot .settings[open] { flex-basis: 100%; }
+.screen .project-foot { flex-wrap: wrap; justify-content: space-between; }
+.screen .project-foot .settings[open] { flex-basis: 100%; padding-top: 8px; }
 .screen .project-foot form { margin-left: auto; }
+.screen .project-foot ~ .commands { margin-bottom: 10px; }
+
+/* The way back stands in the masthead, after the product's name, where
+   the window is wide enough to hold it. It is still the screen's first
+   control. */
+@media (min-width: 46.01rem) {
+  .screen button.back { position: absolute; top: 7px; left: 278px; padding: 4px 8px; }
+  .screen button.back::before { content: ""; position: absolute; inset: 6px auto 6px -7px; width: 1px; background: var(--rim); }
+}
 
 /* --- narrow windows --------------------------------------------------- */
 
 @media (max-width: 46rem) {
-  .screen .roster-row { grid-template-columns: 1fr auto; }
-  .screen .roster-row .about { grid-column: 1; }
-  .screen .roster-row .fix { grid-column: 2; grid-row: 1 / span 2; }
-  .screen .skill-info { display: block; }
-  .screen .skill-info strong { width: auto; }
-  .screen .skill-info small { display: block; }
-  .screen .skill-grid :is(th, td):not(:first-child) { width: 92px; }
-  .screen .agent-head { flex-direction: column; gap: 0; }
-  .screen .cell-note { max-width: 84px; }
-  .screen .connection, .screen .foot, .screen .add form { flex-wrap: wrap; }
+  .screen .roster-row { grid-template-columns: 32px 20px minmax(0, 1fr) auto; padding-block: 6px; }
+  .screen .roster-row > .folder { grid-area: 1 / 1; }
+  .screen .who { grid-area: 1 / 2 / auto / span 2; }
+  .screen .roster-row .symbol { grid-area: 2 / 2 / span 2; }
+  .screen .roster-row .state > span:last-child { grid-area: 2 / 3; }
+  .screen .about { grid-area: 3 / 3; }
+  .screen .fix { grid-area: 1 / 4 / span 3; }
+  .screen .skill-grid th:nth-child(n + 2) { width: 104px; }
+  .screen .agent-head { flex-direction: column; gap: 2px; padding: 4px 0; white-space: normal; }
+  .screen .connection, .screen .foot, .screen .add form, .screen .offer .link { flex-wrap: wrap; }
   .screen .connection .warn { flex-basis: 100%; order: 3; text-align: left; }
+}
+
+@media (max-width: 34rem) {
+  .sheet > main { padding: 22px 14px 40px; }
+  .masthead { padding: 0 14px; }
+  h1 { font-size: 22px; }
+  .masthead .endorse, .masthead .version { font-size: 12px; }
+}
+
+/* A maximized window gives the screens more air, in rows of one height
+   rather than rows stretched down the window. */
+@media (min-height: 800px) {
+  .screen.projects .surface, .screen .skill-grid { flex-grow: 0; }
+  .screen .roster-row { min-height: 66px; }
+  .screen .skill-grid tbody th, .screen .skill-grid td { height: 58px; }
+  /* The press stays with what it is for. */
+  .screen .project-foot, .screen .setup-actions { margin-top: 0; }
+}
+@media (min-width: 1400px) and (min-height: 900px) {
+  .screen { gap: 18px; padding-top: 28px; }
+  .screen .roster-row { min-height: 78px; }
+  .screen .skill-grid tbody th, .screen .skill-grid td { height: 68px; }
+  .screen .skill-info { gap: 2px; }
+  .screen .skill-info strong, .screen .row-name, .screen button.row-name { font-size: 18px; }
+  .screen .skill-info small, .screen .about, .screen .parent { font-size: 15px; }
+  .screen .skill-grid thead th { height: 54px; }
+  .screen .foot, .screen .project-foot, .screen .setup-actions { min-height: 66px; }
 }
 
 /* ====================================================================
@@ -710,30 +913,14 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
    says so on a card.
    ==================================================================== */
 
-.screen.setup .intro { margin: 0 0 10px; color: var(--muted); }
+.screen.setup .intro { max-width: 96ch; color: var(--muted); line-height: 1.3; text-wrap: pretty; }
 
 /* A grid cell that is not a press: what the folder already has, or a
    tick box that reads Off until it is ticked. The face is the cell
    button's own box, so the two grids read as one. */
-.screen .face {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 72px;
-  min-height: 26px;
-  padding: 2px 10px;
-  font-size: 12px;
-  line-height: 1.2;
-  white-space: nowrap;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-}
-.screen .face.on { color: var(--chip-ink); background: var(--chip); }
-.screen .face.off { color: var(--faint); }
-.screen .face.update { border-color: var(--muted); }
+.screen .face.update { width: auto; }
 /* Already there: said, and nothing to press. */
-.screen .face.has { background: transparent; border-color: transparent; }
+.screen .face.has { color: var(--ink); background: none; }
 .screen .toggle { position: relative; display: inline-flex; cursor: pointer; }
 .screen .toggle input {
   position: absolute;
@@ -747,41 +934,38 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
 .screen .toggle .face { display: none; }
 .screen .toggle input:not(:checked) ~ .unticked,
 .screen .toggle input:checked ~ .ticked { display: inline-flex; }
-.screen .toggle:hover .face { border-color: var(--faint); }
+.screen .toggle:hover .face { box-shadow: inset 0 0 0 1px var(--edge), 0 1px 4px #15130d2b; }
 .screen .toggle:has(input:focus-visible) .face { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* The Connect box: the box and its name, the sentence under it, and the
    before-press sentence while the client app is open. Where the box
    can't be offered, one sentence stands in its place. */
-.screen .offer { margin: 0 0 10px; }
-.screen .offer .check { min-height: 26px; font-size: 15px; color: var(--ink); }
-.screen .offer .check input { width: 16px; height: 16px; }
-/* The Connect note keeps to a reading width. */
-.screen .offer .hint { margin-left: 24px; max-width: 62ch; color: var(--faint); font-size: 12.5px; line-height: 1.35; }
-.screen .offer .check ~ .warn { margin-left: 24px; }
+.screen .offer { flex: none; padding-left: 14px; }
+.screen .offer .check { gap: 12px; min-height: 20px; font-weight: 600; }
+.screen .offer .hint { margin-left: 30px; color: var(--muted); font-size: 14px; line-height: 1.27; }
+.screen .offer .check ~ .warn { margin-left: 30px; }
 .screen .offer .said { margin: 0; color: var(--muted); font-size: 14px; }
-/* A set-up project with every skill: the connection as a row with its
+/* A set-up project with every skill: the connection as a panel with its
    press at the end, as the project screen draws it, and the box's
-   sentences under the row. */
-.screen .offer .link { display: flex; align-items: center; gap: 4px 14px; min-height: 40px; }
-.screen .offer .link .state { color: var(--muted); font-size: 13px; }
-.screen .offer .link .primary { margin-left: auto; }
-.screen .offer.one-press .hint, .screen .offer.one-press .warn { margin-left: 0; }
+   sentences under it. */
+.screen .offer.one-press { padding-left: 0; }
+.screen .offer .link { padding: 3px 16px; margin-bottom: 6px; background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); }
+.screen .offer.one-press .hint, .screen .offer.one-press .warn { margin-left: 16px; }
 
-/* The press, Cancel, and Details at the end of the line. Opened,
-   Details takes the line under them. */
-.screen .setup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
+/* The last line: Details at its start, the press and Cancel at its end.
+   Opened, Details takes the line under them. */
+.screen .setup-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; min-height: 52px; }
+.screen .setup-actions .settings { order: -1; margin-right: auto; }
+.screen .setup-actions .settings[open] { order: 1; flex-basis: 100%; margin-right: 0; }
+.screen .setup-actions > button.link, .screen .action-zone button.link {
+  min-width: 94px;
+  padding: 4px 14px;
+  color: var(--ink);
+  background: var(--button);
+  box-shadow: inset 0 0 0 1px var(--rim), 0 1px 2px #100f0c33;
+  font-size: 15px;
 }
-.screen .setup-actions > .primary, .screen .action-zone .primary, .screen .offer .primary {
-  min-height: 34px;
-  padding: 6px 16px;
-}
-.screen .setup-actions .settings { margin-left: auto; }
-.screen .setup-actions .settings[open] { flex-basis: 100%; margin-left: 0; }
+.screen .setup-actions > button.link:hover, .screen .action-zone button.link:hover { background: var(--choice); }
 
 /* Details: the two names, the files, and the commands. */
 .screen .names {
@@ -791,65 +975,61 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
   gap: 8px 12px;
   margin: 8px 0 3px;
 }
-.screen .names label { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
-.screen .names input {
-  width: 17rem;
-  max-width: 100%;
-  padding: 5px 9px;
-  color: var(--ink);
-  background: var(--ground);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font: 13px/1.4 "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-.screen .names input:focus-visible { border-color: var(--accent); }
-.screen .drawer .hint { color: var(--faint); font-size: 12px; }
+.screen .names label { display: grid; gap: 3px; color: var(--muted); }
+.screen .names input { width: 17rem; max-width: 100%; }
+.screen .drawer .hint { color: var(--muted); font-size: 13px; }
 .screen .drawer .files { columns: 2 18rem; column-gap: 24px; }
 .screen .drawer .files li { break-inside: avoid; }
 
 /* A setup's answer from `radialrig setup`: the word that its server has
    stopped, under the result line. */
-.screen .closing { margin-top: 2px; color: var(--faint); font-size: 13px; }
+.screen .closing { color: var(--muted); font-size: 14px; }
+.screen.setup > .closing { padding-bottom: 12px; }
 
 /* --- a setup that can't start, or stopped ------------------------------ */
 /* One card in the middle of the window: the status, the heading, the
-   folder, one sentence, and the next step under a rule. */
-.sheet:has(.screen.stopped) { min-height: 100vh; }
-.screen .stage { flex: 1 0 auto; display: grid; place-items: center; padding: 14px 0 34px; }
+   folder, one sentence, and the next step on a bar of its own. */
+.screen .stage { flex: 1 0 auto; display: grid; place-items: center; padding: 14px 0 32px; }
 .screen .card {
-  width: min(100%, 38rem);
-  padding: 26px 30px;
+  width: min(100%, 658px);
+  padding: 30px;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  box-shadow: var(--shadow);
+  border-radius: 16px;
+  box-shadow: var(--shadow-deep);
 }
-.screen .card > * + * { margin-top: 12px; }
-.screen .card h1 { font-size: 28px; }
-.screen .card h1 + .path { margin-top: 6px; color: var(--muted); }
+.screen .card > * + *, .screen .card .remove-all > * + *, .screen .card .keep-only > * + * { margin-top: 14px; }
+.screen .card h1 + .path { margin-top: 4px; }
 /* A path wraps after a separator, never inside a folder's name, unless
    the name alone is wider than the card. */
 .screen .card .path .seg { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
-.screen .card > p { color: var(--muted); }
-.screen .card .stopped-row { color: var(--muted); }
-.screen .card .closing { margin-top: 12px; }
+.screen .card > p:not(.path), .screen .card .remove-all > p, .screen .card .keep-only > p { color: var(--muted); font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+.screen .card .warn, .screen .card .remove-all > .warn { font-size: 14px; line-height: 1.35; }
+.screen .card .stopped-row, .screen .card .closing { color: var(--muted); font-size: 15px; }
+.screen .card details > summary { margin-left: -8px; }
+.screen .card .drawer { margin: 4px 0 0; background: var(--sunken); border-radius: 9px; box-shadow: none; }
+.screen .card .drawer .check { margin-top: 8px; }
 .screen .action-zone {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 22px -30px -30px;
+  padding: 18px 30px;
+  background: var(--bar);
+  border-radius: 0 0 16px 16px;
 }
+/* A word about the server follows the press: the bar is not the card's
+   last line then. */
+.screen .action-zone:not(:last-child) { margin-bottom: 0; border-radius: 0; }
+.screen .action-zone button { min-width: 100px; min-height: 35px; }
 /* The folder field of a folder that wasn't found: the field takes the
    line, with its buttons after it. */
 .screen .action-zone .add { flex: 1 1 100%; }
-.screen .action-zone .add form { margin-top: 0; }
 
 @media (max-width: 46rem) {
-  .screen .offer .link { flex-wrap: wrap; }
   .screen .card { padding: 20px 18px; }
+  .screen .action-zone { margin: 18px -18px -20px; padding: 14px 18px; }
 }
 
 /* ====================================================================
@@ -861,99 +1041,94 @@ button.ghost:hover, button.copy:hover { color: var(--ink); border-color: var(--a
    entries are a row of Projects.
    ==================================================================== */
 
-.sheet:has(.screen.confirm) { min-height: 100vh; }
+.screen.confirm .card::before { display: block; width: 34px; height: 34px; margin-bottom: 14px; color: var(--muted); }
 
 /* Only the rows that need attention: a file, and why it is left. */
-.screen .attention { border-top: 1px solid var(--line); }
+.screen .attention { padding: 0 14px; background: var(--sunken); border-radius: 9px; }
 .screen .attention li {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 14px;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
   padding: 7px 0;
-  border-bottom: 1px solid var(--line);
 }
-.screen .attention li span { color: var(--muted); font-size: 13px; text-align: right; }
-.screen .card .check.keep { color: var(--ink); font-size: 14px; }
+.screen .attention li + li { border-top: 1px solid var(--line); }
+.screen .attention li span { margin-left: auto; color: var(--muted); font-size: 14px; text-align: right; }
 
 /* The keep box swaps the removal's sentence, rows, commands and press
    for the unmount alone's. With no script, the stylesheet reads the box. */
 .screen .keep-only { display: none; }
 .screen .card:has(#keep:checked) .keep-only { display: block; }
 .screen .card:has(#keep:checked) .remove-all { display: none; }
-.screen .card .remove-all > * + *, .screen .card .keep-only > * + * { margin-top: 12px; }
-.screen .card .remove-all > p, .screen .card .keep-only > p { color: var(--muted); }
 
-/* A gone folder's row has no screen to open, so its name is words. */
-.screen .leftover-row .row-name { color: var(--ink); }
-
-/* Remove RadialRig: numbered steps down a rule, each row of step 1 a
-   project and its Remove, step 2's commands in one block with one Copy. */
-.screen.removal h1 { margin-bottom: 8px; }
-.screen .numbered { margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.screen .numbered > li { position: relative; counter-increment: step; padding: 0 0 10px 38px; }
-.screen .numbered > li::before {
-  content: counter(step);
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 24px;
-  height: 24px;
+/* Remove RadialRig: numbered steps, the projects on a panel at the left
+   and the rest beside it. Step 2's commands are one block with one
+   Copy. */
+.screen.removal h1 { padding-top: 8px; min-height: 44px; }
+.screen .numbered {
   display: grid;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  font-size: 13px;
+  grid-template-columns: 36% minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 22px 30px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
 }
-.screen .numbered > li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  left: 12px;
-  top: 30px;
-  bottom: 6px;
-  width: 1px;
-  background: var(--line);
-}
-.screen .numbered h2 { margin-bottom: 3px; }
-.screen .numbered p { margin: 0 0 5px; color: var(--muted); font-size: 13px; }
-/* Step 1: a short row per project, in as many columns as fit, so a
-   handful of projects keeps the steps in one window. */
-.screen .removal-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  column-gap: 24px;
+.screen .numbered > li { counter-increment: step; }
+.screen .numbered > li:first-child { grid-row: 1 / span 2; }
+.screen .numbered h2::before { content: counter(step) ". "; }
+.screen .numbered p { margin-top: 10px; color: var(--muted); line-height: 1.5; }
+/* A long list scrolls inside its panel, so the steps and What stays
+   afterward keep their places. The 250 pixels are what stands around it,
+   a result line included; the roomier layout of a large window needs
+   290. */
+.screen .removal-rows { margin-top: 12px; max-height: max(370px, calc(100vh - 250px)); overflow-y: auto; }
+@media (min-width: 1400px) and (min-height: 900px) {
+  .screen .removal-rows { max-height: calc(100vh - 290px); }
 }
 .screen .removal-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  min-height: 32px;
-  border-bottom: 1px solid var(--hair);
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px;
 }
+.screen .removal-row + .removal-row { border-top: 1px solid var(--line); }
+.screen .removal-row .folder { width: 23px; height: 20px; }
 .screen .removal-row .name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-weight: 650;
 }
-.screen .removal-row button { flex: none; min-height: 25px; padding: 2px 10px; font-size: 12px; }
-.screen .removal-row .facts { text-align: right; }
+/* A row that says why it has no press keeps its whole name: a sentence
+   too long to stand beside it takes the lines under it. */
+.screen .removal-row:has(.facts) { flex-wrap: wrap; }
+.screen .removal-row:has(.facts) .name { flex: 1 1 auto; max-width: calc(100% - 31px); }
+.screen .removal-row .facts { padding-left: 31px; }
 .screen .facts { color: var(--muted); font-size: 13px; }
 .screen .command-block {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--sunken);
+  border-radius: 10px;
 }
 .screen .command-block pre {
   margin: 0;
-  font: 12px/1.4 "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  font: 12px/1.4 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.screen .stays { margin-top: 2px; }
+.screen .stays { margin-top: auto; padding-bottom: 10px; }
+
+@media (max-width: 46rem) {
+  .screen .numbered { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .screen .numbered > li:first-child { grid-row: auto; }
+}

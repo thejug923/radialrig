@@ -24,8 +24,8 @@ never raises and never reports, so a roster failure cannot change a
 verb's exit code or its report. `record_seen` is public for that reason:
 the command line and the manage page both call it.
 
-The dependency runs one way: this module imports `mount`, `connect` and
-`skills`, and none of the three imports it as it loads. One function of
+The dependency runs one way: this module imports `mount`, `adopt`,
+`connect` and `skills`, and none of the four imports it as it loads. One function of
 `mount`'s asks this module for the list when it runs (`mounted_below`). `report` does not import it
 either — a row this module builds travels to `report` as a
 `mount.Disposition`, and the resolver travels with it.
@@ -41,6 +41,7 @@ import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from radialrig import adopt as ad
 from radialrig import connect as cn
 from radialrig import mount as mnt
 from radialrig import report
@@ -323,6 +324,14 @@ class ProjectState:
     # projects it lists and reads it off this one state, so its listing
     # row and its project page agree with each other.
     behind: bool = False
+    # Whether the folder holds RadialRig's files without the mount record,
+    # as a clone of a project that keeps the record out of git does, or a
+    # project whose record was deleted (`adopt.unrecorded`).
+    unrecorded: bool = False
+    # The client a connect record made on another computer names, "" where
+    # there is none. `connected` reads "no" beside it, since nothing here
+    # is connected; this is what lets a removal take the record out.
+    elsewhere: str = ""
 
 
 def _named_copies(body: dict) -> list[str] | None:
@@ -347,9 +356,10 @@ def _named_copies(body: dict) -> list[str] | None:
     return named
 
 
-def _connection(root: Path) -> tuple[str, str]:
-    """Two answers off one read of the connect record: the `connected`
-    facet, and the client name the record claims.
+def _connection(root: Path, *, env=None) -> tuple[str, str, str]:
+    """Three answers off one read of the connect record: the `connected`
+    facet, the client name the record claims, and the client a record
+    made on another computer names.
 
     The first is the client this project is registered with, "no", or
     "mismatch". Only the everything-agrees case answers a client name.
@@ -364,38 +374,46 @@ def _connection(root: Path) -> tuple[str, str]:
     this build's table carries, and "" otherwise — filled on the same
     read, before the checks that can turn the first answer into a
     mismatch, so a mismatch still knows whose settings it is about. The
-    record is parsed once for both.
+    record is parsed once for all three.
+
+    A record another computer made came here with the project and says
+    nothing about this computer, so it reads "no" and claims no client;
+    the third answer alone names its client. The paths it names are never
+    read.
     """
     body = cn.read_json(root / cn.CONNECT_REL)
     if body is cn.ABSENT:
-        return CONNECTED_NO, ""
+        return CONNECTED_NO, "", ""
     if not isinstance(body, dict):
-        return CONNECTED_MISMATCH, ""
+        return CONNECTED_MISMATCH, "", ""
     name = body.get("client")
     client = cn.CLIENTS.get(name) if isinstance(name, str) else None
     if client is None:
-        return CONNECTED_MISMATCH, ""
+        return CONNECTED_MISMATCH, "", ""
+    if cn.made_elsewhere(body, env=env):
+        return CONNECTED_NO, "", client.name
+    lost = (CONNECTED_MISMATCH, client.name, "")
     key = body.get("key")
     entry = body.get("entry")
     if not isinstance(key, str) or not isinstance(entry, dict):
-        return CONNECTED_MISMATCH, client.name
+        return lost
     # Every entry the record claims, both servers on a record written
     # since the write server was registered and the read server alone on
     # an older one.
     entries = cn._recorded_entries(body)
     named = _named_copies(body)
     if not named or not entries:
-        return CONNECTED_MISMATCH, client.name
+        return lost
     for shown in named:
         loaded = cn.read_json(Path(shown))
         if not isinstance(loaded, dict):
-            return CONNECTED_MISMATCH, client.name
+            return lost
         servers = loaded.get(client.container)
         if not isinstance(servers, dict):
-            return CONNECTED_MISMATCH, client.name
+            return lost
         if any(servers.get(k) != v for k, v in entries.items()):
-            return CONNECTED_MISMATCH, client.name
-    return client.name, client.name
+            return lost
+    return client.name, client.name, ""
 
 
 def _installed(root: Path, entry: dict) -> bool:
@@ -470,7 +488,7 @@ def verify(root: Path, *, env=None) -> ProjectState:
         mounted = mnt.is_mounted(target)
     except OSError:
         mounted = False
-    connected, claimed = _connection(target)
+    connected, claimed, elsewhere = _connection(target, env=env)
     agents = _skills(target)
     return ProjectState(
         root=str(target),
@@ -480,6 +498,8 @@ def verify(root: Path, *, env=None) -> ProjectState:
         skills=tuple(sorted({name for _, names in agents for name in names})),
         claimed=claimed,
         agents=agents,
+        unrecorded=exists and not mounted and ad.unrecorded(target) is not None,
+        elsewhere=elsewhere,
     )
 
 
@@ -620,6 +640,13 @@ MISMATCH_CLAUSE = (
     "{label}'s settings no longer carry the entry this project's record claims"
 )
 
+# A folder that holds RadialRig's files without the mount record, on the
+# command line's row. One clause for a clone that came without the record
+# and for a record deleted here, since nothing on disk tells the two apart.
+UNRECORDED_CLAUSE = (
+    'its mount record is missing ("radialrig adopt" on this path writes a new one)'
+)
+
 # The same state where the record names no client this build knows — a
 # name outside the table, a record of the wrong shape, a file that will
 # not parse. There is no label to fill, so the sentence names the record
@@ -664,6 +691,8 @@ class ProjectFacts:
     """
 
     mounted: bool
+    # Whether the folder holds RadialRig's files and no mount record.
+    unrecorded: bool
     # The mismatch sentence, filled, where the record and the client
     # disagree; empty where they do not.
     mismatch: str
@@ -692,6 +721,7 @@ def project_facts(state: ProjectState) -> ProjectFacts:
             (sk.HARNESSES[name].label, names) for name, names in state.agents)
     return ProjectFacts(
         mounted=state.mounted,
+        unrecorded=state.unrecorded,
         mismatch=(mismatch_clause(state)
                   if state.connected == CONNECTED_MISMATCH else ""),
         client=cn.CLIENTS.get(state.connected),
@@ -733,7 +763,8 @@ def _facts(state: ProjectState, trust=None) -> str:
     else:
         connected = f"registered with {said.client.label}"
     facets = [
-        "mounted" if said.mounted else "not mounted",
+        "mounted" if said.mounted
+        else UNRECORDED_CLAUSE if said.unrecorded else "not mounted",
         connected,
         "; ".join(_skills_facet(label, names) for label, names in said.skills),
     ]

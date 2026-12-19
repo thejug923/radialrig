@@ -399,7 +399,7 @@ def test_two_threads_writing_at_once_leave_a_readable_roster(profile, tmp_path):
 
 def test_verify_the_connected_matrix(tmp_path, command):
     project, mapping = connected_project(tmp_path, "agreed")
-    assert ro.verify(project).connected == CLIENT
+    assert ro.verify(project, env=mapping).connected == CLIENT
 
     bare = _make_project(tmp_path / "bare")
     assert ro.verify(bare).connected == ro.CONNECTED_NO
@@ -411,37 +411,37 @@ def test_verify_the_connected_matrix(tmp_path, command):
 
     body = record_of(project)
     rewrite_record(project, {**body, "client": "no-such-client"})
-    assert ro.verify(project).connected == ro.CONNECTED_MISMATCH
+    assert ro.verify(project, env=mapping).connected == ro.CONNECTED_MISMATCH
 
     rewrite_record(project, {**body, "copies": []})
-    assert ro.verify(project).connected == ro.CONNECTED_MISMATCH
+    assert ro.verify(project, env=mapping).connected == ro.CONNECTED_MISMATCH
 
     rewrite_record(project, {**body, "key": 7})
-    assert ro.verify(project).connected == ro.CONNECTED_MISMATCH
+    assert ro.verify(project, env=mapping).connected == ro.CONNECTED_MISMATCH
 
     rewrite_record(project, body)
-    assert ro.verify(project).connected == CLIENT
+    assert ro.verify(project, env=mapping).connected == CLIENT
 
     config = roaming_config(mapping)
     settings = json.loads(config.read_text(encoding="utf-8"))
     kept = dict(settings["mcpServers"])
     del settings["mcpServers"][body["key"]]
     config.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-    assert ro.verify(project).connected == ro.CONNECTED_MISMATCH
+    assert ro.verify(project, env=mapping).connected == ro.CONNECTED_MISMATCH
 
     settings["mcpServers"] = dict(kept)
     settings["mcpServers"][body["key"]]["args"] = ["--changed"]
     config.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-    assert ro.verify(project).connected == ro.CONNECTED_MISMATCH
+    assert ro.verify(project, env=mapping).connected == ro.CONNECTED_MISMATCH
 
     pair, both = connected_project(tmp_path, "two-copies", store=True)
     assert len(record_of(pair)["copies"]) == 2
-    assert ro.verify(pair).connected == CLIENT
+    assert ro.verify(pair, env=both).connected == CLIENT
     hidden = store_config(both)
     settings = json.loads(hidden.read_text(encoding="utf-8"))
     del settings["mcpServers"][record_of(pair)["key"]]
     hidden.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-    assert ro.verify(pair).connected == ro.CONNECTED_MISMATCH
+    assert ro.verify(pair, env=both).connected == ro.CONNECTED_MISMATCH
 
 
 def test_a_copy_appearing_after_the_connect_does_not_flip_the_verdict(
@@ -454,7 +454,7 @@ def test_a_copy_appearing_after_the_connect_does_not_flip_the_verdict(
     store_config(later).write_bytes(CONFIG_HOSTS["no-servers"])
     assert len(cn.detect(cn.CLIENTS[CLIENT], env=later)) == 2
 
-    assert ro.verify(project).connected == CLIENT
+    assert ro.verify(project, env=later).connected == CLIENT
 
 
 def test_a_malformed_copies_list_reads_as_mismatch(tmp_path, command):
@@ -464,9 +464,9 @@ def test_a_malformed_copies_list_reads_as_mismatch(tmp_path, command):
     the record go on answering a client's name off a claim this listing
     never read.
     """
-    project, _ = connected_project(tmp_path, "damaged")
+    project, mapping = connected_project(tmp_path, "damaged")
     body = record_of(project)
-    assert ro.verify(project).connected == CLIENT
+    assert ro.verify(project, env=mapping).connected == CLIENT
 
     for copies in (
         "not a list at all",
@@ -477,10 +477,10 @@ def test_a_malformed_copies_list_reads_as_mismatch(tmp_path, command):
         [*body["copies"], None],
     ):
         rewrite_record(project, {**body, "copies": copies})
-        assert ro.verify(project).connected == ro.CONNECTED_MISMATCH, copies
+        assert ro.verify(project, env=mapping).connected == ro.CONNECTED_MISMATCH, copies
 
     rewrite_record(project, body)
-    assert ro.verify(project).connected == CLIENT
+    assert ro.verify(project, env=mapping).connected == CLIENT
 
 
 def test_verify_mounted_and_skills(tmp_path, project):
@@ -674,8 +674,8 @@ def test_one_key_is_decided_over_every_copy_that_carries_it(tmp_path):
 # --- the rows and their wordings --------------------------------------
 
 def test_report_rows_carry_the_pinned_wordings(tmp_path, command):
-    project, _ = connected_project(tmp_path, "listed")
-    listed = ro.verify(project)
+    project, mapping = connected_project(tmp_path, "listed")
+    listed = ro.verify(project, env=mapping)
     row = ro.report_rows((listed,), ())[0]
     assert (row.path, row.verb, row.code) == (
         str(project), mnt.CURRENT, ro.ROSTER_LISTED)

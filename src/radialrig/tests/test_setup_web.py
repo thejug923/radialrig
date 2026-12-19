@@ -757,7 +757,7 @@ def test_an_already_mounted_project_is_reported_and_left_alone(
     body = main_of(page)
     # The folder's own name is the heading, its path beside it, and one
     # sentence says there is nothing left to add from here.
-    assert (f'<div class="project-name"><h1>{root.name}</h1>'
+    assert (f'<div class="project-name">{setup_web.FOLDER_MARK}<h1>{root.name}</h1>'
             f'<span class="path">{html.escape(str(root), quote=False)}</span></div>') in body
     assert setup_web.ALREADY_COMPLETE in text_of(page)
     assert "<form" not in body
@@ -1488,14 +1488,20 @@ def test_the_command_dispatches_setup(monkeypatch, tmp_path):
 # module (PLAN-0023 phase 1).
 
 
-def test_the_vendored_font_survives_a_checkout():
+def test_the_vendored_fonts_survive_a_checkout():
     web = packaged_web()
-    blob = (web / setup_web.FONT_FILE).read_bytes()
-    assert blob[:4] == b"wOF2", "the vendored font is not a woff2"
-    digest = hashlib.sha256(blob).hexdigest()
     source = (web / "fonts" / "SOURCE.txt").read_text(encoding="utf-8")
-    assert digest in source, "the recorded sha256 is not this file's"
-    assert "space-grotesk" in source
+    for family, rel in setup_web.FONTS:
+        blob = (web / rel).read_bytes()
+        assert blob[:4] == b"wOF2", f"{rel} is not a woff2"
+        assert hashlib.sha256(blob).hexdigest() in source, f"{rel}: the recorded sha256"
+        # Each face ships beside its own license.
+        license = web / "fonts" / f"OFL-{Path(rel).stem}.txt"
+        assert "SIL OPEN FONT LICENSE Version 1.1" in license.read_text(encoding="utf-8"), rel
+    # And the folder holds those faces, their licenses and the note alone.
+    assert {p.name for p in (web / "fonts").iterdir()} == {"SOURCE.txt"} | {
+        name for _, rel in setup_web.FONTS
+        for name in (Path(rel).name, f"OFL-{Path(rel).stem}.txt")}
 
     attributes = resolve_root() / ".gitattributes"
     if not attributes.is_file():
@@ -1514,8 +1520,8 @@ def test_the_page_carries_both_marks_and_the_light_alternate(tmp_path, walk):
         mark = mark.replace("\r\n", "\n").strip()
         assert mark in page, f"{name} is not inlined verbatim"
     assert "prefers-color-scheme: light" in page
-    assert "#a95d00" in page.lower(), "the light-context amber anchor is missing"
-    assert "#f0a32d" in page.lower(), "the primary action's amber is missing"
+    assert "#00685e" in page.lower(), "the light alternate's accent is missing"
+    assert "#90d8c8" in page.lower(), "the accent is missing"
 
 
 def test_every_state_leads_with_a_heading(tmp_path, walk, fixed_day):
@@ -1556,19 +1562,15 @@ def test_the_command_block_carries_its_panel_in_every_state(tmp_path, walk):
     assert re.search(r"^\.screen \.copy-line \{", css, re.M), "no rule for a copy line"
 
 
-def test_the_light_alternate_keeps_its_ink_off_the_amber_anchor(tmp_path, walk):
-    """Rig Black on Amber 700 is 3.76:1, under AA at chip size; Rig White
-    on it is 4.65:1. The dark alternate's anchor is light enough to keep
-    the black ink, so only the light block swaps.
-
-    The chip no longer sits on the anchor — the accepted wireframe
-    outlines it and spends the screen's one amber on the press — so the
-    element the ink pairs with is the press's hover fill.
+def test_the_light_alternate_keeps_its_ink_off_the_accent(tmp_path, walk):
+    """The light alternate's ink on its teal is 2.24:1, far under AA; its
+    paper on it is 6.62:1. The dark treatment's sea-glass takes a dark ink
+    of its own, 8.78:1. The press and its hover fill both use the pair.
     """
     css = (packaged_web() / "page.css").read_text(encoding="utf-8")
     dark, light = css.split("prefers-color-scheme: light", 1)
-    assert "--on-accent: #111318" in dark
-    assert "--on-accent: #f7f8fc" in light
+    assert "--on-accent: #112f29" in dark
+    assert "--on-accent: #fffefa" in light
     assert re.search(
         r"button\.primary:hover \{[^}]*color: var\(--on-accent\);", css)
     # The endorsed first mention reflows on a narrow viewport; it is part
@@ -1586,20 +1588,20 @@ def test_one_amber_carries_meaning_on_the_review_screen(
     tmp_path, walk, fixed_day, client_here,
 ):
     """The press that writes, and nothing else, so the review screen has
-    one amber element carrying meaning. The focus ring is the accent's
+    one accent element carrying meaning. The focus ring is the accent's
     one other appearance, and it says nothing until a reader has moved
     to a control.
     """
     css = (packaged_web() / "page.css").read_text(
         encoding="utf-8").replace("\r\n", "\n")
-    assert "button.primary { background: var(--accent-strong);" in css
+    assert "button.primary { background: var(--accent);" in css
 
     run = walk(_host(tmp_path / "host"), scope=SCOPE)
     review = run.page()
     # Nothing on the page paints itself, so the stylesheet is the only
-    # place the amber can arrive from.
+    # place the accent can arrive from.
     assert "style=" not in visible(review)
-    for hue in ("#f8bd5c", "#f0a32d", "#a95d00"):
+    for hue in ("#90d8c8", "#00685e"):
         assert hue not in visible(review).lower()
     assert review.count(
         '<button class="primary" type="submit" name="action" value="mount">') == 1
@@ -1664,7 +1666,12 @@ def test_the_page_reads_its_bytes_from_package_data():
     assert "/*" not in kit["css"] and "*/" not in kit["css"]
     assert "\n\n" not in kit["css"]
     assert kit["js"].startswith("/* The script the setup and manage pages share.")
-    assert kit["font"] == (web / setup_web.FONT_FILE).read_bytes()
+    assert kit["fonts"] == [
+        (family, (web / rel).read_bytes()) for family, rel in setup_web.FONTS]
+    # Each face reaches the page, and the stylesheet asks for it by name.
+    for family, _ in setup_web.FONTS:
+        assert f'@font-face{{font-family:"{family}"' in setup_web.font_faces(kit["fonts"])
+        assert f'"{family}"' in kit["css"]
     assert len(kit["icons"]) == len(setup_web.FAVICONS)
     assert kit["apple"].startswith("data:image/png;base64,")
 
@@ -2321,8 +2328,8 @@ def test_the_page_and_the_command_line_report_the_same_connect_rows(
 
     plan = cn.connect_plan(root, scope=SCOPE)
     for d in plan.dispositions:
-        if d.path == cn.CONNECT_REL:
-            assert (cn.CONNECT_REL, "", True) in files_listed(review)
+        if d.path in cn.KIT_FILES:
+            assert (d.path, "", True) in files_listed(review)
         else:
             assert f"<li><code>{html.escape(str(Path(d.path)), quote=False)}</code></li>" \
                 in review, d.path
@@ -2339,7 +2346,7 @@ def test_the_page_and_the_command_line_report_the_same_connect_rows(
     mnt.mount(twin, scope=SCOPE, owner=mnt.DEFAULT_OWNER)
     theirs = cn.connect(twin, scope=SCOPE, env={"APPDATA": str(other)})
     connected = [(path, tag) for path, tag in changed_of(mounted)
-                 if path == cn.CONNECT_REL or path.endswith("claude_desktop_config.json")]
+                 if path in cn.KIT_FILES or path.endswith("claude_desktop_config.json")]
     assert [tag for _, tag in connected] == [
         setup_web.TAGS[d.verb] for d in theirs.dispositions if d.verb in setup_web.TAGS]
 
@@ -3102,14 +3109,15 @@ def test_the_stopped_card_sets_the_file_as_code_and_breaks_its_path_after_separa
             "overflow-wrap: anywhere; }") in css
 
 
-def test_add_a_project_sets_its_folder_under_the_heading_and_its_note_to_a_reading_width():
-    """PLAN-0027 phase 5, C1 and C4: mockup 04-add-project puts the folder
-    on a line of its own under the heading, and holds the Connect note to
-    a reading width."""
+def test_a_heading_sets_its_folder_beside_the_name_and_lets_a_long_one_wrap():
+    """PLAN-0037: the Warm desktop look puts the folder's path beside the
+    heading on both pages. A path too long for the line takes the next one
+    whole, since a cut path can't say which folder it is."""
     css = (packaged_web() / "page.css").read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert (".screen.setup .project-name { flex-direction: column; "
-            "align-items: flex-start; gap: 2px; }") in css
-    assert ".screen .offer .hint { margin-left: 24px; max-width: 62ch;" in css
+    heading = css.split(".screen .project-name {", 1)[1].split("}", 1)[0]
+    assert "flex-wrap: wrap;" in heading
+    assert re.search(r"^\.screen \.path, \.screen \.parent \{[^}]*overflow-wrap: anywhere;",
+                     css, re.M)
 
 
 def test_a_mcp_json_laid_out_wrong_gets_a_true_reason_in_details(tmp_path, walk):

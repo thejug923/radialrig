@@ -35,10 +35,7 @@
   "progress_probe": "Checking the tools already on this computer.",
   "progress_download": "Downloading the tools RadialRig needs.",
   "progress_verify": "Checking the download.",
-  "progress_extract": {
-    "windows": "Putting the tools in your user folder.",
-    "linux": "Putting the tools in your user folder."
-  },
+  "progress_extract": "Putting the tools in your user folder.",
   "progress_path": {
     "windows": "Adding the programs folder to your user Path.",
     "linux": "Checking whether the programs folder is on your PATH."
