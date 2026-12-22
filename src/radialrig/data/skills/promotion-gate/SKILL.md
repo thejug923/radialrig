@@ -3,7 +3,7 @@ name: promotion-gate
 description: Use when setting up a git repo, choosing a branching strategy, or about to push to master or main. A trunk push is a promotion. It ships via a pull request the user merges, or a marked push where no host exists - verified and approved each time.
 radialrig:
   id: promotion-gate
-  version: 3.1.0
+  version: 3.2.0
 ---
 
 ## First, the rules that bind
@@ -78,8 +78,12 @@ the trunk, and that is the whole gate:
 - You open the request and attach the evidence: test output, validator output, what
   was exercised and what was observed.
 - The host runs its automatic checks on the request itself.
-- A fresh-context reader reads the diff and reports. The user reads the summary and
-  the evidence and presses Merge. You never merge it, and never approve it by proxy.
+- A fresh-context reader reads the diff and reports. Skip this read when the change
+  touches no code, settings or rule, when a tool made it and the tool's own check
+  passed, or when an agent has already read the same lines. The request says which
+  one applies.
+- The user reads the summary and the evidence and presses Merge. You never merge it,
+  and never approve it by proxy.
 - Host branch protection makes the request the only door - see below.
 
 The merge is the approval, per-promotion by construction: nothing persists that

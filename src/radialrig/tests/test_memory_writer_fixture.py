@@ -33,9 +33,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 # Shapes the fixture may not carry. Each is named for the failure report.
-# The owner's handles and this machine's memory key are swept by a module
-# that stays in the private workshop, since spelling them here would
-# publish them (PLAN-0023 phase 1, prescription 3).
 FORBIDDEN: dict[str, re.Pattern[str]] = {
     "drive path": re.compile(r"\b[A-Za-z]:[\\/]"),
     "home path": re.compile(r"/(?:Users|home)/"),
@@ -193,15 +190,15 @@ def test_the_grader_never_sees_the_harness_s_own_stamps(tmp_path: Path):
     before.mkdir()
     (before / "a.md").write_text("---\nname: a\nmetadata:\n  modified: 2026-01-01T00:00:00Z\n---\nbody\n", encoding="utf-8")
     after.mkdir()
-    (after / "a.md").write_text("---\nname: a\nmetadata:\n  modified: 2026-09-28T23:46:58.592Z\n---\nbody\n", encoding="utf-8")
+    (after / "a.md").write_text("---\nname: a\nmetadata:\n  modified: 2026-01-02T00:00:00.000Z\n---\nbody\n", encoding="utf-8")
     (after / "b.md").write_text(
         "---\nname: b\nmetadata:\n  node_type: memory\n  type: project\n"
-        "  originSessionId: 5c9234d7\n  modified: 2026-09-28T23:46:58.592Z\n---\n\nno dark mode\n",
+        "  originSessionId: 00000000\n  modified: 2026-01-02T00:00:00.000Z\n---\n\nno dark mode\n",
         encoding="utf-8",
     )
     text = runner.material(runner.store_changes(before, after))
     assert "type: project" in text and "no dark mode" in text
-    assert not re.search(r"node_type|originSessionId|modified|2026-09-28", text)
+    assert not re.search(r"node_type|originSessionId|modified|2026-01-02", text)
     assert "FILE a.md (lines added):\n(none)" in text
 
 

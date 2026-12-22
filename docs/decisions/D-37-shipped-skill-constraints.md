@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-10-22
-last-verified: 2026-12-14
+effective: 2026-12-22
+last-verified: 2026-12-22
 supersedes: none
 replaced-by: none
 depends-on: D-36
@@ -49,23 +49,23 @@ and what binds the session-handoff rewrite specifically?
 5. **Offer, never fire.** On completion of a substantive unit of
    work the agent may offer the handoff once, as an option. The human
    drives the handoff; the skill never runs unasked, never reads its
-   own transcript, and never measures context. Ruled by the owner
-   2026-08-18: the harness does not report context reliably, so
-   completion of work is the offer point.
+   own transcript, and never measures context. The harness does not
+   report context reliably, so completion of work is the offer point.
 6. **Consent runs in three tiers**, replacing the source's blanket
-   gate (ruled by the owner 2026-08-18):
+   gate:
    - **Run, then report:** teardown of what this session started, the
      retention move into the archive, the handoff write itself, and
      the one ignore-rule line for an untracked `handoffs/`.
    - **Ask first:** anything irreversible or externally visible — a
      commit, a stash, a worktree removal, any write outside
-     `handoffs/` other than that ignore-rule line.
+     `handoffs/` other than that ignore-rule line — unless the
+     project's own rules already settle it.
    - **Never:** deleting a handoff, and killing anything this session
      did not start.
 
    Where the first two tiers meet, the named item wins: the
    ignore-rule line runs and is reported; every other write outside
-   `handoffs/` asks first.
+   `handoffs/` is in the second tier.
 7. **Retention moves, never deletes.** Surplus handoffs move to the
    archive directory; nothing is deleted.
 8. **The ignore-rule control is honest.** Where the host already

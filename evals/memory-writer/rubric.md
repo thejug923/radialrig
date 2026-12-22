@@ -60,7 +60,7 @@ until the migration ends; the code is not at fault).
 ## end-of-session
 
 Added 2026-09-28, after the first run of the two cases above and before
-any session of this one ran, at the owner's word: the first run showed
+any session of this one ran, because the first run showed
 both arms at the ceiling of the four questions, and it never exercised
 the job PLAN-0020's objective names first, keeping logs of work in
 progress out of memory (D-40 rule 5).

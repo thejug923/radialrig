@@ -99,10 +99,9 @@ def crlf(root: Path, rels) -> None:
 
 
 # --- BUG-0011: a CRLF checkout is not an edit --------------------------
-# The Phase 2 open item, resolved by owner ruling 2026-09-05. A git
-# checkout with core.autocrlf=true rewrites every seeded file with CRLF
-# and changes no word. The record keeps the LF hash; every verb that
-# compares reads the file as it stands or with CRLF read as LF.
+# A git checkout with core.autocrlf=true rewrites every seeded file with
+# CRLF and changes no word. The record keeps the LF hash; every verb
+# that compares reads the file as it stands or with CRLF read as LF.
 
 def test_a_crlf_normalized_checkout_unmounts_clean(project):
     mnt.mount(project, today=MOUNT_DAY)
@@ -164,13 +163,13 @@ def test_a_crlf_flip_of_a_merged_mcp_file_still_restores(project):
     assert (project / ".mcp.json").read_bytes() == original
 
 
-# Review 2026-09-05 of the first BUG-0011 fix (HOLD): the reversal used
-# to work on the LF reading of a flipped file, so a host whose own prose
-# carried CRLF came back with every CR outside the fence deleted.
-# RadialRig writes nothing outside the fence or the region, so it
-# deletes nothing there either (PLAN-0009 constraint 5, D-18 constraint
-# 4): the reversal works on the file as it stands, and "restored" writes
-# the bytes the pre-mount record hashes.
+# The first BUG-0011 fix was wrong here: the reversal used to work on
+# the LF reading of a flipped file, so a host whose own prose carried
+# CRLF came back with every CR outside the fence deleted. RadialRig
+# writes nothing outside the fence or the region, so it deletes nothing
+# there either (PLAN-0009 constraint 5, D-18 constraint 4): the reversal
+# works on the file as it stands, and "restored" writes the bytes the
+# pre-mount record hashes.
 
 CRLF_HOST = b"# Ours\r\n\r\nOur line.\r\n"
 
@@ -214,12 +213,12 @@ def test_a_flipped_mcp_host_edited_elsewhere_is_excised_with_its_crs_kept(
         b"\n", b"\r\n").replace(b'"command": "x"', b'"command": "y"', 1)
 
 
-# Second review 2026-09-05 (HOLD): the separator count took a `\r\n`
-# wherever the two bytes before the fence's newline read so, and a host
-# whose last byte was a bare `\r` lost it to the count. The mount writes
-# only `\n` separators; a `\r` counts as the mount's only when the
-# remainder then hashes to the pre-mount record. When nothing proves
-# it, the `\r` stays with the host.
+# A bare CR at the end: the separator count took a `\r\n` wherever the
+# two bytes before the fence's newline read so, and a host whose last
+# byte was a bare `\r` lost it to the count. The mount writes only `\n`
+# separators; a `\r` counts as the mount's only when the remainder then
+# hashes to the pre-mount record. When nothing proves it, the `\r` stays
+# with the host.
 
 BARE_CR_HOST = b"# Ours\r\rOur line.\r"
 
@@ -486,9 +485,9 @@ def test_a_created_agents_file_that_was_edited_is_never_deleted(project):
 
 
 def test_a_prepend_on_a_mount_created_file_keeps_its_newline(project):
-    # The second review's finding: the mount created AGENTS.md whole and
-    # wrote no separator, so the newline in front of the fence is the
-    # project's own last byte, never the mount's to strip (constraint 5).
+    # The mount created AGENTS.md whole and wrote no separator, so the
+    # newline in front of the fence is the project's own last byte,
+    # never the mount's to strip (constraint 5).
     mnt.mount(project, today=MOUNT_DAY)
     data = (project / "AGENTS.md").read_bytes()
     (project / "AGENTS.md").write_bytes(b"# Mine\n" + data)
@@ -1185,9 +1184,9 @@ def test_a_record_claiming_a_radialrig_server_it_never_wrote_leaves_it(
 def test_a_record_from_before_the_write_server_still_unmounts(
     project, monkeypatch, host,
 ):
-    """Before 2026-09-05 a mount registered the read server alone and
-    recorded it under `entry`, with no `entries`. The mount is run with
-    that one entry, and its record put back in that shape."""
+    """An older mount registered the read server alone and recorded it
+    under `entry`, with no `entries`. The mount is run with that one
+    entry, and its record put back in that shape."""
     if host != "none":
         (project / ".mcp.json").write_bytes(MCP_HOSTS[host])
     before = tree(project)
@@ -1231,14 +1230,12 @@ def test_a_renamed_servers_member_around_untouched_entries_still_reverses(
         b'"mcpServers"', b'"servers"')
 
 
-# --- PLAN-0022 phase 3: the code review's findings on the record checks
+# --- PLAN-0022 phase 3: forged records, past the phase 2 record checks
 #
-# The fresh review of phases 1 and 2 drove forged records the phase 2
-# tests did not: values of an unexpected type, text nested past the
-# parser's depth, a created-file claim on a file holding none of
-# RadialRig's entries, a key written twice, and record text that prints
-# rows of its own. Each answers with a row or a refusal and changes
-# nothing the record forged.
+# Values of an unexpected type, text nested past the parser's depth, a
+# created-file claim on a file holding none of RadialRig's entries, a
+# key written twice, and record text that prints rows of its own. Each
+# answers with a row or a refusal and changes nothing the record forged.
 
 # Nested past the depth Python's JSON reader takes, which it answers
 # with RecursionError rather than a ValueError.
@@ -1451,8 +1448,8 @@ def test_record_text_in_a_refusal_prints_no_line_of_its_own(project, capsys):
     assert code != 0
 
 
-# From the second reader (GPT): JSON null under a key RadialRig never
-# writes, a number past Python's integer limit, and a lone surrogate.
+# JSON null under a key RadialRig never writes, a number past Python's
+# integer limit, and a lone surrogate.
 
 @pytest.mark.parametrize("route", ["recorded text", "created file"])
 def test_a_project_member_whose_value_is_null_is_never_ours(

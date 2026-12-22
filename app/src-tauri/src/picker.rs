@@ -160,9 +160,9 @@ mod tests {
     fn the_menu_item_and_the_no_field_notice_say_the_strings_files_words() {
         assert_eq!(menu_label(), "Choose a folder");
         assert_eq!(
-            no_target_notice("C:\\Users\\a\\pit-wall"),
+            no_target_notice("C:\\Users\\a\\fern-app"),
             "This screen doesn't have a project folder field. \
-             Folder you chose: C:\\Users\\a\\pit-wall"
+             Folder you chose: C:\\Users\\a\\fern-app"
         );
         // A picker that answered with nothing leaves the slot empty, and
         // the sentence still ends cleanly.

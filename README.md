@@ -175,7 +175,9 @@ servers outside the project, so they can't find its rules.
 The authoring server writes a ruling into your working copy and stops.
 Your agent sums up the ruling in one plain sentence, which the server
 checks and gives back. You approve that sentence, the agent reads the
-diff, and only then does the commit follow.
+diff, and only then does the commit follow. If you'd rather have your own
+request for a change count as that approval, ask your agent to write that
+into your project's git rules, `docs/spec-git-environment.md`.
 
 To turn it off, delete the `radialrig-write` entry from all three files:
 the key in `.mcp.json` and in `.agents/mcp_config.json`, and the table in
@@ -268,10 +270,10 @@ from a stale engine.
 
 Every command, page action, server start and tool call adds one event to
 the log: the local time, the engine version, where it came from, what
-ran, the folder, the outcome, the report you saw and, for a failure, the
-traceback. The log never holds file contents or record text. Of a tool
-call's arguments it keeps only the record a write verb acts on. The log
-never leaves your computer.
+ran, the folder, the outcome, the report you saw without its diffs and,
+for a failure, the traceback. The log never holds file contents or
+record text. Of a tool call's arguments it keeps only the record a write
+verb acts on. The log never leaves your computer.
 
 The log sits next to the projects list: `%APPDATA%\radialrig\radialrig.log`
 on Windows, `$XDG_DATA_HOME/radialrig/radialrig.log` on Linux, or

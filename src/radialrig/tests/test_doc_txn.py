@@ -547,9 +547,9 @@ def test_a_change_may_link_outside_docs(corpus):
 
 
 def test_a_new_area_folders_first_record_may_link_outside_docs(corpus):
-    # The 0.1.20 review's final round (Fable): the first record of a new
-    # area links out of docs/ through a folder only the copy has, and on
-    # Linux and macOS the kernel cannot pass through it to apply `..`.
+    # The first record of a new area links out of docs/ through a folder
+    # only the copy has, and on Linux and macOS the kernel cannot pass
+    # through it to apply `..`.
     (corpus / "tools").mkdir()
     (corpus / "tools" / "report.md").write_text("# Report\n", encoding="utf-8")
     link = "\nSee [the report](../../../tools/report.md).\n"
@@ -591,8 +591,7 @@ def test_a_link_beyond_the_project_resolves_as_it_does_live(corpus):
     assert out.kind == "applied", out
 
 
-# The 0.1.20 release review (GPT Sol) found four ways the first form of
-# the BUG-0023 lookup answered differently on the copy than live.
+# BUG-0023: ways a lookup could answer differently on the copy than live.
 
 def retire_d90_under_a_link(corpus: Path, link: str):
     """Write D-80 linking to D-90 by `link`, then retire D-90 by a Move."""
@@ -652,7 +651,7 @@ def make_junction(link: Path, target: Path) -> None:
         pytest.skip("no junction or symlink can be made here")
 
 
-# Round 2 of that review (GPT Sol) found three more, in the first fix.
+# The same, inside docs/, by letter case and by a network path.
 
 def test_a_link_through_a_junction_inside_docs_is_checked_on_the_copy(corpus):
     # A folder inside docs/ that is a junction to somewhere else is still
@@ -724,7 +723,7 @@ def test_a_network_spelling_of_docs_is_checked_on_the_copy(corpus):
     assert [f for f in out.failures if "D-80-alias.md" in f]
 
 
-# Round 3 of that review (GPT Sol).
+# The same, by a junction to a folder of docs/ and by a `\\?\` path.
 
 def test_a_link_through_a_junction_to_a_folder_of_docs_is_checked_on_the_copy(corpus):
     # A junction naming docs/decisions, not docs/ itself: the identity
@@ -758,8 +757,8 @@ def test_an_extended_length_link_is_read_as_windows_reads_it(corpus):
     )
     assert out.kind == "rejected", out
     # Without a `..` it is an ordinary path to docs/, checked on the copy;
-    # a `.`, which pathlib drops for the live check, too (final round,
-    # GPT Sol), in both slash forms.
+    # a `.`, which pathlib drops for the live check, too, in both slash
+    # forms.
     for spelled in (f"//?/{docs}/decisions/D-90-test.md",
                     f"//?/{docs}/decisions/./D-90-test.md",
                     "\\\\?\\" + str(corpus / "docs" / "decisions") + "\\.\\D-90-test.md"):
@@ -768,7 +767,7 @@ def test_an_extended_length_link_is_read_as_windows_reads_it(corpus):
         assert [f for f in out.failures if "D-80-alias.md" in f], spelled
 
 
-# Round 4 of that review (GPT Sol).
+# The same, by an alias inside docs/ and by the other extended paths.
 
 def test_a_folder_of_docs_keeps_its_real_place_beside_an_alias_inside_docs(corpus):
     # With docs/zz-alias -> docs/decisions as well, the map could place
@@ -781,8 +780,8 @@ def test_a_folder_of_docs_keeps_its_real_place_beside_an_alias_inside_docs(corpu
 
 
 def test_a_link_spelled_through_an_alias_inside_docs_reaches_the_real_folder(corpus):
-    # Fable's round 4: spelled inside docs/, the link went to the copy's
-    # plain duplicate of the alias, where the moved record still stood.
+    # Spelled inside docs/, the link went to the copy's plain duplicate
+    # of the alias, where the moved record still stood.
     make_junction(corpus / "docs" / "alias", corpus / "docs" / "decisions")
     out = retire_d90_under_a_link(corpus, "../alias/D-90-test.md")
     assert out.kind == "rejected", out

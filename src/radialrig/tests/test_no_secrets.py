@@ -7,12 +7,12 @@ every release's update files, in its file form and decoded.
 
 The app-security guidance says a rule that must never be broken belongs
 in a blocking check, not only in review prose. This suite runs on every
-pull request into master, so a test is the check (2026-09-27
-documentation review, A-12): it lists the tracked files with
-`git ls-files`, reads the text ones, and fails on the credential shapes
-that are unmistakable. Generic shapes such as a `password=` assignment
-are left out on purpose: they hit prose and test fixtures far more often
-than secrets, and a check that cries wolf gets skipped.
+pull request into master, so a test is the check: it lists the tracked
+files with `git ls-files`, reads the text ones, and fails on the
+credential shapes that are unmistakable. Generic shapes such as a
+`password=` assignment are left out on purpose: they hit prose and test
+fixtures far more often than secrets, and a check that cries wolf gets
+skipped.
 
 A failure names the file, the line and the pattern, never the matched
 text, so the report itself cannot leak what it found. Where git or the

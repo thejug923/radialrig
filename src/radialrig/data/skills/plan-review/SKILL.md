@@ -3,7 +3,7 @@ name: plan-review
 description: Use when reviewing a plan, code change, record or phase result against its requirement, briefing an agent to review, or starting a second round. Keeps to the scope, fixes only what would make the result wrong, files leftovers in backlog/.
 radialrig:
   id: plan-review
-  version: 3.3.0
+  version: 3.4.0
 ---
 
 ## First, the rules that bind
@@ -33,8 +33,10 @@ radialrig:
 - A failed review does not become a pass. The person's override of a failed
   review is recorded as waived, not passed; the review's stated criteria are
   never amended to admit what failed them.
-- Two rounds, then stop. If something still seems to need review after the
-  second, say so to the person instead of starting a third.
+- Two rounds for the whole change, then stop. Reads of its parts, of the
+  joined result, of the fixes and of the pull request all count; a plan's own
+  review is counted separately. If something still seems to need review after
+  the second, say so to the person instead of starting a third.
 - A review's files are working notes. Once its last round has closed and its
   findings are worked, they leave the project and a few lines of record stay.
   Kept, they drift from the code they describe, and an agent that searches
@@ -62,19 +64,22 @@ Report every finding inside the scope, each with its severity: a reviewer told
 to report only the serious ones reports less. Then mark the ones that would
 make the result wrong: the work fails its requirement or done-condition,
 contradicts a rule or decision in force, breaks something that worked, or
-leaves a check unable to tell pass from fail. Those are fixed between rounds.
-Nothing else is fixed in this review, and nothing outside the scope is fixed
-without the person's yes.
+leaves a check unable to tell pass from fail. A case normal use won't reach is
+listed, not fixed, unless it risks data, money or a secret. The marked findings
+are fixed between rounds. Nothing else is fixed in this review, and nothing
+outside the scope is fixed without the person's yes.
 
 ## Where the leftovers go
 
-Sort the unfixed findings and the outside list once:
+Sort the unfixed findings and the outside list once, yourself, without asking
+the person where each one goes:
 
 - A change worth making later goes into `backlog/` at the project's root,
   one file per item, named `YYYY-MM-DD-short-name.md`. The file says what the change is, where
   it sits, and who found it. Make the folder when the first item needs it.
-- Nits, wording slips, and notes on test coverage stay in the review's
-  record, one line each, and are not filed.
+- Everything else stays in the review's record, one line each, and is not
+  filed: nits, wording slips, notes on test coverage, and rare cases not
+  worth a change.
 
 Nothing in `backlog/` is a rule or a decision, and RadialRig does not check
 it. A filed item waits for the person; filing it is not a reason to fix it.

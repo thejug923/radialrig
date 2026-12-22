@@ -5,11 +5,11 @@ TOML holding the two server tables, refuses a file it cannot append to,
 reverses the region on unmount, moves it on upgrade, adds it to a record
 from before the plan, and claims it on adopt. Phase 2 pins the skills
 kit's second harness row: one `skill add` writes both trees, one `skill
-remove` takes both out, `--harness` narrows either, and no packaged skill
-byte names a harness directory. Phase 3 pins `CLAUDE.md`, and the
-2026-09-06 review pins follow: a linked CLAUDE.md, the import spellings
-Claude Code follows, the plan and the mount agreeing, the upgrade's
-result check, the write-server opt-out, one write for every harness.
+remove` takes both out, `--harness` narrows either, and no packaged
+skill byte names a harness directory. Phase 3 pins `CLAUDE.md`, and the
+review pins follow: a linked CLAUDE.md, the import spellings Claude Code
+follows, the plan and the mount agreeing, the upgrade's result check,
+the write-server opt-out, one write for every harness.
 """
 
 from __future__ import annotations
@@ -302,8 +302,7 @@ def test_adopt_then_unmount_takes_the_codex_region_back_out(codex_host):
 def test_the_seeded_route_map_names_both_servers_and_no_config_file(project):
     # The section names both servers by their registered keys. Which
     # file registers each is what `.mcp.json` and `.codex/config.toml`
-    # themselves show, so the section no longer restates it (the
-    # 2026-09-27 documentation review, A-08).
+    # themselves show, so the section no longer restates it.
     mnt.mount(project, today=MOUNT_DAY)
     text = (project / mnt.AGENTS_REL).read_text(encoding="utf-8")
     assert "registered as `radialrig`" in text
@@ -800,10 +799,10 @@ def test_the_route_map_says_how_each_harness_reaches_it(project):
 
 # --- PLAN-0015 phase 1: two agents, two paths ---------------------------
 # A skill installed for one agent and not another is a state a person
-# chose, not a fault (D-36 as amended 2026-09-08). The reports name the
-# agent in every head from the map's label, a whole-catalog add fills
-# one agent's list in one press, and the upgrade says nothing about
-# skills. The issue #41 diagnostic these replace is in the bug note.
+# chose, not a fault (D-36 as amended). The reports name the agent in
+# every head from the map's label, a whole-catalog add fills one agent's
+# list in one press, and the upgrade says nothing about skills. The
+# issue #41 diagnostic these replace is in the bug note.
 
 def claude_only(project: Path) -> None:
     sk.add(project, SKILL, harness=sk.harness_for("claude-code"), today=INSTALL_DAY)
@@ -957,11 +956,11 @@ def test_a_folder_in_the_name_slot_is_told_to_name_a_skill_or_use_all(project, c
 
 
 def test_the_upgrade_report_lists_skills_under_the_agent_that_has_them(project, capsys):
-    """D-36 rule 2 as amended on 2026-10-02 (PLAN-0021 phase 1): the
-    upgrade brings up the skills a project already has, per agent. A
-    skill one agent has and the other lacks is one block, under that
-    agent's label; the other agent, with no record, gets no block and
-    no sentence about a split."""
+    """D-36 rule 2 as amended (PLAN-0021 phase 1): the upgrade brings up
+    the skills a project already has, per agent. A skill one agent has
+    and the other lacks is one block, under that agent's label; the
+    other agent, with no record, gets no block and no sentence about a
+    split."""
     mnt.mount(project, today=MOUNT_DAY)
     claude_only(project)
     first, second = sk.harnesses()[:2]

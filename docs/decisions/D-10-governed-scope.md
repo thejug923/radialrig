@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-08-16
-last-verified: 2026-10-22
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: none
@@ -29,6 +29,5 @@ scrutiny before admission.
 
 Too coarse, and records become essays nobody rewrites. Too fine, and the
 governed set fills with trivia that dilutes the records that matter. The
-regression test keeps admission tied to real cost. Ruled by the owner on
-2026-08-14; no reviewed research settles granularity, so this is a project
-ruling.
+regression test keeps admission tied to real cost. No reviewed research
+settles granularity, so this is a project ruling.

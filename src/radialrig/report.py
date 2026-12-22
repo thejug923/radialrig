@@ -197,12 +197,12 @@ CONNECT_REPAIR_REMEDY = (
 )
 CONNECT_WITHHELD = "The registration is not offered on this page:"
 
-# An open client can write the settings it loaded back over a
-# change made while it runs, so a run that changes them then says so and
-# names the quit step. A warning, not a refusal, by the owner's choice:
-# the run writes and its exit code stands. Templates, so no constant names
-# a client. No sentence spells a command line: one rebuilt here would
-# drop the options the reader passed and break on a path with a space.
+# An open client can write the settings it loaded back over a change made
+# while it runs, so a run that changes them then says so and names the
+# quit step. A warning, not a refusal: the run writes and its exit code
+# stands. Templates, so no constant names a client. No sentence spells a
+# command line: one rebuilt here would drop the options the reader passed
+# and break on a path with a space.
 CLIENT_RUNNING_BEFORE = (
     "{label} is running. Fully quit it first, or it may undo this change."
 )
@@ -561,7 +561,7 @@ def _skill_add_body(
     body.extend(render_block(result.dispositions))
     for text in result.diffs:
         body.append("")
-        body.extend(text.splitlines())
+        body.extend(mnt.diff_lines(text))
     return body
 
 
@@ -659,7 +659,7 @@ def skill_add_all_report(results, *, dry_run: bool = False) -> list[str]:
         for r in edited:
             for text in r.diffs:
                 body.append("")
-                body.extend(text.splitlines())
+                body.extend(mnt.diff_lines(text))
     return _finish_skill_add(body, results, dry_run=dry_run)
 
 
@@ -1141,7 +1141,7 @@ def update_report(plan, *, dry_run: bool = False, closing: bool = True) -> list[
     diffs.extend(text for r in plan.skills for text in r.diffs)
     for text in diffs:
         lines.append("")
-        lines.extend(text.splitlines())
+        lines.extend(mnt.diff_lines(text))
     if closing:
         lines.append("")
         lines.append(ENGINE_HALF)

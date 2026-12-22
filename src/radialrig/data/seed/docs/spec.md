@@ -289,11 +289,12 @@ When every phase of a plan has met its done-condition, the plan moves to
    (`gzip -c docs/plans/<file>.md > docs/archive/<id>-full-<YYYY-MM>.md.gz`).
    The gzip is cold storage: no tool reads it, `search_history` does not
    match it, and reading it again is a manual `gunzip`.
-2. Rewrite the plan file in place as a closure summary: what shipped,
-   each phase's outcome, the final measured results, the rulings the
-   plan produced, and the path from step 1 with the decompress command.
-   Keep the `id`. Set `status: completed` and move `last-verified` to
-   the completion date.
+2. Rewrite the plan file in place as a closure summary: the objective
+   in a line, what shipped, what was left open, the rulings the plan
+   produced, and the path from step 1 with the decompress command. Each
+   phase's account and the measured numbers stay in the full text. Keep
+   the `id`. Set `status: completed` and move `last-verified` to the
+   completion date.
 3. Step 1 is the preservation. The rewrite owes no 8.1 archive entry,
    and the summary changes again only to move to `archived`.
 

@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-09-27
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: D-07, D-13, D-31
@@ -64,8 +64,7 @@ the catalog removes the maintenance obligation instead of policing it.
 The purpose of the tooling is what it hands an agent: a live catalog
 of the research-grounded methods this repository carries — research
 agents produced — so a session decides with the research instead of
-from memory. Ruled by the owner 2026-08-17; the build was deferred so
-it landed as its own reviewed diff.
+from memory.
 
 ## Consequences
 

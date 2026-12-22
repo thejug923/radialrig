@@ -53,10 +53,10 @@ def test_main_refuses_a_root_without_a_research_tree(tmp_path, monkeypatch, caps
 def test_main_refuses_a_projects_own_research_directory(
     tmp_path, monkeypatch, capsys,
 ):
-    # The review's boundary case: a host owns a research/ directory of
-    # its own, with no guidance files. The command must refuse rather
-    # than overwrite the host's research/INDEX.md with the packaged
-    # catalog (constraint 5). Pinned word for word.
+    # The boundary case: a host owns a research/ directory of its own,
+    # with no guidance files. The command must refuse rather than
+    # overwrite the host's research/INDEX.md with the packaged catalog
+    # (constraint 5). Pinned word for word.
     own = tmp_path / "research" / "INDEX.md"
     own.parent.mkdir(parents=True)
     own.write_bytes(b"# Our own research index\n")

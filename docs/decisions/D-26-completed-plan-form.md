@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-12-08
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: SPEC-1, SPEC-2, D-13
@@ -63,26 +63,23 @@ in `depends-on` so a change there reaches this ruling.
   and a plan grows its execution log for as long as it runs. Serving a
   closed plan whole made the largest context event on the tool path a
   document nobody needed whole.
-- **The owner chose gzip over a plain archive entry** (2026-08-16),
-  knowing the cost: the full text becomes invisible to `search_history`
-  and to grep. The stated intent is that the full plan exists only for
-  the case where the summary proves insufficient, and the summary says
-  where it is. The compression step is the preservation — the summary
-  rewrite owes no separate 8.1 archive entry.
+- **Gzip was chosen over a plain archive entry** at a known cost: the
+  full text becomes invisible to `search_history` and to grep. The full
+  plan exists only for the case where the summary proves insufficient,
+  and the summary says where it is. The compression step is the
+  preservation — the summary rewrite owes no separate 8.1 archive entry.
 - **Keyed-only reach keeps the default-retrieval invariant intact where
   it matters.** Default retrieval still returns in-force records only
   for every query that involves matching; the exception is the one case
   with no selection in it, a caller asking for a record by its exact
   name.
-- **The numbers in a summary went unread** (2026-12-08). By then the 26
-  summaries came to 3,534 lines, and in a typical one the phase
-  accounts and measured results took close to half; in PLAN-0025's the
-  results section alone was 64 of 195 lines. This project's session
-  logs showed agents opening a completed summary about 60 times in four
-  months, while 40 of 90 broad searches returned at least one line from
-  one. The full text and the reports already keep the numbers. The
-  owner, 2026-12-08: "The slimmer closing summary for future plans
-  sounds like a good idea."
+- **The numbers in a summary went mostly unused** (2026-12-08).
+  By then the 26 summaries came to 3,534 lines, and in a typical one the
+  phase accounts and measured results took close to half; in PLAN-0025's
+  the results section alone was 64 of 195 lines. Broad searches were
+  seen to return lines from closed plans. The full text and the reports
+  already keep the numbers, so this project judged that a summary
+  doesn't need them.
 
 ## Consequences
 

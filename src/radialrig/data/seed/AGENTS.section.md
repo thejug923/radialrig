@@ -3,15 +3,13 @@
 **This section routes; it does not rule.** The rulebook is
 [docs/spec.md](docs/spec.md). RadialRig maintains this section between
 its fence comments; edit outside them freely. Codex and Antigravity read
-this file directly, Claude Code through the `@AGENTS.md` import in
-`CLAUDE.md`.
+this file directly, Claude Code through `@AGENTS.md` in `CLAUDE.md`.
 
 ### Routing rules
 
 1. Answer "what rule applies now" only from a governed record with
-   `status: in-force` in its frontmatter; one such record exists per
-   key and scope. Cite the record's path in every answer that relies
-   on it.
+   `status: in-force` in its frontmatter; one such record exists per key
+   and scope. Cite the record's path in every answer that relies on it.
 2. Default searches exclude the archive. In Claude Code the working form
    is `!**/docs/archive/**`; the form this project relies on is recorded
    in `docs/spec.md` section 2. **Test the exclusion on content that is
@@ -32,16 +30,19 @@ this file directly, Claude Code through the `@AGENTS.md` import in
    a record's dependencies, dependents, frontmatter, and next archive path
    before amending, `search_history` is the explicit history access,
    `check_docs` runs the mechanical checks, `get_guidance` serves the
-   research guidance. Query by record key when you know it. The files
-   under Paths remain the fallback, and rules 1–3 apply to them
-   unchanged.
+   research guidance. Query by record key when you know it. In
+   Antigravity these tools may not be listed. They still run: call them
+   with `call_mcp_tool` and the server name `radialrig` or
+   `radialrig-write`. The files under Paths remain the fallback, and
+   rules 1–3 apply to them unchanged.
 7. Change a governed record through the authoring verbs when the harness
    provides them (`propose_record`, `amend_ruling`, `retire_ruling`); a
    direct edit under SPEC-1 section 8 is the fallback. Either way the
    change stops at the working tree. **The verb returns the ruling as
    one plain sentence; the agent shows that sentence to the person and
    reads the diff, and nothing is committed until the person says
-   yes.**
+   yes,** unless this project's own git rules in
+   `docs/spec-git-environment.md` say otherwise.
 
 ### Paths
 

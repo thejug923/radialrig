@@ -62,11 +62,18 @@ digest covers the engine's code, so if you change anything under
 The tests aren't in the wheel, so you can edit them after the bump.
 
 **The update key.** If you renamed the key file, the password entry or
-its user name in `scripts/release.py`, use your names in both commands
+its user name in `scripts/release.py`, use your names in the commands
 below. Make your own key pair:
 
 ```powershell
 cargo tauri signer generate -w "$env:USERPROFILE\.tauri\radialrig-updater.key"
+```
+
+On Linux:
+
+```sh
+cargo tauri signer generate -w ~/.tauri/radialrig-updater.key
+chmod 600 ~/.tauri/radialrig-updater.key
 ```
 
 Paste the contents of the `.pub` file it writes next to the key into
@@ -79,12 +86,17 @@ there with:
 cmdkey /generic:radialrig-updater-key /user:radialrig /pass
 ```
 
-On Linux it reads the same key file in `~/.tauri`, and the password from
-the keyring. Save it there with:
+On Linux it reads the same key file in `~/.tauri`, and you give the
+password each time you build a release, because nothing stores it. In a
+terminal, the script asks for it. Anywhere else, send it on standard
+input from a file only you can read, and delete that file afterward:
 
 ```sh
-secret-tool store --label='RadialRig update key password' name radialrig-updater-key
+uv run --no-sync scripts/release.py --linux path/to/linux-bundles < path/to/password-file
 ```
+
+On both systems, the script signs a small test file first, so a wrong
+password stops it before anything is built.
 
 The tests also pin the key's id. To find yours, decode the `.pub` file's
 contents from base64. The id is the last word of the first line.

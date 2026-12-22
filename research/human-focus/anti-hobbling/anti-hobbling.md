@@ -127,7 +127,7 @@ Two finders searched on 2026-11-25 for how people should instruct, permit, inter
 - **Rules 20, 22, and 24.** Anthropic's usage study did not name the models. It is the fallback for owning the delegated outcome in rule 20, fixing direction in rule 22, and letting in-scope work run several actions before reporting back in rule 24 [7]. Newer guides offer related advice on steering and letting agents work [43][58]. The exact claims had no targeted follow-up search.
 - **Kit practice.** Rule 4's conflict check and rule 8's reference to *documentation-bloat* are house practices. Rules 6, 16, and 23 retain the preference for model settings, the absolute-path check, and a severity label on every finding. Rule 20 retains direct verification and reporting when a limit cuts the run short, with the Claude Code details checked in the docs. Rule 21 separates misread intent from repeated tool failures. No targeted follow-up tested these practices.
 
-The owner chose to keep these parts as kit practice after the source re-check.
+These parts stay as kit practice after the source re-check.
 
 - **Rule 2.** The kit names any check needed to tell whether a replacement heuristic worked, drawing on the Sonnet 5.5 guide's examples of checks that exercise a code change [40].
 - **Rule 12.** The kit limits proposed allowlist entries in untrusted repositories to the exact command because the study found that proposed permissions can extend beyond the immediate action [49]. The kit asks the agent to explain what else the entry would permit to the person approving it, since the study recommends evaluating what approval would enable [49].

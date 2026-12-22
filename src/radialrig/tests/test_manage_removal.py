@@ -255,7 +255,7 @@ def test_the_card_says_what_goes_offers_the_keep_box_and_writes_nothing(
     the box's unmount, which the stylesheet swaps. Cancel goes back
     unchanged. A file the person edited is the one row that needs
     attention."""
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     edited = root / "docs" / "spec.md"
     edited.write_bytes(b"# ours now\n")
     label = cn.CLIENTS[CLIENT].label
@@ -265,7 +265,7 @@ def test_the_card_says_what_goes_offers_the_keep_box_and_writes_nothing(
     page = card(run_, root)
     assert (tree(root), client_here.read_bytes()) == before
     body = main_of(page)
-    assert "<h1>Remove RadialRig from pit-wall?</h1>" in body
+    assert "<h1>Remove RadialRig from fern-app?</h1>" in body
     assert (f"Removes the project files, 1 skill for both agents, and the {label} "
             "connection. Your own files stay in place.") in part(page, "remove-all")
     assert "docs/spec.md Keeping your edits" in part(page, "remove-all")
@@ -303,7 +303,7 @@ def test_the_removal_cards_details_list_a_path_already_gone(
     names, as today's plan page did, a file the person already deleted
     included, for the default and the keep box alike. Nothing needs
     attention for it, so it is no attention row."""
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     (root / "docs" / "spec.md").unlink()
     run_ = manage()
     page = card(run_, root)
@@ -323,8 +323,8 @@ def test_the_keep_box_runs_the_unmount_alone(
     own, `radialrig unmount`, and the skills and the connection stay. It
     comes back to the project with its line, and the log keeps the
     unmount's own answer."""
-    root = connected_host(tmp_path, "pit-wall")
-    twin = connected_host(tmp_path, "twin-wall")
+    root = connected_host(tmp_path, "fern-app")
+    twin = connected_host(tmp_path, "fern-twin")
     label = cn.CLIENTS[CLIENT].label
     config = client_here.read_bytes()
     run_ = manage()
@@ -367,10 +367,10 @@ def test_a_lost_link_removal_keeps_the_record_and_says_how_to_clear_it(
     project's record stays and how to take it out. Where the project's
     name is its folder's, Repair is offered after, and the line says to
     press it; where it isn't, Repair is withheld after, and the line
-    doesn't promise it, naming the record instead (turn 1's trace)."""
+    doesn't promise it, naming the record instead."""
     label = cn.CLIENTS[CLIENT].label
     run_ = manage()
-    for name, scope in (("pit-wall", "pit-wall"), ("brake-bias", "another-name")):
+    for name, scope in (("fern-app", "fern-app"), ("birch-app", "another-name")):
         root = _host(tmp_path / name)
         mnt.mount(root, scope=scope)
         sk.add_all(root, SKILL)
@@ -397,7 +397,7 @@ def test_a_lost_link_removal_keeps_the_record_and_says_how_to_clear_it(
         head = (f"Removed the project files and skills. {label} had already lost its link, "
                 "so RadialRig left its settings alone and kept this project's connection "
                 "record.")
-        if name == "pit-wall":
+        if name == "fern-app":
             assert (tone, sentence) == (manage_web.RESULT_DONE,
                                         f"{head} To take it out, press Repair, then remove "
                                         "RadialRig again.")
@@ -427,7 +427,7 @@ def test_a_lost_link_removal_keeps_the_record_and_says_how_to_clear_it(
                     if f">{name}</span>" in r]
         return found
 
-    page = card(run_, tmp_path / "pit-wall")
+    page = card(run_, tmp_path / "fern-app")
     assert manage_web.REMOVE_RECORD_ONLY in text_of(page) and forms(page) == []
     page = card(run_, stuck)
     assert ("Only this project's connection record is left, and RadialRig can't repair the "
@@ -443,17 +443,17 @@ def test_a_lost_link_removal_keeps_the_record_and_says_how_to_clear_it(
         "can't repair the link from here. To take the record out, run the command in Details.")
     assert stuck_command in details
     page = removal(run_)
-    assert manage_web.STEP_RECORD_LEFT in row_of(page, "pit-wall")
+    assert manage_web.STEP_RECORD_LEFT in row_of(page, "fern-app")
     assert ("Only its connection record is left. What stays afterward has the command that "
-            "takes it out.") in row_of(page, "brake-bias")
+            "takes it out.") in row_of(page, "birch-app")
     stays = html.unescape(main_of(page).split('<details class="stays">', 1)[1])
-    assert ("brake-bias's connection record stays, because RadialRig can't repair its link "
+    assert ("birch-app's connection record stays, because RadialRig can't repair its link "
             "from here. Run this command to take it out.") in stays
     assert stuck_command in stays
     # The command does what the lines say: the record goes.
     assert run(capsys, "unconnect", CLIENT, str(stuck))[0] in (report.OK, report.PARTIAL)
     assert not cn.record_path(stuck).is_file()
-    assert manage_web.STEP_NOTHING_LEFT in row_of(removal(run_), "brake-bias")
+    assert manage_web.STEP_NOTHING_LEFT in row_of(removal(run_), "birch-app")
     assert run_.running
 
 
@@ -463,7 +463,7 @@ def test_a_refused_removal_offers_no_press_and_a_stale_press_runs_nothing(
     """Where the engine refuses the plan, the card says why in Details and
     has no press, for the default and the keep box alike; a confirm posted
     anyway asks again inside the queue, runs nothing, and says so."""
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     path = root / mnt.MANIFEST_REL
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["schema"] = int(manifest["schema"]) + 1
@@ -504,7 +504,7 @@ def test_a_removal_that_stops_says_what_was_removed(
     run_ = manage()
 
     # The unmount's record won't delete: the disconnect and the skill ran.
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     record = root / mnt.MANIFEST_REL
     real_unlink = Path.unlink
 
@@ -526,7 +526,7 @@ def test_a_removal_that_stops_says_what_was_removed(
     assert f"file error at {mnt.MANIFEST_REL}" in result_of(done)[3]
 
     # The same record stuck under the box: the files went, the record stays.
-    keep = connected_host(tmp_path, "brake-bias")
+    keep = connected_host(tmp_path, "birch-app")
     record = keep / mnt.MANIFEST_REL
     page = card(run_, keep)
     monkeypatch.setattr(Path, "unlink", stuck)
@@ -568,9 +568,9 @@ def test_a_removal_while_the_client_is_open_carries_both_warnings(
     the client's settings; the keep box's half carries none, nor a lost
     link's card. The result carries the after-press sentence once."""
     client = cn.CLIENTS[CLIENT]
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     keys = tuple(record_of(root)["entries"])
-    lost = connected_host(tmp_path, "brake-bias")
+    lost = connected_host(tmp_path, "birch-app")
     drop_entry(client_here, record_of(lost)["key"])
     plant_lock(client_here)
     ahead = report.client_running_before(client)
@@ -602,10 +602,10 @@ def test_a_removal_takes_its_entries_out_of_a_changed_file_radialrig_created(
     project's entries out, leaves everything else, and says so."""
     config = roaming_config(env)
     assert not config.exists()
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     keys = set(record_of(root)["entries"])
     if added == "another project":
-        connected_host(tmp_path, "brake-bias")
+        connected_host(tmp_path, "birch-app")
     else:
         body = json.loads(config.read_text(encoding="utf-8"))
         body["preferences"] = {"theme": "dark"}
@@ -642,7 +642,7 @@ def test_a_removal_whose_disconnect_kept_an_edited_settings_file_says_so(
     and asks for no restart: no setting changed."""
     config = roaming_config(env)
     assert not config.exists()
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     body = json.loads(config.read_text(encoding="utf-8"))
     body["backup"] = body["mcpServers"]
     config.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")

@@ -220,7 +220,7 @@ What it found:
 - On Opus, 4.0.0 did no harm at about the same cost. Opus did the right thing on
   those tasks without the skill as well.
 
-The limits: two to five sessions per setup, one-prompt tasks, and one PC. The
-GPT sessions carried the owner's personal Codex instructions. Sonnet and Haiku
+The limits: two to five sessions per setup, one-prompt tasks, and one computer.
+The GPT sessions also loaded a user-level instruction file. Sonnet and Haiku
 haven't run 4.0.0. On GPT, replies still name the skill when it loads unprompted,
 and agents did less on a switch to a package manager that wasn't installed.

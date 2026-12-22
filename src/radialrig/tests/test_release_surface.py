@@ -17,9 +17,9 @@ imports `FORBIDDEN_WORD` from `test_cli`: the whole-word reading comes
 from `test_cli`, the brand sweep and the containment reader from
 `test_app_shell`. Nothing here starts a program or reaches a network,
 except the one bump test that runs `uv lock` over scratch copies of
-pyproject.toml and uv.lock, the way the owner's bump does (PLAN-0017
-phase 6), and the Linux-step tests (PLAN-0022 phase 1), which run git
-in a throwaway repository of their own. These tests never ship, so a
+pyproject.toml and uv.lock, the way the release bump does (PLAN-0017
+phase 6), and the Linux-step tests (PLAN-0022 phase 1), which run git in
+a throwaway repository of their own. These tests never ship, so a
 missing file is a failure, never a skip.
 """
 
@@ -27,12 +27,14 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import io
 import json
 import ntpath
 import os
 import re
 import subprocess
 import sys
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
@@ -68,12 +70,12 @@ ENDORSEMENT = "a Radial 47 product"
 # The template's one slot.
 SLOT = "version"
 
-# What `signtool verify /pa /v` printed over the installer the signed
-# build of 2026-09-03 wrote, kept whole through the two lines the
-# release script reads. It is here rather than described because the
-# reading turns on the shape: seven "Issued to:" lines, four in the
-# signing chain and three more under the timestamp line, and the one
-# wanted is the innermost leaf of the first chain. Raw, because the
+# A sample of what `signtool verify /pa /v` prints, in its real shape,
+# with the hashes and the dates invented, kept whole through the two
+# lines the release script reads. It is here rather than described
+# because the reading turns on the shape: seven "Issued to:" lines, four
+# in the signing chain and three more under the timestamp line, and the
+# one wanted is the innermost leaf of the first chain. Raw, because the
 # path SignTool echoes carries backslashes; the blank first line is
 # SignTool's own.
 VERIFIED = r"""
@@ -81,73 +83,73 @@ Verifying: target\release\bundle\nsis\RadialRig_0.1.6_x64-setup.exe
 
 
 Signature Index: 0 (Primary Signature)
-Hash of file (sha256): 6D2C8B639FD3761F5E67184A43F8447833B8366CE71A6A410FDB9C507AD4277B
+Hash of file (sha256): 0000000000000000000000000000000000000000000000000000000000000000
 
 Signing Certificate Chain:
     Issued to: Microsoft Identity Verification Root Certificate Authority 2020
 
     Issued by: Microsoft Identity Verification Root Certificate Authority 2020
 
-    Expires:   Sun Apr 16 11:44:40 2045
+    Expires:   Sun Jan 01 00:00:00 2045
 
-    SHA1 hash: F40042E2E5F7E8EF8189FED15519AECE42C3BFA2
+    SHA1 hash: 1111111111111111111111111111111111111111
 
 
         Issued to: Microsoft ID Verified Code Signing PCA 2021
 
         Issued by: Microsoft Identity Verification Root Certificate Authority 2020
 
-        Expires:   Tue Apr 01 13:15:20 2036
+        Expires:   Tue Jan 01 00:00:00 2036
 
-        SHA1 hash: 8E750F459DAF9A79D6370DB747AD2226866AD818
+        SHA1 hash: 2222222222222222222222222222222222222222
 
 
             Issued to: Microsoft ID Verified CS AOC CA 03
 
             Issued by: Microsoft ID Verified Code Signing PCA 2021
 
-            Expires:   Wed Mar 26 11:11:32 2031
+            Expires:   Wed Jan 01 00:00:00 2031
 
-            SHA1 hash: 06F826F5DDBB0A47AFC6BED6549B936461FFA7D0
+            SHA1 hash: 3333333333333333333333333333333333333333
 
 
                 Issued to: Sample Signer
 
                 Issued by: Microsoft ID Verified CS AOC CA 03
 
-                Expires:   Sat Sep 05 14:39:30 2026
+                Expires:   Sun Jan 04 00:00:00 2026
 
-                SHA1 hash: C02B0DFD2C4704B91320216920A928AD0992D8E7
+                SHA1 hash: 0000000000000000000000000000000000000000
 
 
-The signature is timestamped: Thu Sep 03 19:56:59 2026
+The signature is timestamped: Thu Jan 01 00:00:00 2026
 
 Timestamp Verified by:
     Issued to: Microsoft Identity Verification Root Certificate Authority 2020
 
     Issued by: Microsoft Identity Verification Root Certificate Authority 2020
 
-    Expires:   Sun Apr 16 11:44:40 2045
+    Expires:   Sun Jan 01 00:00:00 2045
 
-    SHA1 hash: F40042E2E5F7E8EF8189FED15519AECE42C3BFA2
+    SHA1 hash: 1111111111111111111111111111111111111111
 
 
         Issued to: Microsoft Public RSA Timestamping CA 2020
 
         Issued by: Microsoft Identity Verification Root Certificate Authority 2020
 
-        Expires:   Mon Nov 19 13:42:31 2035
+        Expires:   Mon Jan 01 00:00:00 2035
 
-        SHA1 hash: 27F0ABAC2877BA255F62B389B43FF539A0FB598E
+        SHA1 hash: 4444444444444444444444444444444444444444
 
 
             Issued to: Microsoft Public RSA Time Stamping Authority
 
             Issued by: Microsoft Public RSA Timestamping CA 2020
 
-            Expires:   Thu Oct 22 13:46:55 2026
+            Expires:   Sun Feb 01 00:00:00 2026
 
-            SHA1 hash: 9D64791BDBA7AB705D8EEB6BC275951F512BC45C
+            SHA1 hash: 5555555555555555555555555555555555555555
 
 
 
@@ -436,7 +438,7 @@ def test_the_four_versions_must_agree_or_the_build_refuses(
 
 # --- item 6: the script never presses outward --------------------------
 
-def test_the_script_starts_six_programs_and_gh_is_not_one_of_them(release):
+def test_the_script_starts_five_programs_and_gh_is_not_one_of_them(release):
     """Publishing is the owner's press, and the guard is mechanical.
 
     The script prints the two publish commands and starts neither of
@@ -449,12 +451,11 @@ def test_the_script_starts_six_programs_and_gh_is_not_one_of_them(release):
     SignTool is the fourth program, added by PLAN-0011 phase 1: the
     build now signs the installer, and this script reads that signature
     back before it assembles anything, so an unsigned installer refuses
-    here rather than reaching a reader's machine. osslsigncode and
-    secret-tool are its Linux counterpart and the keyring's reader
-    (PLAN-0039 phase 2).
+    here rather than reaching a reader's machine. osslsigncode is its
+    Linux counterpart (PLAN-0039 phase 2).
     """
     assert release.PROGRAMS == ("git", "uv", "cargo", "signtool",
-                                "osslsigncode", "secret-tool")
+                                "osslsigncode")
     assert "gh" not in release.PROGRAMS
 
     # git is narrowed to the two subcommands that only read: this script
@@ -497,11 +498,9 @@ def test_the_script_starts_six_programs_and_gh_is_not_one_of_them(release):
         release.run(["signtool", "sign", "somewhere"], ROOT)
     with pytest.raises(SystemExit):
         release.run(["signtool"], ROOT)
-    # The two Linux programs only read: no signing, no storing, no
-    # clearing of a password.
+    # Its Linux counterpart only reads too, and no keyring is asked.
     for argv in (["osslsigncode", "sign"], ["osslsigncode"],
-                 ["secret-tool", "store"], ["secret-tool", "clear"],
-                 ["secret-tool"]):
+                 ["secret-tool", "lookup"]):
         with pytest.raises(SystemExit):
             release.run(argv, ROOT)
 
@@ -529,9 +528,9 @@ def test_the_script_starts_six_programs_and_gh_is_not_one_of_them(release):
     assert len(publish) == 1, publish
     assert "--draft=false" in publish[0] and "--latest" in publish[0], publish[0]
 
-    # Every printed command is one physical line. The owner's shell is
-    # PowerShell, where a trailing backslash is a stray argument rather
-    # than a continuation, so a wrapped command would paste broken.
+    # Every printed command is one physical line. In PowerShell a
+    # trailing backslash is a stray argument rather than a continuation,
+    # so a wrapped command would paste broken.
     for line in release.PRESS.splitlines():
         assert not line.rstrip("\n").endswith("\\"), line
 
@@ -596,24 +595,24 @@ def test_the_press_reads_the_signer_and_the_timestamp_back(
     signature = release.verify_installer(signed)
 
     assert signature == release.Signature(
-        "Sample Signer", "Thu Sep 03 19:56:59 2026")
+        "Sample Signer", "Thu Jan 01 00:00:00 2026")
     printed = capsys.readouterr().out
     assert "Sample Signer" in printed
-    assert "Thu Sep 03 19:56:59 2026" in printed
+    assert "Thu Jan 01 00:00:00 2026" in printed
     assert release.SIGNATURE_FILE == "signature.txt"
 
 
-# `osslsigncode verify` over a file jug signed on 2026-12-18, cut to the
-# lines the reader meets, with the signer's name replaced.
+# A sample of `osslsigncode verify`, cut to the lines the reader meets,
+# with the signer and the time invented.
 OSSL_VERIFIED = """\
 Signer's certificate:
 \t------------------
 \tSigner #0:
-\t\tSubject: CN=Sample Signer,O=Sample Signer,C=US
+\t\tSubject: CN=Sample Signer,O=Sample Signer,C=XX
 \t\tIssuer : CN=Microsoft ID Verified CS AOC CA 03,O=Microsoft Corporation,C=US
 
 Countersignatures:
-\tTimestamp time: Dec 18 23:44:36 2026 GMT
+\tTimestamp time: Jan 10 00:00:00 2026 GMT
 
 Timestamp verified using:
 \t------------------
@@ -631,7 +630,7 @@ Succeeded
 def test_on_linux_osslsigncode_reads_the_signature_back(
     release, monkeypatch, tmp_path,
 ):
-    """The Linux read: the owner's name and a valid timestamp, or a refusal.
+    """The Linux read: the pinned signer and a valid timestamp, or a refusal.
 
     Microsoft's root stands over every Artifact Signing customer, and
     osslsigncode passes a signature with no timestamp, so neither its
@@ -656,7 +655,7 @@ def test_on_linux_osslsigncode_reads_the_signature_back(
 
     monkeypatch.setattr(release, "run", answering(OSSL_VERIFIED))
     assert release.verify_installer(built) == release.Signature(
-        "Sample Signer", "Dec 18 23:44:36 2026 GMT")
+        "Sample Signer", "Jan 10 00:00:00 2026 GMT")
 
     for broken in (
         None,
@@ -734,7 +733,7 @@ def test_the_press_verifies_after_the_build_and_before_it_assembles(
     wheel.write_bytes(b"the wheel this tree builds")
     installer = tmp_path / "RadialRig_9.9.9_x64-setup.exe"
     installer.write_bytes(b"an installer that carries a signature")
-    signed = release.Signature("Sample Signer", "Thu Sep 03 19:56:59 2026")
+    signed = release.Signature("Sample Signer", "Thu Jan 01 00:00:00 2026")
 
     seen: list[str] = []
     handed: list[tuple] = []
@@ -793,7 +792,7 @@ def test_the_press_verifies_after_the_build_and_before_it_assembles(
 def test_the_verify_reading_takes_the_leaf_and_not_the_timestamp_chain(
     release,
 ):
-    """The parser, over a verify this machine really printed.
+    """The parser, over the whole shape of a real verify.
 
     Three certificates stand above the signer in the signing chain and
     three more stand under the timestamp line, all of them written
@@ -804,7 +803,7 @@ def test_the_verify_reading_takes_the_leaf_and_not_the_timestamp_chain(
     """
     signature = release.read_signature(VERIFIED)
     assert signature.signer == "Sample Signer"
-    assert signature.timestamp == "Thu Sep 03 19:56:59 2026"
+    assert signature.timestamp == "Thu Jan 01 00:00:00 2026"
 
     # The trap this reading avoids, spelled out: the timestamp chain
     # ends with a name of its own, and it is not the signer's.
@@ -817,7 +816,7 @@ def test_the_verify_reading_takes_the_leaf_and_not_the_timestamp_chain(
     # that. A verify that names no certificate at all is one too.
     for broken in (
         VERIFIED[:VERIFIED.index("The signature is timestamped:")],
-        "The signature is timestamped: Thu Sep 03 19:56:59 2026\n",
+        "The signature is timestamped: Thu Jan 01 00:00:00 2026\n",
     ):
         with pytest.raises(release.Refusal) as refused:
             release.read_signature(broken)
@@ -1071,8 +1070,8 @@ def test_the_build_refuses_a_wheel_that_is_not_the_pinned_one(
     assert "pin-wheel" in said.err
     assert made in said.err
     # And it says the re-pin is a new commit, so the Linux bundles must
-    # be built again on it (PLAN-0022 phase 1, prescription 3): v0.1.7
-    # was re-pinned and then assembled with the old bundles.
+    # be built again on it (PLAN-0022 phase 1, prescription 3):
+    # otherwise they would carry the old pin.
     assert "release-linux" in said.err, said.err
 
     # The digest agrees: the build carries on to the installer, which is
@@ -1386,8 +1385,8 @@ SHIPPED_ID = "A8063EFC34527166"
 # A made-up password. It opens no key; it is here to be looked for.
 STAND_IN_PASSWORD = "a-stand-in-password-Zq41"
 
-# The line the owner runs to store the password, restated: the refusal
-# must name it word for word.
+# The line that stores the password, restated: the refusal must name it
+# word for word.
 CMDKEY = "cmdkey /generic:radialrig-updater-key /user:radialrig /pass"
 
 
@@ -1405,13 +1404,13 @@ def six_assets(version: str) -> tuple[str, ...]:
 
 @pytest.fixture(autouse=True)
 def no_real_update_key(release, monkeypatch, tmp_path):
-    """No test here reaches the owner's update key, its password or keyring.
+    """No test here reaches the real update key or its password.
 
-    Constraint 8: the key and its password stay on the owner's computer,
-    and a suite run does not so much as look for them. The key's place
-    moves into tmp_path, where nothing exists, and the Credential Manager
-    reader fails any test that reaches it. A test that needs a key or a
-    password stands in its own on top of these.
+    Constraint 8: the key and its password stay on the computer that
+    makes the release, and a suite run does not so much as look for
+    them. The key's place moves into tmp_path, where nothing exists, and
+    the Credential Manager reader fails any test that reaches it. A test
+    that needs a key or a password stands in its own on top of these.
     """
     monkeypatch.setattr(
         release, "update_key_path",
@@ -1428,6 +1427,10 @@ def no_real_update_key(release, monkeypatch, tmp_path):
     # Most tests here pin the Windows sentences, on either host; a test of
     # the Linux path says so.
     monkeypatch.setattr(release, "WINDOWS", True)
+    # A password one test gives on standard input ends with that test.
+    release.given_password.cache_clear()
+    yield
+    release.given_password.cache_clear()
 
 
 class StandInSubprocess:
@@ -1493,13 +1496,13 @@ def test_the_signing_step_refuses_a_missing_key_a_key_here_and_no_password(
 ):
     """Prescription 4's three refusals, each exit 3 with its own sentence.
 
-    No key where the owner keeps it. A key path that resolves inside this
-    repository, where a commit could publish it. No password in
-    Credential Manager, or an empty one, which names the line the owner
-    runs. Each stops before the signer starts, both in the signing step
-    and in the press, where preflight asks first so that no build runs
-    for a release that could not be signed. The key's place and the
-    credential reader are stood in; the real ones are never reached.
+    No key where the script looks for it. A key path that resolves
+    inside this repository, where a commit could publish it. No password
+    in Credential Manager, or an empty one, which names the line to run.
+    Each stops before the signer starts, both in the signing step and in
+    the press, where preflight asks first so that no build runs for a
+    release that could not be signed. The key's place and the credential
+    reader are stood in; the real ones are never reached.
     """
     installer = tmp_path / "RadialRig_9.9.9_x64-setup.exe"
     installer.write_bytes(b"an installer")
@@ -1626,9 +1629,13 @@ def test_the_password_reaches_the_signer_through_its_environment_alone(
     assert door.calls == []
 
     # An ordinary start hands no environment of its own: the child takes
-    # this one, which holds no password.
-    release.run(["git", "status", "--porcelain"], ROOT, capture=True)
-    assert door.calls[-1][1].get("env") is None
+    # this one, which holds no password. Nor does it get this script's
+    # standard input, where the password arrives on Linux.
+    for argv in (["git", "status", "--porcelain"], ["cargo", "tauri", "build"],
+                 ["uv", "build"]):
+        release.run(argv, ROOT)
+        assert door.calls[-1][1].get("env") is None
+        assert door.calls[-1][1]["stdin"] == subprocess.DEVNULL, argv
 
 
 def test_a_signature_counts_only_when_its_key_id_is_the_shipped_one(
@@ -1730,7 +1737,7 @@ def test_assemble_signs_the_uploaded_bytes_and_writes_latest_json(
     monkeypatch.setattr(release, "sign_update", stand_in_sign)
     address = release.parse_address(BOOTSTRAP)
     authenticode = release.Signature("Sample Signer",
-                                     "Thu Sep 03 19:56:59 2026")
+                                     "Thu Jan 01 00:00:00 2026")
 
     out = release.assemble(version, wheel, installer, (appimage, deb),
                            "a1b2", authenticode, address)
@@ -1928,30 +1935,107 @@ def test_a_password_of_blanks_alone_is_refused_and_a_real_one_kept_whole(
         assert release.update_password(lambda name, said=kept: said) == kept
 
 
-def test_on_linux_the_password_comes_from_the_keyring_unprinted(
+class Terminal(io.StringIO):
+    """Standard input as a terminal shows it, with nothing to read."""
+
+    def isatty(self):
+        return True
+
+
+def test_on_linux_the_password_is_given_and_never_stored(
     release, monkeypatch, capsys,
 ):
-    """secret-tool looks the password up; it is kept whole and not shown.
+    """Standard input's first line, or what a terminal asks for (#103).
 
-    No such entry, which secret-tool answers with exit 1, is the refusal
-    that names the line that stores one.
+    The line loses its ending and nothing else, and it is read once for
+    every signature a release makes. No program is started to find it.
+    Nothing given is the refusal that says how to give it.
     """
     monkeypatch.setattr(release, "WINDOWS", False)
-    keyring = StandInSubprocess(stdout=f" {STAND_IN_PASSWORD} ")
-    monkeypatch.setattr(release, "subprocess", keyring)
+    nothing = StandInSubprocess()
+    monkeypatch.setattr(release, "subprocess", nothing)
     reader = release.real_read_credential
-    assert release.update_password(reader) == f" {STAND_IN_PASSWORD} "
-    assert keyring.calls[0][0] == [
-        "secret-tool", "lookup", "name", "radialrig-updater-key"]
+
+    def given(stdin) -> str:
+        release.given_password.cache_clear()
+        monkeypatch.setattr(sys, "stdin", stdin)
+        return release.update_password(reader)
+
+    kept = f" {STAND_IN_PASSWORD} "
+    for text in (kept, kept + "\n", kept + "\nanother line\n"):
+        assert given(io.StringIO(text)) == kept, repr(text)
+    # Read once: the next signature gets it from this process.
+    assert release.update_password(reader) == kept
+
+    monkeypatch.setattr(release.getpass, "getpass", lambda prompt: kept)
+    assert given(Terminal()) == kept
+
+    def closed(prompt):
+        raise EOFError
+
+    monkeypatch.setattr(release.getpass, "getpass", closed)
+    for stdin in (io.StringIO(""), io.StringIO("\n"), io.StringIO("  \n"),
+                  Terminal()):
+        with pytest.raises(release.Refusal) as refused:
+            given(stdin)
+        assert "Standard input holds" in str(refused.value)
+        assert release.STDIN_HELP in str(refused.value)
+        assert "cmdkey" not in str(refused.value)
+
+    # Bytes that are not text are refused, and the refusal shows none.
+    with pytest.raises(release.Refusal) as refused:
+        given(io.TextIOWrapper(io.BytesIO(b"caf\xe9-secret\n"),
+                               encoding="utf-8"))
+    shown = "".join(traceback.format_exception(refused.value))
+    assert "not text" in shown and "0xe9" not in shown, shown
+
     said = capsys.readouterr()
     assert STAND_IN_PASSWORD not in said.out + said.err
+    assert nothing.calls == []
 
-    monkeypatch.setattr(release, "subprocess",
-                        StandInSubprocess(returncode=1, stdout=""))
-    with pytest.raises(release.Refusal) as refused:
-        release.update_password(reader)
-    assert ("secret-tool store --label='RadialRig update key password' "
-            "name radialrig-updater-key") in str(refused.value)
+
+def test_a_password_that_does_not_open_the_key_stops_before_any_build(
+    release, monkeypatch, tmp_path, capsys,
+):
+    """Preflight signs one small file, so a mistyped password stops there.
+
+    Exit 3, the refusal that built nothing, and the Linux step is never
+    reached. With the right password the same press goes on to it. The
+    file signed is a throwaway one, and nothing of it is left.
+    """
+    class Reached(Exception):
+        """The Linux step, which stands after preflight."""
+
+    def stand_in_linux(version, source):
+        raise Reached()
+
+    stand_in_signing(release, monkeypatch, tmp_path)
+    monkeypatch.setattr(release, "collect_linux", stand_in_linux)
+    real_run = release.run
+
+    def git_stood_in(argv, cwd, capture=False, **kwargs):
+        if argv[0] == "git":
+            return "" if argv[1] == "status" else "a1b2c3"
+        return real_run(argv, cwd, capture=capture, **kwargs)
+
+    monkeypatch.setattr(release, "run", git_stood_in)
+
+    wrong = StandInSubprocess(returncode=1, stderr="Wrong password for that key")
+    monkeypatch.setattr(release, "subprocess", wrong)
+    assert release.main(["--linux", str(tmp_path)]) == release.REFUSED
+    said = capsys.readouterr().err
+    assert "Wrong password for that key" in said
+    assert "no update could be signed" in said
+    assert len(wrong.calls) == 1
+
+    right = StandInSubprocess(read(THROWAWAY_SIG))
+    monkeypatch.setattr(release, "subprocess", right)
+    with pytest.raises(Reached):
+        release.main(["--linux", str(tmp_path)])
+    (argv, _), = right.calls
+    assert not Path(argv[-1]).parent.exists()
+    said = capsys.readouterr()
+    assert STAND_IN_PASSWORD not in said.out + said.err
 
 
 def test_a_truncated_or_malformed_signature_is_refused(release):
@@ -2005,7 +2089,7 @@ def carries_version(name: str, version: str) -> bool:
 def test_both_files_the_release_signs_carry_their_version_as_the_app_reads_it(
     release, monkeypatch, tmp_path,
 ):
-    """The owner's decision of 2026-10-03, on the release's side.
+    """The version check, on the release's side.
 
     tauri-cli 2.11.4 writes no version into a signature, so the app
     reads the version out of the signed file's name instead, which keeps
@@ -2148,10 +2232,10 @@ def test_the_linux_step_takes_bundles_built_from_the_commit_being_released(
 def test_the_linux_step_refuses_bundles_built_from_another_commit(
     release, linux_tree, tmp_path,
 ):
-    """REL-008 as the verification found it and as v0.1.7 shipped:
-    bundles from an older commit at the same version and the same pin.
-    The names and the checksums all agree, so only the commit can tell
-    them apart, and the refusal names both commits and the rerun."""
+    """REL-008: bundles from an older commit at the same version and the
+    same pin. The names and the checksums all agree, so only the commit
+    can tell them apart, and the refusal names both commits and the
+    rerun."""
     source = linux_artifact(release, tmp_path / "artifact", "9.9.9",
                             {"commit": linux_tree.older,
                              "package_sha256": TREE_PIN})
@@ -2279,10 +2363,10 @@ def test_the_linux_workflow_records_its_commit_and_pin_beside_the_bundles():
     assert sums and all(BUILT_FROM in line for line in sums), sums
 
 
-# PLAN-0022 phase 3, from the code review: the record's two values are
-# read as a commit and a digest, never as text to echo. A value of any
-# other form, or a record nested past the JSON reader's depth, is a
-# record this script cannot read.
+# PLAN-0022 phase 3: the record's two values are read as a commit and a
+# digest, never as text to echo. A value of any other form, or a record
+# nested past the JSON reader's depth, is a record this script cannot
+# read.
 UNREADABLE = "names no commit and engine pin this script can read"
 
 
@@ -2330,8 +2414,8 @@ def test_the_linux_step_reads_its_record_as_a_commit_and_a_pin(
 def test_the_linux_step_reads_a_record_holding_a_number_past_the_limit(
     release, linux_tree, tmp_path,
 ):
-    """From the second reader: Python's integer limit raises a ValueError
-    that is not a JSONDecodeError."""
+    """Python's integer limit raises a ValueError that is not a
+    JSONDecodeError."""
     record = {"commit": linux_tree.head, "package_sha256": TREE_PIN}
     source = linux_artifact(release, tmp_path / "artifact", "9.9.9", record)
     with_record_text(release, source, '{"commit": ' + "1" * 5000 + "}")
@@ -2344,8 +2428,8 @@ def test_the_linux_step_reads_a_record_holding_a_number_past_the_limit(
 def test_a_checksum_that_is_not_a_digest_is_never_echoed(
     release, linux_tree, tmp_path, line,
 ):
-    """From the second reader: the checksums file's digest column was
-    quoted in the mismatch refusal as it stood."""
+    """The checksums file's digest column was quoted in the mismatch
+    refusal as it stood."""
     record = {"commit": linux_tree.head, "package_sha256": TREE_PIN}
     source = linux_artifact(release, tmp_path / "artifact", "9.9.9", record)
     name = (release.linux_asset_names("9.9.9")[0] if line == "bundle"
@@ -2371,8 +2455,8 @@ SIGNING = ROOT / "app" / "src-tauri" / "installer" / "signing.json"
 # value from.
 FORK_SCAN_ROOTS = ("app", "scripts", ".github", "src/radialrig")
 FORK_SCAN_SKIPS = ("src/radialrig/data/research/", "src/radialrig/data/skills/")
-# A workshop-only test module spells the owner's handles to sweep for
-# them; the public copy does not carry it.
+# A test module the private workshop may carry and the public copy does
+# not. It spells the values it sweeps for.
 FORK_SCAN_PRIVATE = ("src/radialrig/tests/test_workshop.py",)
 
 # The files that show the name a user sees: in the window, the

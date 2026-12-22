@@ -94,8 +94,8 @@ from radialrig.tests.test_mount import (  # noqa: F401 - helpers, by name
 SCOPE = "twin-scope"
 SKILL_DIR = ".claude/skills/session-handoff"
 
-# A folder name with a space in it, which is the ordinary case on this
-# machine: anything a reader keeps under their own name carries one.
+# A folder name with a space in it, which is an ordinary case on Windows:
+# a user folder named for a person often carries one.
 SPACED = "My Project"
 
 # The walkthrough's own form target, and every command block on a page.
@@ -949,12 +949,12 @@ def test_every_command_over_a_spaced_path_parses_as_one_argument(
 ):
     r"""A block a reader copies has to survive the shell they paste it into.
 
-    A project under a folder with a space in its name is the ordinary case
-    on this machine — `C:\Users\First Last\proj` is where a reader keeps
-    one — and the line the page draws beside a press is the page's parity
-    claim. Pasted bare, that line reaches the argument parser as two
-    arguments and is refused, so the claim would be false exactly where a
-    reader most needs it.
+    A project under a folder with a space in its name is an ordinary
+    case on Windows — `C:\Users\First Last\proj` is where a reader may
+    keep one — and the line the page draws beside a press is the page's
+    parity claim. Pasted bare, that line reaches the argument parser as
+    two arguments and is refused, so the claim would be false exactly
+    where a reader most needs it.
     """
     root = _host(tmp_path / SPACED)
     assert " " in str(root)
@@ -1210,7 +1210,7 @@ def test_a_set_up_folder_opens_its_project_screen_from_add_a_project(
     """Prescription 3, the other half: in the app a folder already set up
     opens its own project screen from Add a project, whatever it still
     lacks, and no walkthrough is opened on it."""
-    every = _host(tmp_path / "telemetry")
+    every = _host(tmp_path / "tulip-app")
     assert run(capsys, "mount", str(every))[0] == report.OK
     assert run(capsys, "skill", "add", "--all", str(every))[0] == report.OK
     some = _host(tmp_path / "weather-radar")
@@ -1240,7 +1240,7 @@ def test_a_setup_that_connected_while_claude_desktop_runs_carries_both_warnings(
     that left the client's settings alone says nothing about it."""
     lock = plant_lock(client_here)
     label = cn.CLIENTS[CLIENT].label
-    root = _make_project(tmp_path / "pit-strategy").resolve()
+    root = _make_project(tmp_path / "pine-app").resolve()
     run_ = manage()
     review = opened(run_, root)
     assert (f'<p class="warn">{report.client_running_before(cn.CLIENTS[CLIENT])}</p>'
@@ -1710,7 +1710,7 @@ def test_a_folder_that_isnt_there_offers_the_folder_field_and_choose_a_folder(
         assert f'<button class="primary" type="submit">{manage_web.ADD_LABEL}</button>' in body
         assert f">{setup_web.CANCEL_LABEL}</button>" in body
     # Continue, with the slip mended, opens Add a project on that folder.
-    fresh = _make_project(tmp_path / "pit-strategy").resolve()
+    fresh = _make_project(tmp_path / "pine-app").resolve()
     action, inner = next(
         (a, i) for a, i in GET_FORM.findall(card) if 'id="root"' in i)
     fields = dict(HIDDEN.findall(inner))
@@ -2335,7 +2335,7 @@ def test_an_update_whose_only_pending_work_is_an_unread_record_says_so(
     line's exit 5). The card says nothing will be updated and why; the
     press writes nothing and says the same, never that the project is up
     to date."""
-    root = _make_project(tmp_path / "pit-wall").resolve()
+    root = _make_project(tmp_path / "fern-app").resolve()
     mnt.mount(root)
     sk.add_all(root, SKILL)
     ro.record_seen(root)
@@ -2541,13 +2541,13 @@ def test_clean_up_says_what_it_did_when_it_stops_or_finds_nothing(
 def test_a_repair_that_ends_disconnected_never_says_to_press_repair(
     tmp_path, monkeypatch, env, client_here, command, capsys, manage, fixed_day, origin,
 ):
-    """The 0.1.26 review's F5: Claude Desktop writes an old entry back
-    between the repair's two steps. The record is gone by then, so the
-    project's way back is Connect, and the sentence says so; the warning
-    after it names the entries to look for and never Repair, which this
-    project no longer offers."""
+    """Claude Desktop writes an old entry back between the repair's two
+    steps. The record is gone by then, so the project's way back is
+    Connect, and the sentence says so; the warning after it names the
+    entries to look for and never Repair, which this project no longer
+    offers."""
     label = cn.CLIENTS[CLIENT].label
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     read_key, write_key = record_of(root)["entries"]
     old = json.loads(client_here.read_text(encoding="utf-8"))
     old["mcpServers"] = {read_key: {**old["mcpServers"][read_key], "args": ["old"]}}
@@ -3098,22 +3098,22 @@ def test_repair_runs_on_one_press_from_the_project_and_from_projects(
     line, the project reconnected, and the repair's event in the log."""
     label = cn.CLIENTS[CLIENT].label
     roots = {}
-    for name in ("pit-wall", "brake-bias"):
+    for name in ("fern-app", "birch-app"):
         roots[name] = connected_host(tmp_path, name)
         drop_entry(client_here, record_of(roots[name])["key"])
         assert ro.verify(roots[name]).connected == ro.CONNECTED_MISMATCH
     run_ = manage()
 
-    page = project_page(run_, roots["pit-wall"])
+    page = project_page(run_, roots["fern-app"])
     form = [dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)">', inner))
             for inner in re.findall(r'<form method="post" action="[^"]+">(.*?)</form>',
                                     main_of(page), re.S)]
     repair = next(f for f in form if f.get("action") == manage_web.REPAIR)
     repair.pop("token")
-    assert repair == {"action": manage_web.REPAIR, "root": str(roots["pit-wall"]), **NOW}
+    assert repair == {"action": manage_web.REPAIR, "root": str(roots["fern-app"]), **NOW}
     before = len(log_events())
     done = pressed(run_, repair)
-    assert cn.is_connected(roots["pit-wall"], CLIENT)
+    assert cn.is_connected(roots["fern-app"], CLIENT)
     tone, sentence, warning, details = result_of(done)
     assert (tone, sentence, warning) == (
         manage_web.RESULT_DONE,
@@ -3125,19 +3125,19 @@ def test_repair_runs_on_one_press_from_the_project_and_from_projects(
     assert (what, outcome) == ("press repair confirm", f"{manage_web.REPAIRED} exit {report.OK}")
 
     listing = run_.page()
-    row = roster_row(listing, "brake-bias")
+    row = roster_row(listing, "birch-app")
     fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)">', row))
     fields.pop("token")
     fields.pop("s", None)
     fields.pop("view", None)
-    assert fields == {"action": manage_web.REPAIR, "root": str(roots["brake-bias"]),
+    assert fields == {"action": manage_web.REPAIR, "root": str(roots["birch-app"]),
                       "confirm": "yes", "from": manage_web.ROSTER}
     before = len(log_events())
     done = pressed(run_, fields)
-    assert cn.is_connected(roots["brake-bias"], CLIENT)
+    assert cn.is_connected(roots["birch-app"], CLIENT)
     assert result_of(done)[:3] == (
         manage_web.RESULT_DONE,
-        f"Reconnected brake-bias to {label}. Fully quit and reopen {label} to use it.", "")
+        f"Reconnected birch-app to {label}. Fully quit and reopen {label} to use it.", "")
     assert screen_of(done) == "projects"
     body = main_of(done)
     assert body.index("</header>") < body.index('<div class="result done"') < body.index(
@@ -3156,7 +3156,7 @@ def test_repairs_guard_is_asked_again_when_the_press_arrives(
     uses, with what's in the way behind Details; from Projects, the line
     names the project. The log keeps the refusal."""
     label = cn.CLIENTS[CLIENT].label
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     drop_entry(client_here, record_of(root)["key"])
     run_ = manage()
     assert status_band(project_page(run_, root))[0][2] == "Repair"
@@ -3201,7 +3201,7 @@ def test_repairs_guard_is_asked_again_when_the_press_arrives(
     assert client_here.read_bytes() == before_bytes
     tone, sentence, _, details = result_of(done)
     assert tone == manage_web.RESULT_FAILED
-    assert sentence == (f"Couldn't repair pit-wall's {label} link right now. Nothing was "
+    assert sentence == (f"Couldn't repair fern-app's {label} link right now. Nothing was "
                         "changed. Check Details to see why.")
     assert " ".join(guard.why.split()) in details
     assert screen_of(done) == "projects"
@@ -3229,7 +3229,7 @@ def test_a_press_says_nothing_was_written_only_where_nothing_was(
     run_ = manage()
 
     # A refusal: a folder of the project's own where the skill goes.
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     (root / first.skills / other).mkdir(parents=True)
     (root / first.skills / other / "ours.md").write_bytes(b"our own skill\n")
     before = tree(root)
@@ -3354,8 +3354,8 @@ def test_a_press_while_the_client_is_open_carries_the_warning_before_and_after(
     sentence from `wording.md`, once, in place of the engine's own."""
     client = cn.CLIENTS[CLIENT]
     label = client.label
-    root = connected_host(tmp_path, "pit-wall")
-    lost = connected_host(tmp_path, "brake-bias")
+    root = connected_host(tmp_path, "fern-app")
+    lost = connected_host(tmp_path, "birch-app")
     drop_entry(client_here, record_of(lost)["key"])
     keys = tuple(record_of(root)["entries"])
     plant_lock(client_here)
@@ -3369,7 +3369,7 @@ def test_a_press_while_the_client_is_open_carries_the_warning_before_and_after(
     band = main_of(lost_page).split('<div class="status-band">', 1)[1].split(
         '<table class="skill-grid">', 1)[0]
     assert f'<p class="warn">{html.escape(ahead, quote=False)}</p>' in band
-    row = roster_row(run_.page(), "brake-bias")
+    row = roster_row(run_.page(), "birch-app")
     assert f'<p class="warn">{html.escape(ahead, quote=False)}</p>' in row
     # A skill press writes no client settings, so it carries none.
     assert ahead not in grid_of_page(page)
@@ -3448,8 +3448,8 @@ def test_one_press_changes_wait_their_turn_in_the_one_write_queue(
     one-press change waits at the queue while another write holds it,
     writes nothing while it waits, and runs once the queue is free. The
     test knows the request reached the queue, rather than sleeping."""
-    root = connected_host(tmp_path, "pit-wall")
-    lost = connected_host(tmp_path, "brake-bias")
+    root = connected_host(tmp_path, "fern-app")
+    lost = connected_host(tmp_path, "birch-app")
     drop_entry(client_here, record_of(lost)["key"])
     other = next(name for name in sk.catalog_names() if name != SKILL)
     first, second = sk.harnesses()[:2]
@@ -3516,9 +3516,9 @@ def test_a_press_that_stops_after_writing_while_the_client_is_open_still_warns(
     was open is read off the settings files the press changed, not off
     the engine's report, which a stop never reaches (phase 1 review A1)."""
     label = cn.CLIENTS[CLIENT].label
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     keys = tuple(record_of(root)["entries"])
-    lost = connected_host(tmp_path, "brake-bias")
+    lost = connected_host(tmp_path, "birch-app")
     drop_entry(client_here, record_of(lost)["key"])
     plant_lock(client_here)
     run_ = manage()
@@ -3606,7 +3606,7 @@ def test_switching_off_a_skill_whose_every_file_was_edited_says_what_stayed(
     removed, and the line says so rather than "Removed unedited files"
     (phase 1 review A5)."""
     first = sk.harnesses()[0]
-    root = connected_host(tmp_path, "pit-wall")
+    root = connected_host(tmp_path, "fern-app")
     sk.add_all(root, "plan-review", targets=(first.name,))
     assert sk.catalog_entry("plan-review").files == ("SKILL.md",)
     edited = root / first.skills / "plan-review" / "SKILL.md"
@@ -3635,10 +3635,10 @@ def test_a_repair_whose_fresh_connect_fails_says_the_project_is_disconnected(
     Claude Desktop's settings, and naming the record where the entries
     were gone already (phase 1 review B4)."""
     label = cn.CLIENTS[CLIENT].label
-    # Pit-wall's settings still hold one entry the removal takes out;
-    # brake-bias's hold neither.
-    taken = connected_host(tmp_path, "pit-wall")
-    bare = connected_host(tmp_path, "brake-bias")
+    # fern-app's settings still hold one entry the removal takes out;
+    # birch-app's hold neither.
+    taken = connected_host(tmp_path, "fern-app")
+    bare = connected_host(tmp_path, "birch-app")
     drop_entry(client_here, record_of(taken)["key"])
     for key in record_of(bare)["entries"]:
         drop_entry(client_here, key)
@@ -3689,6 +3689,6 @@ def test_a_repair_whose_fresh_connect_fails_says_the_project_is_disconnected(
     assert not cn.record_path(bare).is_file()
     assert result_of(done)[:2] == (
         manage_web.RESULT_PARTLY,
-        "Removed the old connection record for brake-bias, but couldn't connect "
+        "Removed the old connection record for birch-app, but couldn't connect "
         "again. Press Connect on its screen to try again.")
     assert run_.running

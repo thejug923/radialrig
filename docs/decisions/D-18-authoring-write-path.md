@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-12-14
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: D-03, D-05, D-06, D-13, D-35
@@ -43,9 +43,10 @@ must:
    Either every path lands or none does. A half-applied change is a
    corpus defect, not a partial success.
 4. **Stop at the working tree.** No verb writes git — the reads a verb
-   may make are named in SPEC-3 section 1. A person approves the ruling
-   and a person commits; an agent reads the diff
-   (D-35 commitment 2).
+   may make are named in SPEC-3 section 1. A person approves the
+   ruling, an agent reads the diff, and the commit follows
+   (D-35 commitment 2). The project's git
+   rules say what counts as that approval.
 5. Take the **whole file text from the caller**, except three things
    the tool writes itself. The first is the archive entry's
    `last-verified` (constraint 9). The second is the `last-verified` of
@@ -64,12 +65,10 @@ must:
 6. Live in a **second MCP server, registered at mount beside the
    retrieval server**, so capture is on from the first session and off
    only when the owner removes the entry
-   (D-35 commitment 6; owner ruling
-   2026-09-04). The retrieval server stays read-only, so D-13
-   constraint 5 binds it unchanged. The write schema stays inside
-   SPEC-3's 4,000-byte bound (raised from 2,500 by owner ruling
-   2026-09-05, and to 4,000 by owner ruling 2026-11-13), which is what
-   every session pays for carrying it.
+   (D-35 commitment 6). The retrieval server
+   stays read-only, so D-13 constraint 5 binds it unchanged. The write
+   schema stays inside SPEC-3's 4,000-byte bound, which is what every
+   session pays for carrying it.
 7. Share `src/radialrig/doc_core.py` with the validator and the retrieval
    server.
    A third implementation of truth selection is a drift defect
@@ -109,37 +108,33 @@ this ruling asserted them without measurement)*. The testbed measured the
 null loop before any verb code existed, and the verbs beat it. An adopter
 who doubts the premise should measure the null loop first.
 
-Constraint 5 is the caller's choice, made 2026-08-15 against the
-recommendation that the tool build the frame. The consequence is stated
+Constraint 5 leaves the frame to the caller. The consequence is stated
 plainly: C2, C3 and C7 stay *validated*, not *guaranteed*, so a caller
 will iterate against the gate. The gate still holds the corpus.
 
-**Constraint 5's second exception came from use.** In the twelve weeks
-to 2026-11-12, 25 of 56 refused `amend_ruling` calls had left a
-dependent out, and every dependent had to come back as whole text even
-when only its date changed: 392,000 characters of them in all. In two
-projects agents edited rule files directly instead, and one agent
-gave the dependents as its reason. Naming an unchanged dependent by path keeps
-the completeness check and drops the copying, and the one line the tool
-writes is the stamp SPEC-1 section 8.5 already asks for
-(`reports/mcp-usage-2026-11/FINDINGS.md`, section 1).
+**Constraint 5's second exception came from use.** Every dependent had
+to come back as whole text even when only its date changed. Calls were
+refused for leaving a dependent out, and some agents edited rule files
+directly instead. Naming an unchanged dependent by path keeps the
+completeness check and drops the copying, and the one line the tool
+writes is the stamp SPEC-1 section 8.5 already asks for.
 
-**Constraint 5's third exception came from use too.** On 2026-12-14 the
-only retirement through the verb in the owner's Claude Code session logs
-was rejected, because three history entries linked to the record's live
-path and the move broke each link. No verb could repair a file under
-`docs/archive/` first, so the agent edited the three by hand. That day,
-103 of the 146 in-force records in the ten mounted projects on the
-owner's PC had an archived file linking to them. The rewrite changes
-only a link the move itself broke, so no archived position changes; the
-owner chose it over having the caller send each history entry whole,
-the copying issue #98 was about, and over letting C4 accept a link
-that leads nowhere (issue #99, PLAN-0036).
+**Constraint 5's third exception came from use too.** A retirement was
+rejected because three history entries linked to the record's live path
+and the move broke each link. No verb could repair a file under
+`docs/archive/` first, so the agent edited the three directly. The
+rewrite changes only a link the move itself broke, so no archived
+position changes. It was chosen over having the caller send each history
+entry whole, the copying issue #98 was about, and over letting C4 accept
+a link that leads nowhere (issue #99, PLAN-0036).
+
+**Constraint 4 leaves the approval to the project's git rules,** because
+projects differ in what counts as one. The shipped default asks every
+time, and a project may choose otherwise in its git rules.
 
 One known risk. A write server pointed at another corpus through
-`RADIALRIG_DOCS_ROOT` writes to that corpus. Until 2026-09-04
-constraint 6 kept the server off by default for that reason; the owner
-then ruled that an empty corpus is the larger risk (D-35 section 10,
+`RADIALRIG_DOCS_ROOT` writes to that corpus. The server is still on by
+default, because an empty corpus is the larger risk (D-35 section 10,
 first falsifier). The write still stops at the working tree (constraint
 4), so a misdirected write is a diff a person sees before any commit.
 

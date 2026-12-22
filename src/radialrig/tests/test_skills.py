@@ -139,7 +139,7 @@ def test_a_second_add_writes_nothing_at_all(project):
     assert again.current
     assert not again.wrote
     assert set(codes(again.dispositions)) == {mnt.SKILL_CURRENT}
-    assert all(d.detail == "3.6.1" for d in again.dispositions)
+    assert all(d.detail == "3.7.0" for d in again.dispositions)
 
 
 def test_a_plan_writes_nothing_and_matches_the_run(project):
@@ -808,14 +808,14 @@ def test_the_list_row_of_each_state(project):
     absent = state_of(project, SKILL)
     row = absent.list_disposition()
     assert (row.verb, row.code, row.detail) == (
-        mnt.ABSENT, mnt.SKILL_NOT_INSTALLED, "3.6.1",
+        mnt.ABSENT, mnt.SKILL_NOT_INSTALLED, "3.7.0",
     )
-    assert mnt.reason_text(row) == "3.6.1 available in this package; not installed here"
+    assert mnt.reason_text(row) == "3.7.0 available in this package; not installed here"
 
     sk.add(project, SKILL, today=INSTALL_DAY)
     row = state_of(project, SKILL).list_disposition()
     assert (row.verb, row.code) == (mnt.CURRENT, mnt.SKILL_CURRENT)
-    assert mnt.reason_text(row) == "3.6.1 already matches this package"
+    assert mnt.reason_text(row) == "3.7.0 already matches this package"
 
     (project / SKILL_DIR / "SKILL.md").write_bytes(b"# ours\n")
     assert state_of(project, SKILL).list_disposition().code == mnt.SKILL_EDITED
@@ -837,7 +837,7 @@ def test_the_list_row_of_an_installed_skill_the_package_outgrew(
     row = state_of(project, SKILL).list_disposition()
     assert (row.verb, row.code) == (mnt.LEFT, mnt.SKILL_REFRESHABLE)
     assert mnt.reason_text(row) == (
-        "3.6.1 installed; this package ships a newer release"
+        "3.7.0 installed; this package ships a newer release"
     )
 
 
@@ -1263,9 +1263,9 @@ def test_remove_all_applies_every_tree_in_one_write(project, monkeypatch):
 
 
 # --- refresh: the upgrade's skills half (PLAN-0021 phase 1, prescription 1)
-# D-36 rule 2 as amended on 2026-10-02: for each agent, every skill the
-# project already has with all its files in place and none edited comes up
-# to the packaged version; nothing is added, nothing removed is put back,
+# D-36 rule 2 as amended: for each agent, every skill the project
+# already has with all its files in place and none edited comes up to
+# the packaged version; nothing is added, nothing removed is put back,
 # and no edited file is written.
 
 REFRESH_DAY = dt.date(2026, 10, 2)
@@ -1454,9 +1454,9 @@ def plant(root: Path, harness: sk.Harness, name: str) -> None:
 
 
 def link_folder(link: Path, target: Path) -> bool:
-    """A folder link: a junction on Windows, where this account cannot
-    make a symlink, and a symlink elsewhere. False when neither can be
-    made here."""
+    """A folder link: a junction on Windows, where an ordinary account
+    usually cannot make a symlink, and a symlink elsewhere. False when
+    neither can be made here."""
     if sys.platform == "win32":
         done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)],
                               capture_output=True, text=True)
@@ -1537,12 +1537,11 @@ def test_a_planted_name_in_the_second_record_refuses_the_whole_removal(
 def test_a_skills_record_nested_past_the_parsers_depth_is_refused(
     tmp_path, capsys,
 ):
-    """PLAN-0022 phase 3, from the code review: Python's JSON reader
-    answers text nested past its depth with RecursionError, not a
-    ValueError, so the record's own refusal never ran. How deep it goes
-    depends on the host's stack limit: under an 8 MB stack this raises,
-    and with none (GitHub's runner) it reads as a list. Either is a
-    refusal."""
+    """PLAN-0022 phase 3: Python's JSON reader answers text nested past
+    its depth with RecursionError, not a ValueError, so the record's own
+    refusal never ran. How deep it goes depends on the host's stack
+    limit: under an 8 MB stack this raises, and with none (GitHub's
+    runner) it reads as a list. Either is a refusal."""
     root = _make_project(tmp_path / "sample-project")
     record = root / RECORD_REL
     record.parent.mkdir(parents=True)
@@ -1564,8 +1563,8 @@ def test_a_skills_record_nested_past_the_parsers_depth_is_refused(
 def test_a_planted_name_in_a_refusal_prints_no_line_of_its_own(
     tmp_path, capsys,
 ):
-    """PLAN-0022 phase 3, from the code review: the refusal quotes the
-    name it would not take, and the name comes from the record."""
+    """PLAN-0022 phase 3: the refusal quotes the name it would not take,
+    and the name comes from the record."""
     root = _make_project(tmp_path / "sample-project")
     sk.add(root, SKILL, today=INSTALL_DAY)
     planted = "a/b\nremoved   README.md\x1b[2K"
@@ -1586,8 +1585,8 @@ def test_a_planted_name_in_a_refusal_prints_no_line_of_its_own(
 def test_a_skills_record_with_a_number_past_the_readers_limit_is_refused(
     tmp_path, capsys,
 ):
-    """From the second reader: Python's integer limit raises a ValueError
-    that is not a JSONDecodeError."""
+    """Python's integer limit raises a ValueError that is not a
+    JSONDecodeError."""
     root = _make_project(tmp_path / "sample-project")
     record = root / RECORD_REL
     record.parent.mkdir(parents=True)
@@ -1608,9 +1607,8 @@ def test_a_skills_record_with_a_number_past_the_readers_limit_is_refused(
 def test_a_skill_entry_whose_name_is_not_text_refuses_the_removal(
     tmp_path, capsys, name,
 ):
-    """From the second reader: such an entry was dropped before the name
-    check saw it, so the removal went ahead and the record was rewritten
-    without it."""
+    """Such an entry was once dropped before the name check saw it, so
+    the removal went ahead and the record was rewritten without it."""
     root = _make_project(tmp_path / "sample-project")
     sk.add_all(root, SKILL, today=INSTALL_DAY)
     second = sk.harnesses()[1]

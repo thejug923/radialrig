@@ -65,9 +65,9 @@ fn main() {
 
     // The consent gate's word must stay true in the shipped app, so the
     // release build clears the DevTools door before the webview exists.
-    // The debug build keeps it: that port is the design loop's
-    // verification channel. The registry policy route stays open by
-    // ruling.
+    // The debug build keeps it: that port is how a developer inspects
+    // the window. The registry policy route stays open: this clears only
+    // the environment variable.
     //
     // debug_assertions stands in for the release profile here, as it
     // does on the windows_subsystem line at the top of this file. The

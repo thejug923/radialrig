@@ -8,11 +8,11 @@ table `roster.STORES` already carries. A platform with no roster row
 keeps no log either.
 
 An event is one header line and, under it, the lines a person saw: the
-report text, and for an error the traceback. The header starts at
-column 0 with the local time; every other line of an event is indented
-by two spaces, so no report line can ever read as the start of an
-event, and `radialrig log` can print the last twenty whole ones across
-the current file and the earlier one.
+report text without its diffs, and for an error the traceback. The
+header starts at column 0 with the local time; every other line of an
+event is indented by two spaces, so no report line can ever read as the
+start of an event, and `radialrig log` can print the last twenty whole
+ones across the current file and the earlier one.
 
 The file is best effort the way the roster is: `record`
 never raises, and a failure to write changes no exit code, no report,
@@ -42,7 +42,7 @@ import time
 import traceback
 from pathlib import Path
 
-from radialrig.mount import installed_version
+from radialrig.mount import DiffLine, installed_version
 from radialrig.roster import roster_path
 
 LOG_NAME = "radialrig.log"
@@ -74,6 +74,8 @@ INDENT = "  "
 SEP = "  "
 STAMP = "%Y-%m-%d %H:%M:%S"
 HEADER = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}  radialrig ")
+# What stands in an event for a diff the report printed.
+DIFF_LEFT_OUT = "(a diff belongs here; the log leaves it out)"
 
 
 # --- where the files are ----------------------------------------------
@@ -102,7 +104,8 @@ def format_event(surface: str, what: str, *, folder="", outcome: str = "",
     the process id, what ran, then the folder it ran against and its
     outcome where the caller gave them, and for an error its type and
     message. Every line of `lines` and of the error's traceback goes
-    under it, indented, one text line per line.
+    under it, indented, one text line per line. A diff holds lines of a
+    project's own file, so one sentence stands in for each diff.
     """
     fields = [
         (when or dt.datetime.now()).strftime(STAMP),
@@ -118,8 +121,13 @@ def format_event(surface: str, what: str, *, folder="", outcome: str = "",
     if error is not None:
         fields.append(f"error {type(error).__name__}: {_one_line(str(error))}")
     out = [SEP.join(fields)]
+    in_diff = False
     for text in lines:
-        out.extend(_indented(str(text)))
+        was, in_diff = in_diff, isinstance(text, DiffLine)
+        if not in_diff:
+            out.extend(_indented(str(text)))
+        elif not was:
+            out.append(INDENT + DIFF_LEFT_OUT)
     if error is not None:
         out.extend(_indented("".join(
             traceback.format_exception(type(error), error, error.__traceback__))))

@@ -230,9 +230,9 @@ pub fn address_of(said: &str) -> &str {
 /// The one extra shape the debug switch may take: an absolute path to a
 /// wheel that is on this machine.
 ///
-/// Ruled, and recorded: without a local form the switch cannot serve the
-/// in-repo proof it exists for. No https address carries an unreleased
-/// wheel, so an https-only switch would have nothing to point at.
+/// Without a local form the switch cannot serve the in-repo proof it
+/// exists for. No https address carries an unreleased wheel, so an
+/// https-only switch would have nothing to point at.
 pub fn local_wheel(said: &str) -> bool {
     let path = Path::new(said);
     path.is_absolute()

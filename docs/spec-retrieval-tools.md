@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-12-03
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: D-04, D-05, D-07, D-09, D-10, D-13, D-16, D-26, D-28, D-31, D-32
@@ -25,11 +25,10 @@ object with a `kind` discriminator; a caller can branch on `kind` alone.
 
 Fixed schema cost for all six tools together must stay at or under
 4,000 bytes, counted fully loaded (PLAN-0002 plan invariant 6). Tool
-descriptions stay terse for that reason. *(Amended 2026-09-05: the
-owner raised the bound from 2,500 bytes together with
-[SPEC-3](spec-authoring-tools.md)'s — one figure for both surfaces.)*
-*(Amended 2026-11-13: raised to 4,000 bytes with SPEC-3's, for the
-`section` input and the start-up marks.)*
+descriptions stay terse for that reason.
+[SPEC-3](spec-authoring-tools.md) sets the same figure, one for both
+surfaces, and it leaves room for the `section` input and the start-up
+marks.
 
 Every read tool carries `_meta` `{"anthropic/alwaysLoad": true}`, so
 Claude Code loads it at session start without a tool search, and the

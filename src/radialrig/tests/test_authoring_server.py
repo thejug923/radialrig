@@ -24,8 +24,8 @@ from radialrig import validate_docs as v
 from radialrig.doc_core import parse_frontmatter
 from radialrig.tests.helpers import blobs, isolate
 
-# Raised from 2,500 by owner ruling 2026-09-05, and to 4,000 by owner
-# ruling 2026-11-13 (SPEC-3, D-18 constraint 6).
+# The bound on the write tools' combined schema size (SPEC-3, D-18
+# constraint 6).
 SCHEMA_BUDGET = 4000
 
 # The sentence a person approves (PLAN-0012 phase 2). Every call carries one.
@@ -283,7 +283,7 @@ def test_propose_record_reads_record_files_the_way_the_validator_does(corpus):
 def test_a_committed_record_whose_bytes_broke_is_repaired_at_its_own_path(corpus):
     """The repair above, on a record git already holds. Every branch
     carries that record at the very path being written: the same file,
-    not a second holder of the id (2026-11-01 review)."""
+    not a second holder of the id."""
     git(corpus, "branch", "lane-a")
     rel = "docs/decisions/D-90-test.md"
     (corpus / rel).write_bytes(record().replace("Test.", "Café.").encode("cp1252"))
@@ -355,7 +355,7 @@ def test_propose_record_reads_branches_only(corpus):
     """Tags and the snapshot refs some tools keep under refs/ are not
     lines of work, so an id they alone hold is free."""
     on_branch(corpus, "snap", {"docs/decisions/D-92-snap.md": record(rid="D-92")})
-    git(corpus, "update-ref", "refs/t3/checkpoints/one", "snap")
+    git(corpus, "update-ref", "refs/snapshots/one", "snap")
     git(corpus, "tag", "v0", "snap")
     git(corpus, "branch", "-q", "-D", "snap")
 
@@ -752,10 +752,9 @@ def test_propagation_may_bump_the_date_alone(corpus):
 
 
 def test_propagation_without_a_stamp_is_refused(corpus):
-    """Review finding 2026-08-16: a propagate entry byte-identical to
-    disk was accepted, so 8.5's set was enforced but not its mark. The
-    stamp is the mark of the read; an entry that does not move
-    last-verified is refused."""
+    """Were a propagate entry byte-identical to disk accepted, 8.5's set
+    would be enforced but not its mark. The stamp is the mark of the
+    read; an entry that does not move last-verified is refused."""
     original = read(corpus, DEP)
     out = amend_position(corpus, propagate=[{"path": DEP, "text": original}])
     assert out["kind"] == "error"
@@ -764,11 +763,11 @@ def test_propagation_without_a_stamp_is_refused(corpus):
 
 
 def test_propagation_accepts_a_date_already_at_today(corpus):
-    """Finding 2026-08-18 (amending D-35 with D-36 landed the same day):
-    a dependent verified today already carries the stamp 8.5 would leave,
-    so no entry can move its date. The mark check accepts a date equal to
-    today, while _missing_propagation still requires the entry; without
-    this the two checks deadlock and force a direct-edit fallback."""
+    """A dependent verified today already carries the stamp 8.5 would
+    leave, so no entry can move its date. The mark check accepts a date
+    equal to today, while _missing_propagation still requires the entry;
+    without this the two checks deadlock and force a direct-edit
+    fallback."""
     today = TODAY.isoformat()
     stamped = record(
         rid="D-91", depends_on="D-90", last_verified=today,
@@ -865,8 +864,8 @@ def test_metadata_mode_needs_no_propagation(corpus):
 
 
 def test_propagation_refuses_to_change_what_a_dependent_rules(corpus):
-    """The defect Phase 1 run 2 left standing: an 8.5 edit rewrote a
-    dependent's ruling and archived nothing."""
+    """An 8.5 edit must never rewrite a dependent's ruling with nothing
+    archived."""
     original = read(corpus, DEP)
     out = amend_position(corpus, propagate=[{
         "path": DEP,
@@ -1213,10 +1212,10 @@ def test_a_successor_never_lands_on_an_uncommitted_file(corpus):
     assert (corpus / "docs/decisions/D-90-test.md").is_file()
 
 
-# A successor is a new record (SPEC-1 8.3 step 1), so its id takes the test
-# a proposal's takes (SPEC-3 sections 5 and 6): no file here, and no
-# governed file on another branch, may hold it. The 2026-11-01 review
-# found the successor tested only against the id it replaces.
+# A successor is a new record (SPEC-1 8.3 step 1), so its id takes the
+# test a proposal's takes (SPEC-3 sections 5 and 6): no file here, and
+# no governed file on another branch, may hold it. Testing the successor
+# only against the id it replaces would miss both.
 
 def retire_to(rid: str) -> dict:
     return a.retire_ruling(
@@ -1437,6 +1436,7 @@ def test_the_handshake_says_when_to_call_the_write_verbs():
 @pytest.mark.parametrize("rule", [
     "a direct edit under SPEC-1 section 8 is the fallback",
     "returns the ruling as one plain sentence",
+    "own git rules",
 ])
 def test_the_write_instructions_keep_the_route_maps_rule_7(rule):
     """PLAN-0026 phase 6 review (O-3): the start-up sentences give rule 7

@@ -2736,6 +2736,18 @@ def unmount(root: Path) -> UnmountPlan:
 
 # --- upgrade ----------------------------------------------------------
 
+class DiffLine(str):
+    """One printed line of a diff. It can hold a line of this project's
+    own file, so a report prints it and the activity log leaves it out."""
+
+    __slots__ = ()
+
+
+def diff_lines(text: str) -> list[DiffLine]:
+    """A diff's text as the lines a report prints."""
+    return [DiffLine(line) for line in text.splitlines()]
+
+
 def _diff(rel: str, mine: bytes, theirs: bytes, version: str) -> str:
     """A unified diff of the host's bytes against the installed seed."""
     try:

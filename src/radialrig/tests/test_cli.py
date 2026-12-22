@@ -42,12 +42,12 @@ from radialrig.tests.test_mount import (  # noqa: F401 - fixtures are used by na
 # change is "changed" or "edited"; the vocabulary below never appears.
 FORBIDDEN = ("hand", "manual", "human")
 
-# D-33 as amended by the owner on 2026-08-18: the OUTPUT checks match
-# whole words. A skill's name is data, not vocabulary — `skill list`
-# prints the directory a skill lands in, and the "hand" inside
-# session-handoff says nothing about who typed a change. The SOURCE ban
-# below is untouched and stays a strict substring test, which is what
-# keeps cli.py and mount.py free of any literal skill name.
+# D-33 as amended: the OUTPUT checks match whole words. A skill's name
+# is data, not vocabulary — `skill list` prints the directory a skill
+# lands in, and the "hand" inside session-handoff says nothing about who
+# typed a change. The SOURCE ban below is untouched and stays a strict
+# substring test, which is what keeps cli.py and mount.py free of any
+# literal skill name.
 FORBIDDEN_WORD = re.compile(r"\b(?:" + "|".join(FORBIDDEN) + r")\b")
 
 # D-33's strict substring ban, over every source that carries no literal
@@ -572,8 +572,8 @@ def test_the_skills_kit_does_not_disturb_the_docs_kit_through_the_command(
     as it was. Since PLAN-0034 the mount and the Codex and Antigravity
     skills share `.agents/`, so unmount leaves that folder while the skill
     is in it and says so (exit 5), and once the skill is removed the empty
-    folder stays. The owner chose to leave that on 2026-12-12 rather than
-    have the two kits hand the folder to each other."""
+    folder stays. That is deliberate: the alternative is having the two
+    kits hand the folder to each other."""
     before_files, before_dirs = tree(project)
     assert cli.main(["mount", str(project)]) == 0
     assert cli.main(["skill", "add", SKILL, str(project)]) == 0
@@ -918,8 +918,8 @@ def test_the_mount_names_a_validate_command_that_runs_here(
 ):
     """Outside git the validator stops and asks for `--no-baseline`, so
     the mount's closing line names the flag there and only there, and
-    the command it names passes on the fresh mount (an outside tester,
-    2026-10-01). A repository with no commit yet needs no flag.
+    the command it names passes on the fresh mount. A repository with no
+    commit yet needs no flag.
 
     The ceiling keeps git from finding a repository above the temporary
     folder, so the plain project is outside git wherever this runs.

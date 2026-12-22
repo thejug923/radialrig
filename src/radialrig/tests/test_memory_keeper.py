@@ -72,7 +72,7 @@ KEEPER_SAYS = (
     "Decision, binding:",
     "Lesson, a claim:",
     # A decision holds until something newer, and the record wins:
-    # memory-management rule 12, as promoted on 2026-11-28 (PLAN-0029).
+    # memory-management rule 12 (PLAN-0029).
     "binds you until something newer says otherwise",
     "and the record wins",
     "the person's words in quotes with scope and reason",
@@ -116,7 +116,7 @@ KEEPER_SAYS = (
 KEEPER_NEVER_SAYS = (
     # BUG-0021: the 1.0.0 example named D-7 and restated its ruling and
     # reason, the drift D-30 exists to prevent. It also named a person,
-    # and sessions filled in the owner's real name from user-level files.
+    # and an agent can fill in a real name where an example shows one.
     "record: D-7",
     "Decided (Kim",
     # The phase 2 checker removed an exception that made lines lowering an
