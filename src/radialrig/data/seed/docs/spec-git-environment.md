@@ -35,7 +35,7 @@ did not.
 | --- | --- | --- |
 | `develop` | The shared integration line, where day-to-day commits land. The current working state. | Local checks pass (tests, validator). No human gate. No pull request. |
 | `staging` | Conditional. Created only when a check exists that `develop` cannot run, for example tests against a deployed environment. | That environment's checks, run on a pull request. |
-| the default branch | Ratified truth. Direct pushes are blocked. | Full checks in CI, on a pull request. A fresh-context reader reads the diff. A human approves from the summary and presses Merge. |
+| the default branch | Ratified truth. Direct pushes are blocked. | Full checks in CI, on a pull request. A fresh-context reader reads the diff, unless section 3 skips that read. A human approves from the summary and presses Merge. |
 
 The default branch is whichever this project already uses — commonly
 `main` or `master`. Protecting it against direct pushes is configured at
@@ -56,8 +56,11 @@ and into `staging` when it exists. The agent opens the pull request and
 attaches the evidence: test output, validator output, and one plain
 sentence for each ruling the request carries. CI runs the checks on the
 request itself. A fresh-context agent reads the diff against what was
-asked and reports what it found. The human reads the sentences and the
-evidence and presses Merge.
+asked and reports what it found. Skip this read when the change touches
+no code, settings or rule, when a tool made it and the tool's own check
+passed, or when an agent has already read the same lines. The request
+says which one applies. The human reads the sentences and the evidence
+and presses Merge.
 
 Merges into `develop` use plain git merges. A pull request there would be
 a gate the human approves every time, and an always-approved gate filters
@@ -81,11 +84,12 @@ pull-request gate until a real re-check under [SPEC-1](spec.md) section
 There is one human gate: the pull request into the default branch. An
 agent never merges it. The human approves the request from the summary
 sentences and the evidence attached to it. CI's checks and a
-fresh-context reader of the diff carry what the human does not read. The
-gate stays meaningful while those two run and can say no. A human who
-presses Merge over a failed check or without the reader's report has
-rebuilt an always-approved gate with more steps; the fix at that point
-is to shrink the diffs, not to add another gate.
+fresh-context reader of the diff carry what the human does not read,
+unless section 3 skips that read. The gate stays meaningful while those
+two run and can say no. A human who presses Merge over a failed check, or
+with neither the reader's report nor the request's reason for skipping
+it, has rebuilt an always-approved gate with more steps; the fix at that
+point is to shrink the diffs, not to add another gate.
 
 ## 6. Governed records in this project
 

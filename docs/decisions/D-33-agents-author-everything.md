@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-08-18
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: D-07, D-10, D-18
@@ -20,10 +20,9 @@ depends-on: D-07, D-10, D-18
 Records and repository documents described content as "hand-kept",
 "tested by hand", "hand edits", or "hand-authored", implying a human
 typed it. In this repository agents author everything — records,
-specs, research, guidance, code, and visualizations. The owner directs
-the work, answers decision questions, reads diffs, and merges; the
-owner does not type file content. May repository text describe
-authorship as manual?
+specs, research, guidance, code, and visualizations. A person directs
+the work and approves it. May repository text describe authorship as
+manual?
 
 ## Ruling
 
@@ -55,18 +54,17 @@ reach there.
 
 ## Why
 
-Ruled by the owner 2026-08-17. Agents produced the research corpus,
-the engine, and every record here. Phrasing that implies human typing
-invites a false inference: that human-authored text carries special
-authority, or that agent-authored text needs less review. Neither is
-true. Authority comes from scope and status; review comes from the
-owner's diff gate; both apply regardless of author.
+Agents produced the research corpus, the engine, and every record here.
+Phrasing that implies human typing invites a false inference: that
+human-authored text carries special authority, or that agent-authored
+text needs less review. Neither is true. Authority comes from scope and
+status; review comes from the owner's diff gate; both apply regardless
+of author.
 
-The proper-noun clarification was ruled by the owner on 2026-08-18,
-when the skills kit ([D-36](D-36-skills-kit-form.md)) made
-`session-handoff` a name the product must print. Renaming the skill
-was considered and declined: the ruling retires descriptions of
-authorship, and a name describes nothing.
+The skills kit ([D-36](D-36-skills-kit-form.md)) made `session-handoff`
+a name the product must print, which is why a proper noun is not a claim
+of authorship. Renaming the skill would gain nothing: the ruling retires
+descriptions of authorship, and a name describes nothing.
 
 ## Consequences
 

@@ -76,15 +76,15 @@ def clear_store_env(monkeypatch) -> None:
     unset(monkeypatch, *(source.var for store in ro.STORES for source in store.sources))
 
 
-# The shapes a settings file arrives in. The `no-servers` row is the
-# shape this machine's own configuration is in.
+# The shapes a settings file arrives in. The `no-servers` row is a client
+# that has saved preferences and has no server registered yet.
 CONFIG_HOSTS = {
     "indent2": b'{\n  "mcpServers": {\n    "other": {"command": "x", "args": []}\n  }\n}\n',
     "indent4": b'{\n    "mcpServers": {\n        "other": {"command": "x"}\n    }\n}\n',
     "tabs": b'{\n\t"mcpServers": {\n\t\t"other": {"command": "x"}\n\t}\n}\n',
     "crlf": b'{\r\n  "mcpServers": {\r\n    "other": {"command": "x"}\r\n  }\r\n}\r\n',
     "empty-root": b"{}\n",
-    "no-servers": b'{\n  "theme": "dark",\n  "locale": "en-GB"\n}\n',
+    "no-servers": b'{\n  "theme": "light",\n  "locale": "en-US"\n}\n',
     "empty-servers": b'{\n  "mcpServers": {}\n}\n',
     "one-sibling": b'{\n  "mcpServers": {\n    "another": {"command": "y", "args": []}\n  }\n}\n',
     "trailing-newline-absent": b'{\n  "mcpServers": {\n    "other": {"command": "x"}\n  }\n}',
@@ -229,9 +229,9 @@ def test_the_round_trip_is_byte_identical(project, env, command, name):
 
 
 def test_a_flipped_settings_file_restores_the_pre_connect_bytes(project, env, command):
-    # BUG-0011, review 2026-09-05: a checkout that rewrote the file's
-    # endings after the connect. The region is found in the flipped
-    # form, and "restored" writes the bytes the record hashes.
+    # BUG-0011: a checkout that rewrote the file's endings after the
+    # connect. The region is found in the flipped form, and "restored"
+    # writes the bytes the record hashes.
     config = roaming_config(env)
     original = CONFIG_HOSTS["indent2"]
     config.write_bytes(original)
@@ -318,10 +318,10 @@ def test_projects_sharing_one_settings_file_disconnect_in_any_order(
 
 
 def test_a_copy_of_a_region_elsewhere_in_the_file_is_never_cut(tmp_path, env, command):
-    # Review of BUG-0027's fix: the lookup for a region that lost its
-    # comma must not cut the same text from somewhere else. Here the
-    # active entries were respaced and a copy sits in another object;
-    # the disconnect takes the entries out by name and keeps the copy.
+    # BUG-0027: the lookup for a region that lost its comma must not cut
+    # the same text from somewhere else. Here the active entries were
+    # respaced and a copy sits in another object; the disconnect takes
+    # the entries out by name and keeps the copy.
     config = roaming_config(env)
     config.write_bytes(CONFIG_HOSTS["empty-servers"])
     first, second = (_make_project(tmp_path / name) for name in ("p1", "p2"))
@@ -355,11 +355,11 @@ def test_a_file_without_an_mcp_servers_key_gets_the_object_inserted(
     after = config.read_bytes()
     # Every preference key the client wrote survives byte for byte: the
     # region is inserted, nothing is re-serialized.
-    assert b'"theme": "dark"' in after
-    assert b'"locale": "en-GB"' in after
+    assert b'"theme": "light"' in after
+    assert b'"locale": "en-US"' in after
     loaded = json.loads(after.decode("utf-8"))
     assert loaded == {
-        "theme": "dark", "locale": "en-GB",
+        "theme": "light", "locale": "en-US",
         "mcpServers": result.entries,
     }
     # Both servers, read first, under keys that share the client's prefix.
@@ -1417,7 +1417,7 @@ def test_the_client_name_and_label_live_only_in_the_client_table():
 def test_the_negative_names_every_client_the_table_carries(monkeypatch):
     """A project registered with no client says which it is not
     registered with: the one label today, and every label joined with
-    "or" once the table grows (an outside tester, 2026-10-01)."""
+    "or" once the table grows."""
     only = cn.client_for(CLIENT)
     assert cn.label_phrase() == only.label
     second = replace(only, name="second-client", label="Second App")
@@ -1648,9 +1648,9 @@ def test_a_failed_removal_leaves_both_copies_and_the_record_as_found(
 # Claude Desktop keeps the settings it loaded and can write them back over
 # a change made while it runs. While it runs it holds a lock file beside
 # its settings file, so the kit looks there, not at program names: Claude
-# Code's own program carries the same file name. The owner chose a
-# warning, not a refusal (2026-09-27), so every run still writes and every
-# exit code stands; only the last line changes.
+# Code's own program carries the same file name. This is a warning, not a
+# refusal, so every run still writes and every exit code stands; only the
+# last line changes.
 
 def plant_lock(config: Path) -> Path:
     """What a running client leaves beside its settings file."""

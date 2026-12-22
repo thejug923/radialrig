@@ -43,6 +43,7 @@ from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     roaming_config,
     run,
 )
+from radialrig.tests.helpers import REAL_ROSTER, mentions
 from radialrig.tests.test_manage_web import (  # noqa: F401 - helpers, by name
     client_here,
     roster_file,
@@ -263,8 +264,8 @@ def test_a_verb_run_creates_no_file_outside_tmp(tmp_path, capsys):
     is the one `APPDATA` names — so this pins that the name is tmp_path's
     and that the developer's own roster is untouched by a test run.
     """
-    real = Path.home() / "AppData" / "Roaming" / "radialrig" / "roster.json"
-    before = real.read_bytes() if real.is_file() else None
+    assert REAL_ROSTER is not None and tmp_path not in REAL_ROSTER.parents
+    before = mentions(REAL_ROSTER, tmp_path)
     project = _make_project(tmp_path / "isolated")
 
     path = ro.roster_path()
@@ -274,7 +275,8 @@ def test_a_verb_run_creates_no_file_outside_tmp(tmp_path, capsys):
     assert run(capsys, "unmount", str(project))[0] == 4
 
     assert path.is_file()
-    assert (real.read_bytes() if real.is_file() else None) == before
+    assert mentions(path, tmp_path) > 0, "the run names its folder in the list it wrote"
+    assert mentions(REAL_ROSTER, tmp_path) == before
 
 
 # --- the page presses the same hook ------------------------------------

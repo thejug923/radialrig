@@ -21,9 +21,7 @@ Refreshed 2026-09-25: five source sweeps (Anthropic, OpenAI, papers, safety
 failures in agent-driven development, and a staleness audit of this corpus)
 corrected stale claims in all six original topics and added three new ones.
 Fresh checkers re-fetched every new or changed claim, and a final review cut
-repetition across topics. The sweep trail was stowed on 2026-09-29 in a
-private archive, last held in the tree at commit c663b26; the ledger in
-`research-staging/README.md` gives its name, location and digest.
+repetition across topics.
 
 Corrected 2026-09-27: the memory-management topic, from the memory-skill
 research (PLAN-0020 phase 2). It now says which Claude Code subagents
@@ -36,8 +34,8 @@ store. A fresh checker re-fetched every changed claim.
 Refreshed 2026-11-28 (PLAN-0028): all nine topics checked against research
 on current models, those released from 2026-07-09 on. Finders searched each
 topic's question without reading our rules, and comparers then set their
-findings against every rule. The owner decided each rule the evidence
-contradicted, changed or didn't speak to. 194 rules became 183: 103 changed
+findings against every rule. Each rule the evidence contradicted, changed
+or didn't speak to was decided one by one. 194 rules became 183: 103 changed
 (2 of them new), 13 folded into a neighbor or dropped. Each evidence file's
 "How these rules were checked (2026-11)" section says which rules still rest
 on older evidence or on this kit's own practice. Fresh checkers re-fetched

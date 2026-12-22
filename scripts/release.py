@@ -33,20 +33,21 @@ reads. Then it prints the two presses that publish and runs neither of
 them: every press that reaches outward is the owner's.
 
 The manifest carries a signature for the stamped installer and one for
-the AppImage, made with the owner's update key (PLAN-0021 phase 3,
+the AppImage, made with the project's update key (PLAN-0021 phase 3,
 prescription 4). The key file is radialrig-updater.key in the .tauri
-folder of the owner's profile, outside every repository, and its
-password is stored under the name radialrig-updater-key, in Windows
-Credential Manager or in the Linux keyring. The password reaches the
-signer's environment and nothing else: no command line, no printed
-line, and not this script's own environment.
+folder of the profile this runs under, outside every repository. On
+Windows its password is read from Credential Manager under the name
+radialrig-updater-key. On Linux nothing stores it: give it on standard
+input, or run this in a terminal, which asks for it. The password
+reaches the signer's environment and nothing else: no command line, no
+printed line, and not this script's own environment. A password that
+does not open the key stops the release before anything builds.
 
-Runs on Windows and, since PLAN-0039 phase 2, on Linux, where the
-owner's releases are made. On Linux the installer is cross-built with
-cargo-xwin and signed by app/src-tauri/installer/sign.sh, and
-osslsigncode reads its signature back against Microsoft's root
-certificate, kept as microsoft-identity-root-2020.pem beside the update
-key.
+Runs on Windows and, since PLAN-0039 phase 2, on Linux. On Linux the
+installer is cross-built with cargo-xwin and signed by
+app/src-tauri/installer/sign.sh, and osslsigncode reads its signature
+back against Microsoft's root certificate, read from
+microsoft-identity-root-2020.pem beside the update key.
 
 The Linux bundles are not built here on either system. PLAN-0009 phase
 4 prescription 2 puts their build inside a ubuntu:22.04 container in
@@ -70,6 +71,8 @@ from __future__ import annotations
 
 import argparse
 import base64
+import functools
+import getpass
 import hashlib
 import json
 import os
@@ -77,6 +80,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -123,9 +127,8 @@ COMMIT_FORM = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 # and the guard below is mechanical rather than remembered. `signtool`
 # is a name here rather than a path: the door resolves it to the newest
 # copy the Windows SDK installed, so a call site stays a literal the
-# guard can read. `osslsigncode` and `secret-tool` stand in for it and
-# for Credential Manager on Linux.
-PROGRAMS = ("git", "uv", "cargo", "signtool", "osslsigncode", "secret-tool")
+# guard can read. `osslsigncode` stands in for it on Linux.
+PROGRAMS = ("git", "uv", "cargo", "signtool", "osslsigncode")
 
 # git is allowed to read and nothing else. The two subcommands below are
 # the two this script needs; every other one, `push` and `commit` among
@@ -137,16 +140,14 @@ GIT_SUBCOMMANDS = ("rev-parse", "status")
 # subcommand below is the whole of what SignTool is allowed to do.
 SIGNTOOL_SUBCOMMANDS = ("verify",)
 
-# Their Linux counterparts are held to reading too: osslsigncode checks a
-# signature, and secret-tool looks the update key's password up.
+# Its Linux counterpart is held to reading too.
 OSSLSIGNCODE_SUBCOMMANDS = ("verify",)
-SECRET_TOOL_SUBCOMMANDS = ("lookup",)
 
 # cargo is narrowed the same way, to the two subcommands this script
 # uses: the build, and the signer that signs the update files (PLAN-0021
 # phase 3, prescription 4). Every other one is refused at the same door,
-# `tauri signer generate` among them, which could write over the owner's
-# update key.
+# `tauri signer generate` among them, which could write over the update
+# key.
 CARGO_SUBCOMMANDS = (("tauri", "build"), ("tauri", "signer", "sign"))
 
 # The signer, as the door reads it. It is the one program this script
@@ -241,19 +242,22 @@ MANIFEST = "latest.json"
 WINDOWS_PLATFORM = "windows-x86_64"
 LINUX_PLATFORM = "linux-x86_64"
 
-# Where the owner keeps the update key: this file in the .tauri folder of
-# his profile, outside every repository (Decided 11). The folder is read
+# Where the update key is read from: this file in the .tauri folder of the
+# user's profile, outside every repository (Decided 11). The folder is read
 # when the key is wanted, never at import, so a test can stand in for it.
 UPDATE_KEY_NAME = "radialrig-updater.key"
 
-# The entry the key's password sits in, in Credential Manager or the
-# Linux keyring, and the line the owner runs to put it there on each.
-# Both tools ask for the password themselves, so it never stands on a
-# command line, not even the owner's.
+# The entry the key's password is read from, in Credential Manager, and
+# the line that puts it there. cmdkey asks for the password itself, so it
+# never stands on a command line.
 CREDENTIAL = "radialrig-updater-key"
 CMDKEY_LINE = f"cmdkey /generic:{CREDENTIAL} /user:radialrig /pass"
-SECRET_TOOL_LINE = (f"secret-tool store --label='RadialRig update key "
-                    f"password' name {CREDENTIAL}")
+
+# The same for Linux, where the password is given each time and stored
+# nowhere: a keyring with no password of its own would keep it as plain
+# text.
+STDIN_HELP = ("run this again with the password on standard input, from a "
+              "file only you can read, or in a terminal, which asks for it")
 
 # The one variable the signer reads the password from. It is set in the
 # signer's own environment and in no other, this script's included.
@@ -279,9 +283,9 @@ HIDDEN = "[hidden]"
 SLOT = "{version}"
 
 # Every command below is one physical line. No line ends with a
-# backslash: the owner's shell is PowerShell, where a trailing backslash
-# is a stray argument rather than a continuation, and a command split
-# that way would be pasted broken.
+# backslash: in PowerShell a trailing backslash is a stray argument
+# rather than a continuation, and a command split that way would be
+# pasted broken.
 #
 # No step here creates the public repository or pushes to its `main`.
 # That `main` changes only through a pull request the owner merges,
@@ -774,19 +778,16 @@ def conceal(text: str, hidden: tuple[str, ...]) -> str:
 
 
 def run(argv: list[str], cwd: Path, capture: bool = False,
-        secret_env: dict[str, str] | None = None,
-        strip: bool = True) -> str:
+        secret_env: dict[str, str] | None = None) -> str:
     """Start one program, from the short list this script may start.
 
     Every subprocess in this file comes through here, and a program
     PROGRAMS does not name never starts. That is what keeps the publish
     stage a printed command rather than a step this script could take.
     git is narrowed further, to the two subcommands that only read, so
-    this script never commits or pushes. signtool, osslsigncode and
-    secret-tool are narrowed the same way, each to the one subcommand
-    that only reads: this script checks a signature and never makes one.
-    `strip` off returns captured output exactly as printed, for a
-    password whose blank ends count.
+    this script never commits or pushes. signtool and osslsigncode are
+    narrowed the same way, each to the one subcommand that only reads:
+    this script checks a signature and never makes one.
 
     cargo is narrowed to the build and the update signer (PLAN-0021
     phase 3, prescription 4). `secret_env` is the one way a secret, the
@@ -794,9 +795,12 @@ def run(argv: list[str], cwd: Path, capture: bool = False,
     and only through its own environment, a copy of this one with every
     inherited signing variable dropped. It never goes on argv, which the
     line below prints, and never into os.environ, which every later
-    child would inherit. A process given a secret reads no keyboard, and
-    what it prints is read whole and the secret replaced before it is
-    shown or returned.
+    child would inherit. What a process given a secret prints is read
+    whole, and the secret replaced before it is shown or returned.
+
+    No program started here gets this script's standard input, because
+    on Linux the password arrives there, and a build runs code from many
+    packages.
     """
     if not argv or argv[0] not in PROGRAMS:
         named = argv[0] if argv else "nothing"
@@ -805,8 +809,7 @@ def run(argv: list[str], cwd: Path, capture: bool = False,
             f"it will not start {named!r}"
         )
     narrowed = {"git": GIT_SUBCOMMANDS, "signtool": SIGNTOOL_SUBCOMMANDS,
-                "osslsigncode": OSSLSIGNCODE_SUBCOMMANDS,
-                "secret-tool": SECRET_TOOL_SUBCOMMANDS}.get(argv[0])
+                "osslsigncode": OSSLSIGNCODE_SUBCOMMANDS}.get(argv[0])
     if narrowed and (len(argv) < 2 or argv[1] not in narrowed):
         asked = argv[1] if len(argv) > 1 else "nothing"
         raise SystemExit(
@@ -842,21 +845,20 @@ def run(argv: list[str], cwd: Path, capture: bool = False,
         env.update(secret_env)
     done = subprocess.run(started, cwd=str(cwd), text=True,
                           capture_output=capture, env=env,
-                          stdin=subprocess.DEVNULL if secret_env else None)
+                          stdin=subprocess.DEVNULL)
     # Hidden first and stripped after: stripping first would cut the
     # blank ends off an echoed secret, and the rest would no longer match.
     if done.returncode != 0:
         if capture and done.stderr:
             print(conceal(done.stderr, hidden).rstrip(), file=sys.stderr)
         raise Failure(f"{argv[0]} exited {done.returncode}")
-    said = conceal(done.stdout or "", hidden) if capture else ""
-    return said.strip() if strip else said
+    return conceal(done.stdout or "", hidden).strip() if capture else ""
 
 
 # --- the update key: where it lives and what opens it ------------------
 
 def update_key_path() -> Path:
-    """Where the owner keeps the update key: .tauri in his profile.
+    """Where the update key is read from: .tauri in the user's profile.
 
     PLAN-0021 phase 3, prescription 4, at the place Decided 11 names.
     Read from USERPROFILE when the key is wanted, the folder Windows
@@ -934,25 +936,41 @@ def update_key(key: Path | None = None) -> Path:
     return resolved
 
 
+@functools.cache
+def given_password() -> str | None:
+    """The password this run was given, or None: the Linux reader.
+
+    A terminal asks for it and does not show it. Otherwise it is the
+    first line of standard input, kept whole but for its line ending.
+    Standard input gives it once and a release signs three files, so the
+    answer is kept in this process until it ends.
+    """
+    try:
+        if sys.stdin.isatty():
+            return getpass.getpass("The update key's password: ")
+        return sys.stdin.readline().removesuffix("\n") or None
+    except EOFError:
+        return None
+    except UnicodeDecodeError:
+        # Raised from None, so the undecodable bytes travel with no error.
+        raise Refusal(f"Standard input holds something that is not text; "
+                      f"{STDIN_HELP}") from None
+
+
 def read_credential(name: str) -> str | None:
-    """The password this system's store holds under one name, or None.
+    """The password under one name, or None.
 
     PLAN-0021 phase 3, prescription 4. On Windows, the Win32 CredReadW
     call through ctypes, for a generic credential (type 1), so no
     dependency enters. cmdkey stores the password as UTF-16 text, and
-    that is how it is read. On Linux, `secret-tool lookup` (PLAN-0039
-    phase 2), which exits 1 when the keyring holds no such entry or
-    cannot be reached. Either way no password reads None, and the caller
-    refuses with the line that stores one. The value is returned to the
-    caller and nowhere else: not printed, not logged, not put in an
-    environment, and not carried by any exception raised here.
+    that is how it is read. On Linux, given_password, whatever the name.
+    Either way no password reads None, and the caller refuses with how
+    to give one. The value is returned to the caller and nowhere else:
+    not printed, not logged, not put in an environment, and not carried
+    by any exception raised here.
     """
     if not WINDOWS:
-        try:
-            return run(["secret-tool", "lookup", "name", name], ROOT,
-                       capture=True, strip=False)
-        except Failure:
-            return None
+        return given_password()
     import ctypes
     from ctypes import wintypes
 
@@ -1013,49 +1031,55 @@ def read_credential(name: str) -> str | None:
         ) from None
 
 
-def password_store() -> tuple[str, str]:
-    """What this system keeps the password in, and the line that stores it."""
-    return (("Credential Manager", CMDKEY_LINE) if WINDOWS
-            else ("The keyring", SECRET_TOOL_LINE))
+def password_source() -> tuple[str, str]:
+    """Where this system's password comes from, and how to put it there."""
+    return (("Credential Manager", f"store it with: {CMDKEY_LINE}")
+            if WINDOWS else ("Standard input", STDIN_HELP))
 
 
 def update_password(reader: Callable[[str], str | None] | None = None) -> str:
-    """The update key's password, or a refusal that names the storing line.
+    """The update key's password, or a refusal that says how to give it.
 
-    PLAN-0021 phase 3, prescription 4. No entry and an empty one are both
-    refused: Decided 11 rules the password must not be empty, because an
-    empty one leaves the key's copy in cloud storage open to anyone who
-    reaches it. A password of blanks alone counts as empty (review fix
-    3). Any other password comes back exactly as stored, blanks and all,
-    since a trimmed one would not open the key. `reader` stands in for
+    PLAN-0021 phase 3, prescription 4. No entry and an empty one are
+    both refused: the password must not be empty (Decided 11), because
+    an empty one leaves any copy of the key open to anyone who reaches
+    it. A password of blanks alone counts as empty (review fix 3). Any
+    other password comes back exactly as given, blanks and all, since a
+    trimmed one would not open the key. `reader` stands in for
     read_credential; left out, the real reader is used.
     """
     read = read_credential if reader is None else reader
     said = read(CREDENTIAL)
-    store, line = password_store()
+    source, how = password_source()
     if said is None:
-        raise Refusal(
-            f"{store} holds no password named {CREDENTIAL}, so the update "
-            f"key cannot be opened; store it with: {line}"
-        )
+        raise Refusal(f"{source} holds no password for the update key, so "
+                      f"it cannot be opened; {how}")
     if not said.strip():
-        raise Refusal(
-            f"{store} holds an empty password under {CREDENTIAL}, or one "
-            f"of blanks alone; store the update key's password with: {line}"
-        )
+        raise Refusal(f"{source} holds an empty password for the update "
+                      f"key, or one of blanks alone; {how}")
     return said
 
 
 def signing_ready() -> Path:
-    """The update key and its password, asked for before anything builds.
+    """The update key, shown to open and to be the shipped one.
 
-    The signing step asks again when it signs. Asking here as well means
-    a release that could not be signed refuses before the wheel and the
-    installer take their minutes, so exit 3 keeps meaning a refusal that
-    built nothing. The password read here is dropped at once.
+    One small file is signed through the release's own signing step and
+    thrown away. A password that does not open the key, which a typed
+    one may not, refuses here, before the wheel and the installer take
+    their minutes, so exit 3 keeps meaning a refusal that built nothing.
     """
     key = update_key()
-    update_password()
+    with tempfile.TemporaryDirectory() as folder:
+        trial = Path(folder) / "key-check.txt"
+        trial.write_text("signed to check the update key\n",
+                         encoding="utf-8")
+        try:
+            sign_update(trial)
+        except Failure as failed:
+            raise Refusal(
+                f"the update key at {key} signed nothing, so no update "
+                f"could be signed; the lines above say why ({failed})"
+            ) from None
     return key
 
 
@@ -1083,13 +1107,13 @@ def minisign_key_id(encoded: str, kind: str) -> str:
     PLAN-0021 phase 3, prescription 4. Tauri writes each as base64 of a
     minisign file, so both are decoded rather than guessed at. A public
     key is two lines: a comment, then base64 of 42 bytes, the algorithm
-    `Ed`, the eight-byte key id and the key. A signature is four lines: a
-    comment, base64 of 74 bytes, the algorithm (`ED` for a signature
+    `Ed`, the eight-byte key id and the key. A signature is four lines:
+    a comment, base64 of 74 bytes, the algorithm (`ED` for a signature
     over the file's hash, `Ed` for the older kind), the same eight-byte
     id and the signature, then the trusted comment and the signature
     over it. minisign prints the id as one little-endian number in hex,
-    which is how the owner's .pub file names it. The comments are not
-    read for the id: nothing signs the first one.
+    which is how the .pub file names it. The comments are not read for
+    the id: nothing signs the first one.
 
     Every line of a signature must have its shape (review fix 4): the
     third opens "trusted comment:", and the fourth is base64 of exactly
@@ -1144,7 +1168,7 @@ def check_key_id(name: str, signature: str, pubkey: str) -> str:
 def sign_update(file: Path, key: Path | None = None,
                 reader: Callable[[str], str | None] | None = None,
                 conf: Path | None = None) -> str:
-    """Sign one update file with the owner's update key; return the signature.
+    """Sign one update file with the update key; return the signature.
 
     PLAN-0021 phase 3, prescription 4, and callable on its own, so a
     proof build is signed through the same step a release is. Every
@@ -1162,9 +1186,9 @@ def sign_update(file: Path, key: Path | None = None,
     lines 132-136). That is why the updater's requireSignedVersion stays
     off: turned on, it would refuse every update this step signs.
 
-    `key`, `reader` and `conf` stand in for the owner's key path, the
-    Credential Manager reader and tauri.conf.json; left out, the real
-    ones are used.
+    `key`, `reader` and `conf` stand in for update_key_path,
+    read_credential and tauri.conf.json; left out, the real ones are
+    used.
     """
     key_file = update_key(key)
     password = update_password(reader)
@@ -1243,9 +1267,9 @@ def update_manifest(version: str, address: Address, windows_signature: str,
 def preflight(allow_dirty: bool) -> tuple[Address, str, str]:
     """The four versions, the tree, the commit, and the update key.
 
-    The update key and its password are asked for here, before any
-    build, so a release that could not be signed stops at exit 3 with
-    nothing built (PLAN-0021 phase 3, prescription 4).
+    The update key is tried here, before any build, so a release that
+    could not be signed stops at exit 3 with nothing built (PLAN-0021
+    phase 3, prescription 4).
     """
     print("preflight")
     version = project_version()
@@ -1269,8 +1293,7 @@ def preflight(allow_dirty: bool) -> tuple[Address, str, str]:
     print(f"  address           {address.owner}/{address.repo}")
     print(f"  engine floor      {floor}  (the app replaces an installed "
           "engine below it when it opens)")
-    print(f"  update key        {key}  (its password is stored as "
-          f"{CREDENTIAL})")
+    print(f"  update key        {key}  (its password opens it)")
     if dirty:
         print("  tree              dirty, allowed by --allow-dirty")
     return address, version, commit
@@ -1348,7 +1371,7 @@ def read_linux_signature(output: str) -> Signature:
 
     Pure, like read_signature. osslsigncode accepts a file with no
     timestamp while the certificate still lives, so the timestamp is
-    asked for here, and so is the owner's name (SIGNER_NAME says why).
+    asked for here, and so is the signer's name (SIGNER_NAME says why).
     """
     stamped = OSSL_TIMESTAMP.search(output)
     if stamped is None or OSSL_TIMESTAMP_OK not in output:
@@ -1402,8 +1425,8 @@ def verify_installer(built: Path) -> Signature:
 def collect_linux(version: str, source: Path) -> tuple[Path, Path]:
     """The AppImage and the deb, verified as this commit's own build.
 
-    Nothing is built here and nothing is fetched: the owner downloaded
-    the artifact, and this step refuses anything that does not match
+    Nothing is built here and nothing is fetched: the artifact is
+    downloaded first, and this step refuses anything that does not match
     what the workflow recorded. A missing checksums file is a refusal
     too, because a directory of unverifiable bytes is not the artifact
     this script was told to expect.

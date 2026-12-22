@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-12-14
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: D-06, D-09, D-18, D-19, D-21, D-22, D-23, D-35, SPEC-2
@@ -27,12 +27,8 @@ Every response is a JSON object with a `kind` discriminator, as SPEC-2
 does. Fixed schema cost for all three verbs together stays at or under
 4,000 bytes, counted fully loaded (PLAN-0003 invariant 7) — the same
 bound [SPEC-2](spec-retrieval-tools.md) sets for the six read tools.
-*(Amended 2026-09-05: the owner raised the bound from 2,500 bytes when
-the required `summary` input put the three verbs at 2,720 — smarter
-models read larger documents fine, and the ~55 extra tokens each
-session carries are acceptable.)* *(Amended 2026-11-13: the owner
-raised it to 4,000 bytes when the `unchanged` input and the summary
-limit went into the descriptions.)*
+The bound leaves room for the required `summary` input, the `unchanged`
+input and the summary limit in the descriptions.
 
 Every verb declares `readOnlyHint: false` in its tool annotations, and
 every read tool declares `readOnlyHint: true`. A client tells the two
@@ -60,8 +56,9 @@ what it adds.
    stages, commits, moves HEAD or reverts. Three reads are allowed
    and named — the C5 baseline (section 3), the archive entry's
    `last-verified` (section 4.1), and the ids other branches hold
-   (sections 5 and 6). An agent reads the diff; a person commits.
-   Reversal is `git checkout -- docs/` (constraint 4).
+   (sections 5 and 6). An agent reads the diff, and the commit
+   follows the person's approval. Reversal is `git checkout -- docs/`
+   (constraint 4).
 5. **No verb deletes a record, and no verb changes an `id`**
    ([D-06](decisions/D-06-stable-identifiers.md), constraint 1).
 6. **Every verb takes a required `summary`** — one plain sentence saying
@@ -71,8 +68,9 @@ what it adds.
    (guarantee 1). An empty
    or overlong summary comes back `rejected` with a reason naming the
    fix, and nothing is written. The `applied` result echoes the
-   sentence, and the agent shows it to the person for approval before
-   anything is committed
+   sentence, and the agent shows it to the person: before the commit
+   when the change still needs their yes, and in its report when the
+   project's git rules ask for no further yes
    (D-35 commitment 2; PLAN-0012
    phase 2).
 
@@ -268,7 +266,7 @@ free id.
 
 | kind | Fields | Meaning |
 | --- | --- | --- |
-| `applied` | `paths` (written, sorted), `inherited` (failure lines present before and after), `summary` (the sentence, echoed for the person's approval) | Every path landed |
+| `applied` | `paths` (written, sorted), `inherited` (failure lines present before and after), `summary` (the sentence, echoed for the agent to show the person) | Every path landed |
 | `rejected` | `failures` (the lines the change added), `paths` (would have been written), `reason` | Nothing was written |
 | `error` | `message` | The verb refused the call before the gate ran |
 

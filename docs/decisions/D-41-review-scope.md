@@ -6,11 +6,11 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-12-19
-last-verified: 2026-12-19
+effective: 2026-12-22
+last-verified: 2026-12-22
 supersedes: none
 replaced-by: none
-depends-on: none
+depends-on: SPEC-4
 ---
 
 **Status: in-force.**
@@ -37,16 +37,22 @@ and other reports stay in the repository?
    list, a line or two for each item it noticed: where it is and what it
    seems to be. It does not investigate, test, rate or suggest a fix for
    anything outside its scope.
-4. **Only what would make the result wrong is fixed.** Of the findings
-   inside the scope, the work fixes the ones that would make its result
-   wrong or break a hard requirement. The others, and every listed item
-   from outside the scope, go into the review's record unfixed, and the
-   owner decides where each one goes. Nothing outside the scope is fixed
-   without the owner's yes.
+4. **Only what would make the result wrong is fixed, and the agent sorts
+   the rest.** Of the findings inside the scope, the work fixes the ones
+   that would make its result wrong or break a hard requirement. A case
+   normal use won't reach is listed, not fixed, unless it risks data,
+   money or a secret. The agent running the review sorts what is left
+   itself, both the unfixed findings and the items listed from outside the
+   scope. Anything worth doing later goes in the project's backlog, which
+   here is an issue or a note in `bug/`. The rest is one line each in the
+   review's record. Nothing outside the scope is fixed without the owner's
+   yes.
 5. **A confirm round checks the fixes only.** A round after the first asks
    only whether each known finding's fix works, its probe or test failing
    before the fix and passing after. It does not look for new problems.
-6. **Two rounds, then stop.** A review runs at most two rounds. If
+6. **Two rounds for the whole change, then stop.** Reads of the change's
+   parts, of the joined result, of the fixes and of the pull request all
+   count toward the two. A plan's own review is counted separately. If
    something after the second still seems to need review, the agent says
    so to the owner instead of starting a third.
 7. **A finished report leaves the repository.** `reports/` holds only what
@@ -57,8 +63,8 @@ and other reports stay in the repository?
    - its record goes into the plan's execution log, or into the pull
      request's description when there is no plan: a few lines on what it
      found, what was fixed and what was left;
-   - a finding left unfixed that the owner still wants done goes to an
-     issue or a note in `bug/`;
+   - a finding left unfixed that is worth doing later is in an issue or a
+     note in `bug/`, as rule 4 says;
    - a tool, a test file or a reference that something still uses moves to
      where that thing is kept;
    - the files go into a zip outside the repository, checked against them,
@@ -70,75 +76,59 @@ and other reports stay in the repository?
 
 ## Why
 
-The owner ruled this first in another of his projects, on 2026-10-27,
-after a code review's second round returned 22 findings more: "any time we
-are using review agents, we must present them with a limited scope and
-specify that they are only to catalog items outside of their scope, not
-review them." The same day he set how a brief words its ask: "ensure that
-we use language that does not ask an agent to look for problems or expand
-the scope, but specifically to review the work that was done, and ensure
-completeness." Rules 1 to 4 are that ruling.
+The review of issue #72 showed what an open brief costs. The brief listed
+what to look for, and round one returned six major findings and two minor
+ones from two readers. All were fixed. Two would have made the result
+wrong; most of the rest were cases an ordinary project would not meet,
+and the code roughly doubled. Rules 1 to 4 bound that: a limited scope, a
+brief that asks for completeness and not for problems, and a list for
+whatever lies outside. A case normal use won't reach can still count as a
+wrong result, so rule 4 names it and says when it is worth a fix.
 
-Rule 5 is his ruling in this repository on 2026-10-23, during the 0.1.20
-release review, whose confirm rounds kept returning ever-rarer filesystem
-cases: "If you keep asking sub-agents to find problems, they will find
-problems. Make sure they're looking for the solutions to the known
-problems, not looking for new ones." Rule 6 is his rule from another of
-his projects on 2026-10-26, "we usually get degradation" after a second
-round: later rounds re-argue settled points rather than find real defects.
-
-What brought them here: the review of issue #72 on 2026-11-01. Its brief
-listed what to look for, and round one returned one major finding from one
-reader and five majors and two minors from the other. All were fixed. Two
-would have made the result wrong; most of the rest were cases an ordinary
-project would not meet, and the code roughly doubled. The owner: "I would
-like to make sure we didn't end up inviting scope creep somewhere because
-I was not anticipating this effort to take this long." He adopted all six
-rules the same day: "we need our own version of that here, most
-certainly."
+The confirm rounds of the 0.1.20 release review kept returning ever-rarer
+filesystem cases, so rule 5 holds a confirm round to the fixes for the
+known findings. Rule 6 is this project's judgment that after a second
+round, reviewers re-argue settled points rather than find real defects. It
+counts the whole change because a limit on each review starts again with
+every read. A change read in parts, then joined, then as a pull request
+could pass two rounds without breaking such a limit.
 
 Rule 2 keeps asking for every finding inside the scope, with its severity,
 and rule 4 sorts them in a separate pass, because a reviewer told to report
 only the serious ones may report less (the research guidance on
 anti-hobbling). The limit is on where a reviewer looks, not on how much it
-reports there.
+reports there. The agent does that sorting because a list of small
+leftovers costs the owner time and seldom needs their judgment.
 
-Rule 7 came on 2026-12-19. `reports/` then held 751 files and 51,496 of
-the repository's 76,474 lines of Markdown, nearly all of it about finished
+When rule 7 was made, `reports/` held 751 files and 51,496 of the
+repository's 76,474 lines of Markdown, nearly all of it about finished
 work. A search for `plan-review` outside the archive returned 359 lines,
-288 of them from `reports/`. The owner does not want to keep a pile of old
-report text that "drifts against the governed documents and, more
-importantly, against the code." His condition for removing a report
-is "that the information in them has already been put into a fix and the
-code already holds the thing that was being reported." On where it goes:
-"It should be accessible in case an agent needs to go look back at what
-happened but it definitely should not be active and obvious. It should be
-in some kind of archive or some kind of zipped-up external folder."
-
-He had made the same rule for a review's files in another of his projects
-on 2026-12-16. The research guidance carries the reason: context-rot asks
-for "a small set of high-signal tokens that gets the outcome", since
-"adding context has a cost", and documentation-bloat warns that "agents
-follow stale lines". A worked finding describes a fault the code no longer
-has, so an agent whose search lands on it reads a closed fault as an open
-one.
-
-The agent's choices, not his words: the wording of rule 7 and of the
-title, an issue or `bug/` as the place for a leftover he wants, and the
-two things that stay.
+288 of them from `reports/`. Old report text drifts from the governed
+documents and from the code. So rule 7 lets a report go once its
+information is in a fix and the code holds it, and keeps it reachable
+outside the repository for an agent that has to look back. The research
+guidance carries the reason: context-rot asks for "a small set of
+high-signal tokens that gets the outcome", since "adding context has a
+cost", and documentation-bloat warns that "agents follow stale lines". A
+worked finding describes a fault the code no longer has, so an agent
+whose search lands on it reads a closed fault as an open one.
 
 Admission under [D-10](D-10-governed-scope.md): without this record,
-reviews here return to open-ended problem hunting, which the owner has
-corrected four times since 2026-10-23, and finished reports pile up beside
-the records again.
+reviews here return to open-ended problem hunting, and finished reports
+pile up beside the records again.
 
 ## Consequences
 
 - Each review brief gains a scope section and asks for an "outside the
   scope" list in its output.
-- The person running the review sorts the in-scope findings by rule 4
-  before anything is fixed, and the review's record says which were fixed
-  and which were left for the owner.
+- The agent running the review sorts the in-scope findings by rule 4
+  before anything is fixed, and the review's record says which were fixed,
+  which went to an issue or `bug/`, and which were left.
+- [SPEC-4](../spec-git-environment.md) section 3 says when the pull request
+  into `master` gets a fresh reader and when that read is skipped. A read
+  it calls for is one of the two rounds. When both are already used, the
+  agent tells the owner, as rule 6 says, and does not drop the read on its
+  own.
 - A security review's scope is security, so its findings there are inside
   its scope.
 - This record does not say who reviews; the owner chooses the readers for

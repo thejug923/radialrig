@@ -141,9 +141,9 @@ def test_same_id_two_scopes_with_scope_resolves():
 
 
 def test_title_query_against_duplicated_key_is_conflict():
-    # Review finding (blocker): the substring path must re-collect every
-    # record holding the resolved key, or a title query serves content
-    # on an equal-authority tie.
+    # The substring path must re-collect every record holding the
+    # resolved key, or a title query serves content on an
+    # equal-authority tie.
     records = [
         rec("D-01", title="Archive exclusion", scope="repo A", rel="docs/decisions/D-01-a.md"),
         rec("D-01", title="Old naming", scope="repo B", rel="docs/decisions/D-01-b.md"),

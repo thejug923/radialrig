@@ -20,11 +20,32 @@ from pathlib import Path
 import pytest
 
 from radialrig import setup_web
+from radialrig.activity_log import log_path
 from radialrig.paths import packaged_skills
+from radialrig.roster import roster_path
 
 # `CODEX_HOME` keeps `radialrig projects` off this developer's own Codex
 # settings: on Windows `Path.home()` stays real.
 PROFILE_VARS = ("APPDATA", "LOCALAPPDATA", "HOME", "XDG_DATA_HOME", "CODEX_HOME")
+
+# This developer's own project list and log. Read as this module loads,
+# before any test moves the profile variables, so both name the real
+# files on every platform the engine keeps them on.
+REAL_ROSTER = roster_path()
+REAL_LOG = log_path()
+
+
+def mentions(path: Path | None, base: Path) -> int:
+    """How often the file names `base`, a test's own folder.
+
+    The two tests that guard the real files compare this before and after,
+    never the whole file: a RadialRig server of another session may write
+    to the real log while the suite runs. The folder's name is counted,
+    not its path, because the project list escapes a Windows path.
+    """
+    if path is None or not path.is_file():
+        return 0
+    return path.read_text(encoding="utf-8", errors="replace").count(base.name)
 
 
 def isolate(monkeypatch, base: Path, git_template: Path) -> None:

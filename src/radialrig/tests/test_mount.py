@@ -34,11 +34,11 @@ def newer_than(installed: str) -> str:
     does not start with a number.
 
     The upgrade, update and skill tests stand in a newer release under
-    this version. It was the literal 0.2.0, so a tree bumped to 0.2.0,
-    as a fork's rehearsal did, met its own version as "the next
-    release" and failed. Only "different from the installed one"
-    matters to the engine, which records versions and never orders
-    them; the next major keeps that true on every bump.
+    this version. A literal such as 0.2.0 would fail in a tree bumped to
+    that version, which would meet its own version as "the next
+    release". Only "different from the installed one" matters to the
+    engine, which records versions and never orders them; the next major
+    keeps that true on every bump.
     """
     head = re.match(r"\d+", installed)
     return f"{int(head.group()) + 1}.0.0" if head else "1.0.0"
@@ -415,8 +415,9 @@ def test_mount_refuses_a_second_time(project):
 
 
 def test_mount_refuses_a_folder_inside_a_mounted_project(host):
-    # Issue #65: a second mount below a mounted root started a second
-    # rulebook, and sessions under it stopped seeing the root's records.
+    # Issue #65: a second mount below a mounted root would start a
+    # second rulebook, and sessions under it would stop seeing the root's
+    # records.
     mnt.mount(host, today=MOUNT_DAY)
     part = host / "apps" / "website"
     part.mkdir(parents=True)
@@ -440,16 +441,16 @@ def test_a_rulebook_above_counts_without_its_mount_record(host):
         mnt.mount(part, today=MOUNT_DAY)
     assert exc.value.parent == host.resolve()
 
-    # The release review (Fable): a rulebook saved with a byte-order mark
-    # is still a rulebook, as resolve_root treats it.
+    # A rulebook saved with a byte-order mark is still a rulebook, as
+    # resolve_root treats it.
     spec = host / "docs" / "spec.md"
     spec.write_bytes(b"\xef\xbb\xbf" + spec.read_bytes())
     assert mnt.mounted_ancestor(part.resolve()) == host.resolve()
 
 
 def test_git_declining_another_owners_checkout_falls_back_to_the_marker(host, monkeypatch):
-    # Round 4 (GPT Sol): git's safe.directory refusal says nothing about
-    # whether the folder is a checkout, so the marker's shape decides.
+    # Git's safe.directory refusal says nothing about whether the folder
+    # is a checkout, so the marker's shape decides.
     task = host / ".worktrees" / "task"
     added = _git(host, "worktree", "add", "-q", "--detach", str(task))
     assert added.returncode == 0, added.stderr
@@ -476,9 +477,9 @@ def test_another_tools_spec_above_does_not_block_a_mount(tmp_path):
 
 
 def test_a_checkout_of_its_own_inside_a_mounted_project_may_mount(host):
-    # The 0.1.20 release review (GPT Sol): a git worktree or a nested
-    # repository is a project of its own, whatever folder it sits in, and
-    # Claude Code keeps its worktrees inside the project.
+    # A git worktree or a nested repository is a project of its own,
+    # whatever folder it sits in, and Claude Code keeps its worktrees
+    # inside the project.
     task = host / ".worktrees" / "task"
     added = _git(host, "worktree", "add", "-q", "--detach", str(task))
     assert added.returncode == 0, added.stderr
@@ -498,14 +499,14 @@ def test_a_checkout_of_its_own_inside_a_mounted_project_may_mount(host):
         with pytest.raises(mnt.InsideMountedProject):
             mnt.mount(part, today=MOUNT_DAY)
 
-    # Round 2 (GPT Sol): an empty `.git` folder or a stray `.git` file is
-    # not a checkout, and does not let a plain folder past the refusal.
+    # An empty `.git` folder or a stray `.git` file is not a checkout,
+    # and does not let a plain folder past the refusal.
     empty, stray = host / "empty-marker", host / "stray-marker"
     (empty / ".git").mkdir(parents=True)
     stray.mkdir()
     (stray / ".git").write_text("not a pointer\n", encoding="utf-8")
-    # Round 3: a made-up HEAD, or a pointer to nowhere, is not one either;
-    # git decides.
+    # A made-up HEAD, or a pointer to nowhere, is not one either; git
+    # decides.
     fake_head, dangling = host / "fake-head", host / "dangling-pointer"
     (fake_head / ".git").mkdir(parents=True)
     (fake_head / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
@@ -556,8 +557,8 @@ def test_the_projects_list_is_only_a_pointer_to_a_mounted_project_below(tmp_path
 
 
 def test_a_listed_path_that_now_links_out_of_the_folder_does_not_block_a_mount(tmp_path):
-    # The 0.1.27 fixes' review (GPT-6.2-Sol): a project moved elsewhere,
-    # with a link left where it was, is no longer inside the folder.
+    # A project moved elsewhere, with a link left where it was, is no
+    # longer inside the folder.
     from radialrig.tests.test_doc_txn import make_junction
 
     root = _make_project(tmp_path / "proj")
@@ -574,9 +575,9 @@ def test_a_listed_path_that_now_links_out_of_the_folder_does_not_block_a_mount(t
 
 
 def test_a_listed_path_that_now_links_into_the_folder_blocks_a_mount(tmp_path):
-    # The read before the 0.1.27 pull request (GPT-6.2-Sol): the other
-    # order. A project moved into the folder, with a link left where the
-    # list still names it, is inside the folder now (PLAN-0029 phase 1).
+    # The other order. A project moved into the folder, with a link left
+    # where the list still names it, is inside the folder now (PLAN-0029
+    # phase 1).
     from radialrig.tests.test_doc_txn import make_junction
 
     root = _make_project(tmp_path / "proj")
@@ -693,6 +694,14 @@ def test_route_map_names_both_server_commands(host):
     assert "returns the ruling as one plain sentence" in text
     assert "shows that sentence to the person and reads the diff" in text
     assert "nothing is committed until the person says yes" in text
+    # Some setups start both servers for Antigravity but leave them off the
+    # list the agent sees, so the section says how to call them anyway.
+    assert ("In Antigravity these tools may not be listed. They still run: "
+            "call them with `call_mcp_tool` and the server name `radialrig` "
+            "or `radialrig-write`.") in text
+    # The shipped rule gives way to a project's own git rules.
+    assert ("unless this project's own git rules in "
+            "`docs/spec-git-environment.md` say otherwise") in text
     assert "stops at the working tree" in text
     assert f"remove the `{mnt.WRITE_SERVER_KEY}` entry" in text
     data = json.loads((host / ".mcp.json").read_text(encoding="utf-8"))
@@ -704,9 +713,12 @@ def test_route_map_names_both_server_commands(host):
     assert "owner reads the diff" not in spec
     assert "approves the ruling in one sentence" in spec
     assert "an agent reads the diff" in spec
-    # 2026-09-05: the default-branch gate matches D-35 section 6.
+    # The default-branch gate matches D-35 section 6.
     assert "human reads the diff" not in spec
     assert "fresh-context reader of the diff" in spec
+    # Section 3 skips the read where it can change nothing.
+    assert "Skip this read when the change touches no code" in spec
+    assert "The request says which one applies." in spec
 
 
 # --- 16-18: the seed list, the endings, and the absent records --------
@@ -752,10 +764,9 @@ def test_a_recorded_hash_matches_through_a_crlf_flip():
 
 
 def test_a_double_cr_file_does_not_match_a_crlf_record():
-    # Review 2026-09-05: one CRLF pass turns `\r\r\n` into `\r\n`, so a
-    # file with doubled CRs read as equal to a CRLF pre-mount record it
-    # does not equal. The LF reading counts only when the pass removed
-    # every CRLF.
+    # One CRLF pass turns `\r\r\n` into `\r\n`, so a file with doubled
+    # CRs read as equal to a CRLF pre-mount record it does not equal.
+    # The LF reading counts only when the pass removed every CRLF.
     crlf_written = b"# Title\r\n\r\nA line.\r\n"
     digest = sha256(crlf_written).hexdigest()
     assert mnt.matches_recorded(crlf_written, digest)
@@ -764,9 +775,9 @@ def test_a_double_cr_file_does_not_match_a_crlf_record():
 
 
 def test_the_section_locator_covers_a_crlf_closing_fence():
-    # Review 2026-09-05: the raw slice of a flipped file used to stop
-    # one byte short of the CR before the closing fence's newline.
-    section = mnt._section_bytes({"SCOPE": "s", "OWNER": "o", "DATE": "2026-09-05",
+    # The raw slice of a flipped file must not stop one byte short of
+    # the CR before the closing fence's newline.
+    section = mnt._section_bytes({"SCOPE": "s", "OWNER": "o", "DATE": "2026-01-02",
                                   "TOOL_CMD": "t", "WRITE_TOOL_CMD": "w"})
     flipped = section.replace(b"\n", b"\r\n")
     for data, whole in ((section, section), (flipped, flipped),
@@ -867,9 +878,10 @@ def test_the_plan_template_asks_what_only_the_owner_can_do_and_what_backs_each_c
     assert ("and what running that check takes: where it runs, any wait, "
             "and any step only a person can take.") in section["Phase 1 — NAME"]
 
-    # Issue #58: drafting and review before any phase ran once filled an
-    # unstarted plan's execution log. They get their own section, and the
-    # log says it holds only what a phase did when it ran.
+    # Issue #58: drafting and review done before any phase runs would
+    # otherwise fill an unstarted plan's execution log. They get their
+    # own section, and the log says it holds only what a phase did when
+    # it ran.
     assert ("before any phase ran: review results, the owner's rulings, and facts gathered"
             in section["Draft history"])
     assert "Only what each phase did when it ran" in section["Execution log"]
@@ -901,6 +913,15 @@ def test_repository_route_map_stays_within_the_budget():
         pytest.skip("no AGENTS.md at the corpus root")
     lines = route_map.read_text(encoding="utf-8").splitlines()
     assert len(lines) <= 100, f"the route map is {len(lines)} lines (D-08)"
+
+
+def test_a_finished_plan_is_asked_for_the_short_summary(project):
+    # D-26: the seeded rulebook asks for what this repository's own does.
+    mnt.mount(project, today=MOUNT_DAY)
+    spec = " ".join((project / "docs/spec.md").read_text(encoding="utf-8").split())
+    assert ("as a closure summary: the objective in a line, what shipped, what "
+            "was left open, the rulings the plan produced, and the path") in spec
+    assert "each phase's outcome" not in spec
 
 
 def test_route_map_names_no_complete_spec_list(project):

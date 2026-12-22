@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-09-27
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: D-10, D-20, D-32
@@ -17,15 +17,15 @@ depends-on: D-10, D-20, D-32
 
 ## Question
 
-The owner requires human-focused and agent-focused documents to stay
-separated, with agents reading human-focused material only when the
-task needs it. `research/human-focus/` and `research/agent-focus/`
-already embody a split, but no governed record rules it: the layout
-could be flattened, or a merged document written, and no rule would say
-no. The route map does not mention `research/` at all, so an agent
-finds the research corpus only by listing directories. What rule
-governs the separation, how does an agent reach the right side of it,
-and to which side does an agent write new material?
+Human-focused and agent-focused documents have to stay separated, with
+agents reading human-focused material only when the task needs it.
+`research/human-focus/` and `research/agent-focus/` already embody a
+split, but no governed record rules it: the layout could be flattened,
+or a merged document written, and no rule would say no. The route map
+does not mention `research/` at all, so an agent finds the research
+corpus only by listing directories. What rule governs the separation,
+how does an agent reach the right side of it, and to which side does an
+agent write new material?
 
 ## Ruling
 
@@ -92,8 +92,7 @@ going. A document bounded enough for the agent explains nothing; a
 document explanative enough for the human is context an agent should
 never pay for by default. One file cannot serve both readers.
 
-Ruled by the owner as a standing requirement; recorded 2026-08-17. The
-research corpus's structure is the working demonstration: each topic
+The research corpus's structure is the working demonstration: each topic
 pairs one guidance file with its evidence document, and one generated
 index lists their triggers.
 

@@ -97,8 +97,8 @@ jobs:
         with:
           path: ~/.cargo/bin/cargo-tauri
           key: tauri-cli-2.11.4-ubuntu2204
-      # Built from source at the version the owner's machine runs, so
-      # the two build paths cannot drift apart by CLI version.
+      # Built from source at the version the Windows build uses, so the
+      # two build paths cannot drift apart by CLI version.
       - name: Tauri CLI, pinned
         if: steps.tauri-cli-cache.outputs.cache-hit != 'true'
         run: cargo install tauri-cli --version 2.11.4 --locked
@@ -176,8 +176,8 @@ jobs:
           fi
       # The names are the bundler's own: {productName}_{version}_amd64.
       # Copying by the exact expected name rather than by glob means a
-      # renamed or missing bundle fails here, loudly, not at release
-      # assembly on the owner's machine.
+      # renamed or missing bundle fails here, loudly, not later at
+      # release assembly.
       #
       # built-from.json records the commit this run built from and the
       # engine pin that commit carries, and the checksums cover it. The

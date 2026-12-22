@@ -153,9 +153,9 @@ def expressions(text: str) -> list[str]:
 
 @pytest.mark.parametrize("name", NAMES)
 def test_the_token_reads_the_checkout_and_nothing_more(name):
-    """PLAN-0023 phase 4 review, F-10: the token's rights are declared in
-    the file, not left to each repository's setting, so a setting changed
-    on either repository cannot widen what a pull request's code can do
+    """PLAN-0023 phase 4: the token's rights are declared in the file,
+    not left to each repository's setting, so a setting changed on
+    either repository cannot widen what a pull request's code can do
     with the token. No job widens them again."""
     text = read(name)
     parts = text.split("\npermissions:\n")
@@ -174,13 +174,14 @@ def jobs(text: str) -> dict[str, str]:
 
 @pytest.mark.parametrize("name", NAMES)
 def test_a_container_job_that_installs_the_locked_packages_names_its_python(name):
-    """A job in a bare container has no Python of its own, so uv downloads
-    its newest, and a new Python release that the locked packages ship no
-    wheels for breaks the gate: Python 3.15 did on 2026-10-21, when
-    `pydantic-core` had to build from source with no compiler there. A
-    job that installs them (`uv run`, `uv sync`) names its Python. The
-    app's job only builds the project's own wheel, and its engine install
-    names its Python itself (`python_pin` in `app/src/bootstrap.json`)."""
+    """A job in a bare container has no Python of its own, so uv
+    downloads its newest, and a new Python release that the locked
+    packages ship no wheels for breaks the gate, because a package such
+    as `pydantic-core` then has to build from source with no compiler
+    there. A job that installs them (`uv run`, `uv sync`) names its
+    Python. The app's job only builds the project's own wheel, and its
+    engine install names its Python itself (`python_pin` in
+    `app/src/bootstrap.json`)."""
     for job, body in jobs(read(name)).items():
         if "container:" in body and re.search(r"\buv (run|sync)\b", body):
             assert re.search(r"^\s+UV_PYTHON:\s*\"3\.\d+\"\s*$", body, re.MULTILINE), \
@@ -190,11 +191,11 @@ def test_a_container_job_that_installs_the_locked_packages_names_its_python(name
 
 @pytest.mark.parametrize("name", NAMES)
 def test_a_container_job_that_runs_the_suite_marks_the_workspace_safe_system_wide(name):
-    """In a container the checkout belongs to another user, and git refuses
-    it until it is marked safe. The suite's `conftest.py` points HOME at
-    scratch, so a mark in the user's global settings is not read there:
-    on 2026-10-21 three tests that ask git about the repository failed in
-    CI's Debian leg, and the secrets test skipped itself. The system-wide
+    """In a container the checkout belongs to another user, and git
+    refuses it until it is marked safe. The suite's `conftest.py` points
+    HOME at scratch, so a mark in the user's global settings is not read
+    there: without a system-wide mark, tests that ask git about the
+    repository fail and the secrets test skips itself. The system-wide
     settings are read whatever HOME says."""
     for job, body in jobs(read(name)).items():
         if "container:" in body and "pytest" in body:

@@ -824,8 +824,7 @@ def test_a_second_upgrade_is_all_current(project, next_release, capsys):
 # reads the file as it stands or with CRLF read as LF. A file that is
 # radialrig's whole comes back LF, as the mount wrote it; in a file the
 # project owns, only the fenced section or the region is rewritten, and
-# every byte outside it stays as the checkout left it, CR included
-# (review 2026-09-05 of the first fix).
+# every byte outside it stays as the checkout left it, CR included.
 
 def test_a_crlf_checkout_is_current_at_the_same_version(project, capsys):
     both_merges(project)
@@ -858,7 +857,7 @@ def test_a_crlf_checkout_upgrades_clean_to_a_newer_seed(
     assert codes(plan)[".mcp.json"] == mnt.UPGRADE_ENTRY_APPLIED
     # docs/spec.md is radialrig's whole file: written LF, as the mount
     # wrote it. (The first fix asserted the same of AGENTS.md and
-    # .mcp.json, which pinned the CR deletion the review found.)
+    # .mcp.json, which pinned the CR deletion.)
     assert b"\r\n" not in (project / "docs" / "spec.md").read_bytes()
     context = {"SCOPE": "sample-project", "OWNER": mnt.DEFAULT_OWNER,
                "DATE": MOUNT_DAY.isoformat(), "TOOL_CMD": mnt.SERVER_COMMAND,
@@ -891,8 +890,8 @@ def test_a_crlf_checkout_upgrades_clean_to_a_newer_seed(
 def test_a_crlf_authored_host_keeps_its_bytes_outside_the_fence(
     project, next_release,
 ):
-    # The review's shape: the host's own prose carried CRLF before the
-    # mount. The splice touches the section alone.
+    # The host's own prose carried CRLF before the mount. The splice
+    # touches the section alone.
     original = b"# Ours\r\n\r\nOur line.\r\n"
     (project / "AGENTS.md").write_bytes(original)
     mnt.mount(project, today=MOUNT_DAY)

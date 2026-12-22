@@ -49,12 +49,12 @@ PAGE_CSS = ROOT / "src" / "radialrig" / "data" / "web" / "page.css"
 
 # --- the rules, as the engine's own pages carry them -------------------
 
-# D-33 as the owner amended it on 2026-08-18: the engine's own pages get
-# the whole-word reading because one skill's name legitimately carries
-# the substring. The shell names no skill and never will — item 6 of this
-# file forbids it outright — so the shell has no legitimate carrier, and
-# the sweep here is the strict containment one: the letters anywhere in a
-# word are a hit.
+# D-33 as amended: the engine's own pages get the whole-word reading
+# because one skill's name legitimately carries the substring. The shell
+# names no skill and never will — item 6 of this file forbids it
+# outright — so the shell has no legitimate carrier, and the sweep here
+# is the strict containment one: the letters anywhere in a word are a
+# hit.
 FORBIDDEN = ("hand", "manual", "human")
 
 # The brand's own vocabulary. "safer" is allowed and "safe" is not; the
@@ -444,10 +444,10 @@ SIGN_METADATA = "signing.json"
 SIGN_COMMAND = (
     f"powershell -NoProfile -ExecutionPolicy Bypass -File {SIGN_SCRIPT} %1")
 
-# The three fields SignTool's /dmdf file holds, with the values the
-# 2026-09-03 probe signed through. An endpoint, an account and a
-# certificate profile: who may use that profile is decided by the Azure
-# login on the build machine, so none of these three is a credential.
+# The three fields SignTool's /dmdf file holds. An endpoint, an account
+# and a certificate profile: who may use that profile is decided by the
+# Azure login on the build machine, so none of these three is a
+# credential.
 SIGNING_FIELDS = {
     "Endpoint": "https://eus.codesigning.azure.net",
     "CodeSigningAccountName": "Patrick-Artifact",
@@ -697,12 +697,12 @@ def sweep(checked: list[tuple[str, str]]) -> None:
 
 # --- prescription 5: no command, and no uv or Python ---------------------
 #
-# PLAN-0027 phase 4, and the owner's ruling of 2026-08-21: the install
-# screens say in plain words what gets set up, where it lands and how it
-# comes back out, with no command and no uv or Python detail. One rule,
-# for every sentence the strings file carries but the uninstall notice,
-# which is no install screen: it names uv, Python and the command that
-# opens Remove RadialRig, as it always has.
+# PLAN-0027 phase 4: the install screens say in plain words what gets
+# set up, where it lands and how it comes back out, with no command and
+# no uv or Python detail. One rule, for every sentence the strings file
+# carries but the uninstall notice, which is no install screen: it names
+# uv, Python and the command that opens Remove RadialRig, as it always
+# has.
 #
 # It replaces two rules that disagreed. The gate's old list of command
 # shapes banned `.exe`, `%`, `hkcu` and `uninstall` anywhere in its
@@ -1806,11 +1806,11 @@ def test_nothing_in_the_app_or_its_installer_spells_the_identifier():
     """The app's own folders follow the build's identifier.
 
     PLAN-0021 phase 2, prescription 1. A proof build carries another
-    identifier, passed with `--config`, so that it can be installed,
-    run and taken out beside the owner's app without touching it. Every
+    identifier, passed with `--config`, so that it can be installed, run
+    and taken out beside an installed release without touching it. Every
     place that spelled the shipped identifier out would still reach the
-    owner's folders from that build: the removal flag would read his
-    Path record, and the uninstaller would delete his two folders. So
+    release's folders from that build: the removal flag would read its
+    Path record, and the uninstaller would delete its two folders. So
     the identifier is spelled in exactly two places. One is its source,
     `tauri.conf.json`, which the overlay changes. The other is the
     sentence the .deb prints on removal, which runs after the app is
@@ -1851,7 +1851,7 @@ def test_the_uninstaller_clears_the_folders_of_its_own_identifier():
     `--config` overlay changes, and deletes `$APPDATA\\${BUNDLEID}` itself
     when its own app-data box is ticked. The hook clears the same two
     folders on every true uninstall, so a proof build's uninstaller
-    clears the proof build's folders and nothing of the owner's.
+    clears the proof build's folders and nothing of the release's.
 
     Each folder is named whole and named once. Counting the define alone
     would pass a file that cleared one root twice and the other never.
@@ -1908,7 +1908,7 @@ def test_the_bundle_config_names_the_binary_the_icons_and_the_hooks():
     # The deb's Description body and its menu category. Without the
     # first the shipped package says "(none)", and without the second
     # the desktop entry's Categories= is empty and GNOME files the app
-    # under nothing — both reached v0.1.4, per the release report.
+    # under nothing.
     sweep([("bundle.longDescription", bundle["longDescription"])])
     assert bundle["longDescription"].strip()
     assert bundle["category"] == "DeveloperTool"
@@ -2378,17 +2378,17 @@ def test_the_package_stop_is_true_for_a_download_and_for_a_save(strings):
     plain_words("fail_package_download", strings["fail_package_download"])
 
 
-# --- the step counter's pacing (the v0.1.4 release test) ---------------
+# --- the step counter's pacing ----------------------------------------
 
 def test_every_picture_routes_through_the_hold_queue():
     """A step card holds the screen long enough to be read.
 
-    The v0.1.4 release test caught the counter skipping steps, and
-    skipping different ones on each run: a step that ends in a few
-    milliseconds never got a frame. The fix lives in the one file that
-    draws. Pictures queue, each drawn one holds, and every arrival
-    routes through the queue, because one direct draw would put a
-    picture on screen out of order with the held ones.
+    A step that ends in a few milliseconds would never get a frame, so
+    the counter would seem to skip steps, different ones on each run.
+    The fix lives in the one file that draws. Pictures queue, each drawn
+    one holds, and every arrival routes through the queue, because one
+    direct draw would put a picture on screen out of order with the held
+    ones.
     """
     script = read(SHELL_SRC / "bootstrap.js")
     assert "var HOLD" in script, "the hold constant is gone"
@@ -2611,9 +2611,8 @@ def test_the_window_gains_no_permission_and_the_app_no_command():
 
 # The four sentences a failed update ends on, one per cause: the new
 # version did not arrive, it arrived without the owner's signature, its
-# signature was made for another version than the one on offer (the
-# owner's decision of 2026-10-03), or it arrived and could not be put in
-# place.
+# signature was made for another version than the one on offer, or it
+# arrived and could not be put in place.
 UPDATE_FAILED = (
     "update_failed_download", "update_failed_signature",
     "update_failed_version", "update_failed_install")
@@ -2716,10 +2715,10 @@ def test_no_install_screen_sentence_names_uv_or_python_or_holds_a_command(
         "Type del %USERPROFILE%\\.local\\bin\\uv.exe first.",
         "Run `whoami` now.",
         "Pipe it: a | b.",
-        # The review's probes (PLAN-0027 phase 4 review R5): a command
-        # line in any letter case, a uv named by its path, a flag that
-        # carries a path, a slash switch, and a command in backticks
-        # that names a path.
+        # The probes (PLAN-0027 phase 4 review R5): a command line in
+        # any letter case, a uv named by its path, a flag that carries a
+        # path, a slash switch, and a command in backticks that names a
+        # path.
         "RADIALRIG manage",
         "Run RadialRig Manage to see it.",
         "C:\\tools\\uv.exe tool uninstall radialrig",
@@ -2746,7 +2745,7 @@ def test_no_install_screen_sentence_names_uv_or_python_or_holds_a_command(
         ".\\radialrig.exe",
         "Your PATH doesn't include /home/owner/.local/bin.",
         "Set up RadialRig to manage your agents' project documents.",
-        "A folder named pit-wall stays.",
+        "A folder named fern-app stays.",
     )
     for said in passed:
         assert command_hit(said) is None, said

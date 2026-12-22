@@ -89,11 +89,11 @@ EXTERNAL_CSS = re.compile(r'url\(\s*["\']?(?!data:)[a-z]+:', re.I)
 
 # D-33: nothing the page says implies who typed a change.
 #
-# As amended by the owner on 2026-08-18, this output check matches whole
-# words. The page prints a skill's name, and the "hand" inside
-# session-handoff is part of a name, not a claim about who typed a
-# change. The strict substring ban over the source of cli.py and mount.py
-# (test_cli.py) is untouched by the amendment.
+# As amended, this output check matches whole words. The page prints a
+# skill's name, and the "hand" inside session-handoff is part of a name,
+# not a claim about who typed a change. The strict substring ban over
+# the source of cli.py and mount.py (test_cli.py) is untouched by the
+# amendment.
 FORBIDDEN = ("hand", "manual", "human")
 FORBIDDEN_WORD = re.compile(r"\b(?:" + "|".join(FORBIDDEN) + r")\b")
 
@@ -391,9 +391,9 @@ def test_the_mounted_page_names_the_validate_command_this_project_can_run(
 ):
     """The closing step's sentence and the command its Copy button
     copies name `--no-baseline` where git has no history for the folder,
-    and only there (an outside tester, 2026-10-01). Literal here, so the
-    page and not `report.next_step` is pinned; the ceiling keeps git from
-    finding a repository above the temporary folder."""
+    and only there. Literal here, so the page and not `report.next_step`
+    is pinned; the ceiling keeps git from finding a repository above the
+    temporary folder."""
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     root = _host(tmp_path / "host")
     if tracked:
@@ -560,7 +560,7 @@ def test_refresh_redraws_the_commands_and_the_connection_for_a_changed_name(
     are the server's to draw again; the screen's script only follows the
     boxes."""
     client = cn.client_for(cn.DEFAULT_CLIENT)
-    root = _make_project(tmp_path / "pit-wall")
+    root = _make_project(tmp_path / "fern-app")
     taken = cn.entry_key(client, root.name)
     client_here.write_bytes(
         (json.dumps({"mcpServers": {taken: {"command": "theirs"}}}, indent=2)
@@ -580,14 +580,14 @@ def test_refresh_redraws_the_commands_and_the_connection_for_a_changed_name(
     assert 'value="mount"' in withheld, "a withheld connection took the setup with it"
 
     status, renamed, _ = run.post({
-        "token": run.session.token, "action": "survey", "scope": "Pit Wall 2",
-        "owner": "Race Ops", "connect": client.name, **CHOSEN})
+        "token": run.session.token, "action": "survey", "scope": "Fern App 2",
+        "owner": "Docs Team", "connect": client.name, **CHOSEN})
     assert status == 200
     assert shown_commands(renamed)[0] == (
-        f'radialrig mount {root} --scope "Pit Wall 2" --owner "Race Ops"')
+        f'radialrig mount {root} --scope "Fern App 2" --owner "Docs Team"')
     assert f'name="connect" value="{client.name}" data-shows=' in renamed
-    key = cn.entry_key(client, "Pit Wall 2")
-    write_key = cn.write_entry_key(client, "Pit Wall 2")
+    key = cn.entry_key(client, "Fern App 2")
+    write_key = cn.write_entry_key(client, "Fern App 2")
     assert setup_web.CLIENT_KEYS.format(key=key, write_key=write_key) in html.unescape(renamed)
     assert setup_web.CONNECT_NAME_TAKEN.format(label=client.label) not in text_of(renamed)
     assert tree(root) == before, "a refresh wrote something"
@@ -2211,7 +2211,7 @@ def test_the_page_offers_connect_when_a_client_is_detected(
     client = cn.client_for(cn.DEFAULT_CLIENT)
     key = cn.entry_key(client, SCOPE)
     write_key = cn.write_entry_key(client, SCOPE)
-    # The box and its hint are the owner's words, with the client's name
+    # The box and its hint are pinned word for word, the client's name
     # arriving from the client table rather than a page constant (issue
     # #62): the hint says every session the client opens gets both.
     assert ('<label class="check"><input type="checkbox" name="connect" '
@@ -2920,7 +2920,7 @@ def test_a_setup_with_skills_and_the_connection_ticked_answers_in_one_line(
     """Prescription 3 from `radialrig setup`: the result shows on the same
     screen, as one line saying all three landed, with every command the
     press ran behind Details, and the word that the server has stopped."""
-    root = _make_project(tmp_path / "pit-strategy")
+    root = _make_project(tmp_path / "pine-app")
     run = walk(root, scope=SCOPE)
     run.page()
     status, done, _ = run.post(mount_form(

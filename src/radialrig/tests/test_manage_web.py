@@ -114,7 +114,7 @@ RENDER = re.compile(r'<html\b[^>]*\s' + setup_web.RENDER_ATTR + r'="(\d+)"')
 
 @pytest.fixture()
 def client_here(env) -> Path:
-    """The fake client's settings file, in the shape this machine's is."""
+    """The fake client's settings file, in a shape the real client writes."""
     config = roaming_config(env)
     config.write_bytes(CONFIG_HOSTS["no-servers"])
     return config
@@ -826,8 +826,7 @@ def test_the_page_says_a_state_through_the_mapping(
     the most pressing first.
 
     A project with no client named is said without a client where none
-    is installed here, while the command line names the client either way
-    (the owner's answer of 2026-10-01).
+    is installed here, while the command line names the client either way.
     """
     if installed:
         for name, value in fake_client(tmp_path).items():
@@ -869,8 +868,7 @@ def test_the_page_says_a_state_through_the_mapping(
 def test_an_unreadable_client_profile_costs_the_row_nothing(monkeypatch):
     """`is_dir` raises on a profile directory that denies traversal, and
     the listing asks about clients once per screen. The row says what it
-    can and names no client, rather than failing the page (review of
-    2026-10-01)."""
+    can and names no client, rather than failing the page."""
     def denied(client, *, env=None):
         raise PermissionError("the profile directory denies traversal")
 
@@ -933,9 +931,9 @@ def test_the_client_label_is_read_from_the_table_at_render_time(monkeypatch):
 
 def test_an_unregistered_project_names_only_the_clients_installed_here(monkeypatch):
     """The page names the clients this machine has, the command line
-    every client in the table (the owner's answer of 2026-10-01). With
-    one client in the table the two read alike wherever it is installed,
-    so this table carries a second client this machine does not have.
+    every client in the table. With one client in the table the two read
+    alike wherever it is installed, so this table carries a second
+    client this machine does not have.
     """
     import dataclasses as dc
 
@@ -2861,10 +2859,10 @@ def test_the_command_dispatches_manage(monkeypatch):
 # state a later phase adds is swept by all of these rather than by
 # whichever one remembered to reach for it.
 
-# D-33 as the owner amended it on 2026-08-18: a whole-word check over
-# what the page says. The "hand" inside session-handoff is part of a
-# skill's name, not a claim about who typed a change. The strict
-# substring ban over the source of cli.py is untouched by the amendment.
+# D-33 as amended: a whole-word check over what the page says. The
+# "hand" inside session-handoff is part of a skill's name, not a claim
+# about who typed a change. The strict substring ban over the source of
+# cli.py is untouched by the amendment.
 FORBIDDEN = ("hand", "manual", "human")
 FORBIDDEN_WORD = re.compile(r"\b(?:" + "|".join(FORBIDDEN) + r")\b")
 
@@ -3317,8 +3315,8 @@ def test_a_utf16_skills_record_shows_the_refusal_on_the_project_page(
     assert run_.running
 
 
-# PLAN-0022 phase 3, from the second reader: a row's path or claim can
-# come from a record a project carries, and the page draws it too.
+# PLAN-0022 phase 3: a row's path or claim can come from a record a
+# project carries, and the page draws it too.
 FORGED_ROWS = [
     mnt.Disposition("src/app‮.py", mnt.LEFT, mnt.LEFT_NOT_SEEDED),
     mnt.Disposition(".mcp.json", mnt.LEFT, mnt.LEFT_MCP_UNTRUSTED,

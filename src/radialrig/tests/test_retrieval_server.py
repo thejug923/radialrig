@@ -21,9 +21,9 @@ from radialrig.tests.helpers import (  # noqa: F401 - helpers, by name
     write,
 )
 
-# check_docs runs C6 against the real date. A fixed fixture date went
-# stale 90 days on and turned two C5 tests red on 2026-10-31, so the
-# fixture is checked today and never ages.
+# check_docs runs C6 against the real date. A fixed fixture date would
+# go stale 90 days on and turn the C5 tests red, so the fixture is
+# checked today and never ages.
 FRESH = dt.date.today().isoformat()
 
 
@@ -900,8 +900,7 @@ def test_get_dependencies_matches_amend_ruling_chain_on_live_corpus(monkeypatch)
     assert d26["direct"] is True
 
     # Live corpus completed plan dependency: D-39 depends on completed PLAN-0008.
-    # The public export carries no plans, so there the same key is missing
-    # (found by the 0.1.28 practice export).
+    # The public export carries no plans, so there the same key is missing.
     d39 = rs.get_dependencies("D-39")
     plan8 = next(d for d in d39["depends_on"] if d["id"] == "PLAN-0008")
     has_plans = (repo_root / "docs" / "plans").is_dir()

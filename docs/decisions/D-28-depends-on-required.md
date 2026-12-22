@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-08-29
-last-verified: 2026-12-14
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: SPEC-1, D-02
@@ -17,14 +17,14 @@ depends-on: SPEC-1, D-02
 
 ## Question
 
-PLAN-0003's alignment review (2026-08-15) found that a record with no
-`depends-on` was indistinguishable from one whose dependencies were
-never recorded, which made the research's control 4 unenforceable
-rather than merely unenforced. The owner leaned toward requiring the
-field and deferred it, because the Phase 1 baseline arm had already run
-against the seeded fixture: a backfill then would have handed the verb
-arm information the null arm never had. The plan said the migration
-runs "after Phase 4 or not at all". Phase 4 ran. Which is it?
+PLAN-0003's alignment review found that a record with no `depends-on`
+was indistinguishable from one whose dependencies were never recorded,
+which made the research's control 4 unenforceable rather than merely
+unenforced. Requiring the field was put off, because the Phase 1
+baseline arm had already run against the seeded fixture: a backfill then
+would have handed the verb arm information the null arm never had. The
+plan said the migration runs "after Phase 4 or not at all". Phase 4 ran.
+Which is it?
 
 ## Ruling
 

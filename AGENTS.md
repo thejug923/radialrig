@@ -22,13 +22,17 @@ The rulebook is [docs/spec.md](docs/spec.md).
    dependencies, dependents, frontmatter, and next archive path before
    amending, `search_history` is the explicit history access, `check_docs`
    runs the mechanical checks, `get_guidance` serves the research guidance.
-   Query by record key when you know it. The files under Paths remain the
-   fallback, and rules 1–3 apply to them unchanged (D-13, SPEC-2).
+   Query by record key when you know it. In Antigravity these tools may
+   not be listed. They still run: call them with `call_mcp_tool` and the
+   server name `radialrig` or `radialrig-write`. The files under Paths
+   remain the fallback, and rules 1–3 apply to them unchanged (D-13,
+   SPEC-2).
 7. Change a governed record through the authoring verbs when the harness
    provides them — `amend_ruling`, `retire_ruling`, `propose_record`
    (SPEC-3); a direct edit under SPEC-1 section 8 is the fallback. **The
    verb returns the ruling as one plain sentence; show it to the person,
-   read the diff, and commit nothing until the person says yes** (D-18).
+   read the diff, and commit nothing until the person says yes**
+   (SPEC-4 section 6).
 
 This repository is the public base of RadialRig, exported from the
 workshop where it is built. Some records cite records, plans and history

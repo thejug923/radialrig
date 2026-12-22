@@ -19,8 +19,9 @@ a verb may make are named in SPEC-3 section 1. Every verb takes a
 `summary`, one plain sentence saying what the ruling now says, and
 echoes it back in the applied result. The agent shows that sentence to
 the person and reads the diff, and nothing is committed until the person
-says yes; `git checkout -- docs/` reverses a change nobody approved
-(D-18 constraint 4, D-35 commitment 2).
+says yes, unless the project's own git rules say otherwise; `git
+checkout -- docs/` reverses a change nobody approved (D-18 constraint 4,
+D-35 commitment 2).
 
 The corpus root is RADIALRIG_DOCS_ROOT when set, else the nearest marked
 ancestor of the working directory. A write server pointed elsewhere writes
@@ -779,7 +780,8 @@ INSTRUCTIONS = (
     "dependents, frontmatter, and next archive path. "
     "Every verb stops at the working tree and touches no git, and each "
     "returns the ruling as one plain sentence: show it to the person, read "
-    "the diff, and commit nothing until the person says yes."
+    "the diff, and commit nothing until the person says yes, unless the "
+    "project's own git rules say otherwise."
 )
 
 

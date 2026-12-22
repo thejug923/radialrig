@@ -173,8 +173,8 @@ def _project_root(raw: str | None) -> Path:
     """Where `handoffs/` lives: one rule for `stamp` and `current` alike.
 
     The base is the same folder in the main checkout from inside a
-    worktree, the working folder otherwise. A relative ROOT, such as a lane's `tools/website`,
-    is taken from that base.
+    worktree, the working folder otherwise. A relative ROOT, such as a
+    lane's `docs/site`, is taken from that base.
     """
     path = None if raw is None else Path(raw).expanduser()
     if path is not None and path.is_absolute():

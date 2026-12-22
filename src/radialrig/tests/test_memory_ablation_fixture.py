@@ -32,9 +32,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 # Shapes the fixture may not carry. Each is named for the failure report.
-# The owner's handles and this machine's memory key are swept by a module
-# that stays in the private workshop, since spelling them here would
-# publish them (PLAN-0023 phase 1, prescription 3).
 FORBIDDEN: dict[str, re.Pattern[str]] = {
     "drive path": re.compile(r"\b[A-Za-z]:[\\/]"),
     "home path": re.compile(r"/(?:Users|home)/"),

@@ -1,13 +1,12 @@
-"""Tests for the adopt flow — BUG-0001, the constraint 5 ruling of
-2026-08-22 (PLAN-0008).
+"""Tests for the adopt flow — BUG-0001, PLAN-0008 constraint 5.
 
 Run:  uv run --with pytest pytest src/radialrig/tests/test_adopt.py -q
 
-The ruling's boundary is the oracle: a path is recorded as the mount's
-own only when its bytes match what this build's seed would have
-written, proven by hash; every other path lands on the careful side.
-The gold test is the round trip — mount, lose the record, adopt,
-unmount — which must end at the host's original tree.
+The constraint's boundary is the oracle: a path is recorded as the
+mount's own only when its bytes match what this build's seed would have
+written, proven by hash; every other path lands on the careful side. The
+gold test is the round trip — mount, lose the record, adopt, unmount —
+which must end at the host's original tree.
 """
 
 from __future__ import annotations
@@ -195,8 +194,8 @@ def test_a_wrong_scope_lands_on_the_careful_side(orphaned):
 
 
 def test_a_hosts_own_mcp_file_is_never_touched_again(project):
-    # The review's boundary case: the host had its own .mcp.json before
-    # the mount, so the spliced key sits in a file the hash cannot claim.
+    # The boundary case: the host had its own .mcp.json before the
+    # mount, so the spliced key sits in a file the hash cannot claim.
     # Adopt lands it host-owned, and unmount leaves every byte standing.
     target = project / mnt.MCP_REL
     target.write_bytes(
@@ -275,7 +274,7 @@ def test_upgrade_after_adopt_moves_a_matched_file_to_a_newer_seed(
 # The likely orphan is a clone, and a checkout with core.autocrlf=true
 # rewrites every seeded file with CRLF and changes no word. Adopt reads
 # a file as it stands or with CRLF read as LF, the rule every other verb
-# takes (owner ruling 2026-09-05); a real edit still differs both ways.
+# takes; a real edit still differs both ways.
 
 def _flip_the_orphan(root: Path) -> None:
     """What a checkout does to every seeded file the lost record named."""
@@ -324,9 +323,9 @@ def test_a_crlf_orphan_is_claimed_whole(project, capsys):
 
 
 def test_a_crlf_orphan_records_lf_hashes(project):
-    # Review 2026-09-05: the record keeps the LF digest, whatever the
-    # checkout's endings, so a later checkout that puts LF back still
-    # reads as unedited to unmount and upgrade.
+    # The record keeps the LF digest, whatever the checkout's endings,
+    # so a later checkout that puts LF back still reads as unedited to
+    # unmount and upgrade.
     mnt.mount(project, today=MOUNT_DAY)
     (project / mnt.MANIFEST_REL).unlink()
     _flip_the_orphan(project)
@@ -406,7 +405,7 @@ def test_a_directory_at_a_seed_path_is_left(orphaned):
     assert plan.mounted == ADOPT_DAY.isoformat()
 
 
-# --- shapes no mount writes (the second review's findings) ------------
+# --- shapes no mount writes -------------------------------------------
 
 def test_a_one_newline_prefix_is_not_claimed(orphaned):
     # The mount created AGENTS.md whole here, so the file is exactly the
@@ -428,8 +427,8 @@ def test_a_one_newline_prefix_is_not_claimed(orphaned):
 
 
 def test_a_bare_prefix_with_a_tail_is_not_claimed(orphaned):
-    # The review's repro: b"A\n" + section + b"B\n" adopted as matched,
-    # and unmount then merged the two host lines to b"AB\n".
+    # Once, b"A\n" + section + b"B\n" adopted as matched, and unmount
+    # then merged the two host lines to b"AB\n".
     agents = orphaned / mnt.AGENTS_REL
     section = agents.read_bytes()
     shaped = b"A\n" + section + b"B\n"
@@ -587,12 +586,11 @@ def test_a_bare_project_gets_no_record(project):
 
 
 # --- BUG-0002: a record needs evidence of a mount ---------------------
-# Owner ruling 2026-09-05. A .mcp.json key adopt cannot tie to a mount
-# is a row that needs no proof, and before the fix that row alone wrote
-# a record with zero claimed paths over a tree no mount ever touched;
-# mount then refused with "Already mounted". The gate: a record is
-# written only when at least one row comes from a seeded doc file or a
-# hash-proven claim.
+# A .mcp.json key adopt cannot tie to a mount is a row that needs no
+# proof, and before the fix that row alone wrote a record with zero
+# claimed paths over a tree no mount ever touched; mount then refused
+# with "Already mounted". The gate: a record is written only when at
+# least one row comes from a seeded doc file or a hash-proven claim.
 
 def _self_registered(project: Path, entry: dict) -> bytes:
     """A project that typed the radialrig key into its own .mcp.json and
@@ -670,11 +668,11 @@ def _edit_every_seeded_file(orphaned: Path) -> None:
 def test_a_lost_mount_with_only_an_edited_section_left_keeps_its_record(
     orphaned,
 ):
-    # Review 2026-09-05: docs/ gone, one word changed inside the fences,
-    # a .mcp.json key the project owns. The fences are a mount's mark
-    # as much as docs/**, and mount refuses to write a second pair, so
-    # "nothing to adopt, run mount" was a dead end. The section counts
-    # as evidence, edited or not.
+    # docs/ gone, one word changed inside the fences, a .mcp.json key
+    # the project owns. The fences are a mount's mark as much as
+    # docs/**, and mount refuses to write a second pair, so "nothing to
+    # adopt, run mount" was a dead end. The section counts as evidence,
+    # edited or not.
     shutil.rmtree(orphaned / "docs")
     agents = orphaned / mnt.AGENTS_REL
     agents.write_bytes(agents.read_bytes().replace(

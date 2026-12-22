@@ -461,12 +461,12 @@ def test_the_skill_stays_inside_the_pinned_budget(skills_dir, skill):
 # Each mediated skill, carrying the version its last change earned under
 # D-37: a rewrite bumps the major.
 PINNED_VERSIONS: tuple[tuple[str, str], ...] = (
-    ("plan-review", "3.3.0"),
-    ("promotion-gate", "3.1.0"),
+    ("plan-review", "3.4.0"),
+    ("promotion-gate", "3.2.0"),
     ("toolkit-standards", "4.0.0"),
     ("memory-keeper", "1.1.0"),
-    ("session-handoff", "3.6.1"),
-    ("record-checkup", "1.0.0"),
+    ("session-handoff", "3.7.0"),
+    ("record-checkup", "1.0.1"),
 )
 
 
@@ -512,6 +512,11 @@ PROMOTION_SAYS = (
     "documents the enabling direction only",
     PROMOTION_ENABLES,
     "No disabling command appears here",
+    # SPEC-4 section 3: the fresh read is skipped where it can change
+    # nothing, and the request has to say why.
+    "Skip this read when the change touches no code, settings or rule, "
+    "when a tool made it and the tool's own check passed, or when an agent "
+    "has already read the same lines. The request says which one applies.",
 )
 
 
@@ -548,7 +553,9 @@ def test_no_gate_skill_byte_documents_disabling_host_protection(skills_dir):
 # round's fixes grow the plan. The skill therefore states the review's
 # scope, has anything outside it listed rather than examined, fixes only
 # what would make the result wrong, and stops after two rounds, the
-# second checking the first round's fixes. Stated as a pair, like the
+# second checking the first round's fixes. The rounds count for the whole
+# change, because a count per review starts again with every read of the
+# same change. Stated as a pair, like the
 # gate skill's posture: the scoped rules must be present, and the
 # open-ended ones they replaced must be gone.
 PLAN_SKILL = "plan-review"
@@ -557,7 +564,11 @@ PLAN_SCOPED_RULES = (
     "tested, rated, or given a suggested fix",
     "never asks the agent to look for problems",
     "would make the result wrong",
-    "Two rounds, then stop",
+    "Two rounds for the whole change, then stop",
+    "of the fixes and of the pull request all count; a plan's own review is "
+    "counted separately",
+    "A case normal use won't reach is listed, not fixed, unless it risks "
+    "data, money or a secret",
     "does not look for new problems",
 )
 PLAN_OPEN_ENDED_RULES = (
@@ -565,9 +576,9 @@ PLAN_OPEN_ENDED_RULES = (
     "Two dry rounds",
     "full depth",
 )
-# Issue #84: a plan carried a "never" the owner had not said, graded
-# nowhere, and it went into force without his seeing it. So the skill
-# holds each prescription to the decision it rests on.
+# Issue #84: a plan can carry a "never" that nobody decided, graded
+# nowhere, and go into force unnoticed. So the skill holds each
+# prescription to the decision it rests on.
 PLAN_HOLDS_EACH_PRESCRIPTION = (
     "Also hold each prescription against the decision it rests on",
     "is filed as ungraded",
@@ -575,17 +586,18 @@ PLAN_HOLDS_EACH_PRESCRIPTION = (
 )
 # PLAN-0035: the skill covers any review, files only the leftovers worth
 # doing, keeps nits out of the backlog, and yields to a project's own
-# rule on review scope.
+# rule on review scope. The agent sorts them without asking the person.
 PLAN_FILES_ONLY_WHAT_IS_WORTH_DOING = (
     "a code change or commit",
     "goes into `backlog/` at the project's root",
-    "Nits, wording slips, and notes on test coverage stay in the review's "
-    "record, one line each, and are not filed",
+    "Sort the unfixed findings and the outside list once, yourself",
+    "Everything else stays in the review's record, one line each, and is not "
+    "filed: nits, wording slips, notes on test coverage",
     "follow that rule where it differs from this skill",
 )
-# D-41 rule 7, for every project: reviews left their briefs and finding
-# lists in the tree for good, because the skill named a review's record and
-# never said where it lives or when the notes behind it go.
+# D-41 rule 7, for every project: a review's briefs and finding lists
+# would stay in the tree for good unless the skill says where the
+# review's record lives and when the notes behind it go.
 PLAN_CLEARS_ITS_NOTES = (
     "Once its last round has closed and its findings are worked, they leave "
     "the project",
@@ -615,10 +627,9 @@ def test_the_plan_skill_states_its_scope_holds_each_prescription_stops_and_clear
 # What SKILL.md says, with the wrapping removed, each with the reason it
 # is pinned. The version is pinned in PINNED_VERSIONS above.
 HANDOFF_SAYS = (
-    # Issue #86: a handoff once recorded "designed from scratch" as the
-    # user's request when the session had chosen it, and the next session
-    # held the user to it. The handoff keeps the user's words apart from
-    # the session's choices.
+    # Issue #86: a handoff that records a session's own choice as the
+    # user's request has the next session hold the user to it. The handoff
+    # keeps the user's words apart from the session's choices.
     "<one sentence: only what the user asked, their key words quoted>",
     "Quote the user's words for each of their decisions",
     "as the session's choice",
@@ -626,14 +637,14 @@ HANDOFF_SAYS = (
     # the record; a record that never states them can never qualify, so
     # the template asks for both, at the time the tests ran.
     "for tests, the commit and if the tree was clean",
-    # One home for the kickoff prompt's bytes: the script. When the
-    # template also sat in SKILL.md, each agent retyped it from prose and
-    # the user was handed a differently wrapped prompt every session.
+    # One home for the kickoff prompt's bytes: the script. A second
+    # copy in SKILL.md would be retyped from prose and wrapped differently
+    # each time.
     "handoff.py kickoff",
     # D-37 rule 6. Stated by action class rather than by section, which
     # is what closes the gap the source left around the ignore line.
     "Consent runs in three tiers",
-    "Ask first",
+    "Ask first, unless the project's own rules already settle it",
     "deleting a handoff; killing anything this session did not start",
     # D-37 rule 7: nothing in the handoff directory is ever deleted.
     "Nothing in that directory is ever deleted",
@@ -734,18 +745,19 @@ def test_the_kickoff_prompt_carries_the_resume_protocol(handoff):
         assert phrase in block
 
 
-# The exception both the pickup prompt and the open-session guidance carry
-# (BUG-0025). A fresh session reran an eleven-minute suite that had just
-# passed on the same code. A recorded pass may stand in for a rerun only
-# when the record names its commit and a clean work tree and git shows
-# nothing since could change the result; every doubt falls back to running.
+# The exception both the pickup prompt and the open-session guidance
+# carry (BUG-0025). A fresh session should not rerun a long suite that
+# has just passed on the same code. A recorded pass may stand in for a
+# rerun only when the record names its commit and a clean work tree and
+# git shows nothing since could change the result; every doubt falls
+# back to running.
 RECORDED_PASS_TERMS = ("committed or not", "when in doubt")
 
 
 def test_the_kickoff_prompt_lets_a_recorded_pass_stand_on_unchanged_code(handoff):
     # The rule covers both kinds of rerun the prompt orders: the commands
     # listed under "Re-verify with" and the project's basic tests. Leaving
-    # either out leaves the eleven minutes in place.
+    # either out leaves a needless rerun in place.
     block = flowed(handoff.KICKOFF_TEMPLATE)
     for phrase in ("Verified this session", "its commit", "clean work tree",
                    "Re-verify with", "basic tests", "without git",
@@ -926,13 +938,13 @@ def test_current_names_the_newest_across_a_year_boundary(handoff, capsys, tmp_pa
 
 
 def test_current_takes_a_lane_folder_relative_to_the_project(handoff, capsys, tmp_path, monkeypatch):
-    # "Read the website handoff" names a lane whose handoffs sit below the
-    # project. tmp_path is outside git, so the working folder is the base.
+    # A person may name a lane whose handoffs sit below the project.
+    # tmp_path is outside git, so the working folder is the base.
     write_handoff(tmp_path, "HANDOFF_20270105_1000.md")
-    lane = write_handoff(tmp_path / "tools" / "website", "HANDOFF_12302026_2300.md")
+    lane = write_handoff(tmp_path / "docs" / "site", "HANDOFF_12302026_2300.md")
     monkeypatch.chdir(tmp_path)
 
-    code, out = call(handoff, capsys, "current", "tools/website")
+    code, out = call(handoff, capsys, "current", "docs/site")
     assert (code, out) == (0, f"{lane.resolve()}\n")
     code, out = call(handoff, capsys, "current")
     assert (code, out) == (0, f"{(tmp_path / 'handoffs' / 'HANDOFF_20270105_1000.md').resolve()}\n")
@@ -956,12 +968,12 @@ def test_a_worktree_reads_and_writes_the_main_checkouts_handoffs(handoff, capsys
     worktree = repo.parent / "lane-worktree"
     git(repo, "worktree", "add", "-q", "-b", "lane", str(worktree))
     newest = write_handoff(repo, "HANDOFF_20270105_1000.md")
-    lane = write_handoff(repo / "tools" / "website", "HANDOFF_20270104_0900.md")
+    lane = write_handoff(repo / "docs" / "site", "HANDOFF_20270104_0900.md")
     monkeypatch.chdir(worktree)
 
     code, out = call(handoff, capsys, "current")
     assert code == 0 and same_file(out.strip(), newest)
-    code, out = call(handoff, capsys, "current", "tools/website")
+    code, out = call(handoff, capsys, "current", "docs/site")
     assert code == 0 and same_file(out.strip(), lane)
     code, out = call(handoff, capsys, "stamp")
     assert code == 0 and same_file(out.splitlines()[0].removeprefix("dir "), repo / "handoffs")
@@ -1187,10 +1199,9 @@ def test_copy_does_not_wait_for_a_tool_that_keeps_serving(
 
 
 def test_kickoff_prints_the_same_bytes_every_run(handoff, capsys, tmp_path, monkeypatch):
-    # The complaint this subcommand answers: agents rewrap the prompt
-    # differently from session to session. The bytes after the status
-    # line are the template with one substitution, identical on every
-    # run, and nothing an agent judges.
+    # Agents rewrap a prompt they retype, so the script prints it. The
+    # bytes after the status line are the template with one
+    # substitution, identical on every run, and nothing an agent judges.
     target = write_handoff(tmp_path)
     monkeypatch.setattr(handoff.shutil, "which", lambda name: "/usr/bin/" + name)
 

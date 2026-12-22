@@ -3,7 +3,7 @@ name: session-handoff
 description: To read the latest handoff, open the newest file directly in handoffs/, never in archive/. Use when the user asks to read it, hand off, wrap up a session or pass work to a fresh agent; writing one ends with a kickoff prompt.
 radialrig:
   id: session-handoff
-  version: 3.6.1
+  version: 3.7.0
 ---
 
 ## First, the rules that bind
@@ -22,7 +22,7 @@ radialrig:
 
 Asked to read the handoff, run `python <skill>/scripts/handoff.py current` from the
 project root (`<skill>` is this file's directory) and read the file it prints. When the
-person names a lane or folder, pass it: `current tools/website`. `archive/` is
+person names a lane or folder, pass it: `current docs/site`. `archive/` is
 history; never search the project for handoffs. The rest is for writing.
 
 ## When it fires
@@ -33,7 +33,7 @@ The user asks: hand off, wrap up, pass to a new agent.
 
 When the session produced nothing substantive (no decision locked, no file written, no
 problem settled), say that continuing is probably cheaper than restarting and ask one
-confirming question. One question, not a negotiation. Judge it from what you remember
+confirming question. Judge it from what you remember
 doing; context consumed is not the test. Zero tool calls.
 
 ## Step 1, the sweep
@@ -63,7 +63,7 @@ Consent runs in three tiers, by action class:
 | Tier | Actions |
 |---|---|
 | Run, then report in one aggregate line | killing a process or server this session started; moving surplus handoffs to the archive; writing the handoff file; the ignore line for an untracked `handoffs/` |
-| Ask first | a commit, a stash, removing a worktree, any write outside `handoffs/` other than that ignore line, anything else irreversible or visible off this machine |
+| Ask first, unless the project's own rules already settle it | a commit, a stash, removing a worktree, any write outside `handoffs/` other than that ignore line, anything else irreversible or visible off this machine |
 | Never | deleting a handoff; killing anything this session did not start |
 
 Where approval is absent, the item is recorded in Running state, never forced.
@@ -124,7 +124,7 @@ content or diffs.
 
 Footer, in the file: `Source: this session, <ISO date and time>. Review status: N of M
 entries verified; nothing here was read by a second reader. Confidence:
-<high|mixed|low> - <one clause>. Skill: session-handoff 3.6.1.`
+<high|mixed|low> - <one clause>. Skill: session-handoff 3.7.0.`
 
 When the file grows past what a cold reader needs, cut rather than append: resolved
 detours first, then background. A section with nothing to report says "none" and is
@@ -168,7 +168,7 @@ blank line is the prompt.
 
 Output that prompt as the final fenced block **exactly as the script printed it**: a
 prompt retyped, rewrapped, or rebroken from memory varies from session to session.
-Report the script's status line honestly; if it says "not copied", say so plainly.
+Report the script's status line honestly; if it says "not copied", say so.
 
 Chat only, never inside the handoff file, and the final output: nothing follows the
 fenced block, no closing remarks, no offers of further help. Name no command for

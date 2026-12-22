@@ -12,8 +12,8 @@
       "sha256": "68a509da24b06b4223a1c0175fb5eb5bc79342b76cbeff0cfe51ac3f5b17b6b2"
     }
   },
-  "package_source": "radialrig @ https://github.com/thejug923/radialrig/releases/download/v0.1.33/radialrig-0.1.33-py3-none-any.whl",
-  "package_sha256": "7adfb11d2b4d7d935d99f62e0d865da196d9fabe2bfd3d6e14db92b404fb9f68",
+  "package_source": "radialrig @ https://github.com/thejug923/radialrig/releases/download/v0.1.34/radialrig-0.1.34-py3-none-any.whl",
+  "package_sha256": "52ad3a45a6758f2555fbecff29f9b7725c23926ded65705d01039d9094fe23af",
   "python_pin": "3.13",
-  "engine_min_version": "0.1.33"
+  "engine_min_version": "0.1.34"
 }

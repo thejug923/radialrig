@@ -106,9 +106,9 @@ The existing parts of rules 8 and 9 on secrets in code, secret-bearing files and
 
 The kit specifies what to report when adding a control, fixing a vulnerability or finding a flawed repository pattern in rules 4, 6 and 7. It supplies some of the secret-handling steps in rules 8 through 11, including where to load secrets, keeping them out of browser code, scanning each commit, and telling the person when a secret has been committed or pushed. It also explains why deleting the secret from code or history leaves revocation necessary. The kit sets when to require an outside review and how it fits with the agreed check on short work in rule 13, what coverage to report in rule 14, and how to check hosted access rules in rule 15. The studies and tool docs give reasons for those review steps [6][14][19][20][22][23][24].
 
-Rule 5's step of tracing user input to outbound destinations and restricting it there is kit practice the owner kept because LSCBench found that agents rarely prevented server-side request forgery and pointed to missing destination policies [10].
-In rule 6, the owner kept the direct vulnerability question before finishing as kit practice because agents often named the target flaw when asked about bugs after writing C or C++ code already known to be vulnerable [14].
-The owner kept rule 13's explicit question about missing checks as kit practice because CodeRabbit named the flaw in only three of 14 cases with missing security enforcement in a comparison of review pipelines [20].
+Rule 5's step of tracing user input to outbound destinations and restricting it there is kit practice, kept because LSCBench found that agents rarely prevented server-side request forgery and pointed to missing destination policies [10].
+In rule 6, the direct vulnerability question before finishing stays as kit practice because agents often named the target flaw when asked about bugs after writing C or C++ code already known to be vulnerable [14].
+Rule 13's explicit question about missing checks stays as kit practice because CodeRabbit named the flaw in only three of 14 cases with missing security enforcement in a comparison of review pipelines [20].
 
 ## Sources
 

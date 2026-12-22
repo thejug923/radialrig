@@ -47,6 +47,7 @@ from radialrig.tests.test_authoring_server import (  # noqa: F401 - fixtures, by
     built_corpus,
     corpus,
 )
+from radialrig.tests.helpers import REAL_LOG, mentions
 from radialrig.tests.test_authoring_server import record as write_record
 from radialrig.tests.test_connect import (  # noqa: F401 - helpers, by name
     STORE_VAR,
@@ -183,6 +184,49 @@ def test_one_event_per_command_run_with_its_arguments_folder_exit_and_lines(
     assert len(events_now()) == 3
 
 
+HOST_LINE = "A sentence only this project's own copy holds."
+
+
+def edited_project(base: Path, capsys) -> Path:
+    """A mounted project whose rulebook and session-handoff skill each
+    carry a line of its own, so an upgrade leaves both and prints their
+    diffs."""
+    project = _make_project(base).resolve()
+    assert run(capsys, "mount", str(project))[0] == report.OK
+    assert run(capsys, "skill", "add", "session-handoff", str(project))[0] == report.OK
+    for rel in ("docs/spec.md", ".claude/skills/session-handoff/SKILL.md"):
+        with open(project / rel, "a", encoding="utf-8") as file:
+            file.write(f"\n{HOST_LINE}\n")
+    return project
+
+
+def test_a_diff_is_printed_and_never_logged(tmp_path, capsys):
+    """CORE-001 of issue #112: an upgrade prints the lines this project
+    changed, and the log promises to hold none of a file's contents."""
+    project = edited_project(tmp_path / "host", capsys)
+    for argv in (
+        ("upgrade", str(project), "--dry-run"),
+        ("upgrade", str(project)),
+        ("upgrade", "--all"),
+        ("skill", "add", "session-handoff", str(project)),
+        ("skill", "add", "--all", str(project)),
+    ):
+        code, out, err = run(capsys, *argv)
+        assert (code, err) == (report.PARTIAL, ""), argv
+        diffs = out.count("\n@@ ") and out.count("(this project)\n")
+        assert HOST_LINE in out and diffs, argv
+        head, *detail = events_now()[-1].splitlines()
+        assert what(head) == "radialrig " + " ".join(argv)
+        # Everything else the person saw is there, and each diff is one
+        # line that says it was left out.
+        assert detail.count(al.INDENT + al.DIFF_LEFT_OUT) == diffs, argv
+        assert detail[-1] == f"{al.INDENT}{report.engine_line()}"
+        assert set(detail) - {al.INDENT + al.DIFF_LEFT_OUT} <= {
+            al.INDENT + line for line in out.splitlines()}
+    assert HOST_LINE not in log_text()
+    assert "@@" not in log_text()
+
+
 def test_a_crash_is_logged_with_its_traceback_and_still_reaches_the_caller(
     tmp_path, monkeypatch,
 ):
@@ -314,6 +358,22 @@ def test_a_manage_page_press_writes_one_event_and_a_navigation_none(
 
     assert run_.stop() == report.OK
     assert what(events_now()[-1]) == "stopped"
+
+
+def test_a_manage_page_press_logs_no_diff(tmp_path, capsys, manage):
+    project = edited_project(tmp_path / "host", capsys)
+    run_ = manage()
+    token = run_.session.token
+    for name in (manage_web.UPDATE, manage_web.UPDATE_ALL):
+        status, page = run_.post({
+            "token": token, "action": name, "root": str(project),
+            "confirm": "yes", "from": manage_web.PROJECT})[:2]
+        assert status == 200
+        done = events_now()[-1]
+        assert what(done) == f"press {name} confirm"
+        assert al.INDENT + al.DIFF_LEFT_OUT in done.splitlines(), done
+    assert HOST_LINE not in log_text()
+    assert "@@" not in log_text()
 
 
 def test_a_manage_page_500_writes_one_event_with_the_traceback(
@@ -754,8 +814,8 @@ def test_the_failure_wording_and_the_removal_list_name_the_log(tmp_path, monkeyp
 def test_a_suite_run_never_touches_the_developers_own_log(tmp_path, capsys):
     """The suite-wide isolation, stated where the log can break it, the
     way test_roster_hooks pins the roster."""
-    real = Path.home() / "AppData" / "Roaming" / "radialrig" / "radialrig.log"
-    before = real.read_bytes() if real.is_file() else None
+    assert REAL_LOG is not None and tmp_path not in REAL_LOG.parents
+    before = mentions(REAL_LOG, tmp_path)
     project = _make_project(tmp_path / "isolated")
 
     path = al.log_path()
@@ -765,4 +825,5 @@ def test_a_suite_run_never_touches_the_developers_own_log(tmp_path, capsys):
     assert run(capsys, "unmount", str(project))[0] == report.NOOP
 
     assert path.is_file()
-    assert (real.read_bytes() if real.is_file() else None) == before
+    assert mentions(path, tmp_path) > 0, "the run names its folder in the log it wrote"
+    assert mentions(REAL_LOG, tmp_path) == before

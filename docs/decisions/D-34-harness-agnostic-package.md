@@ -6,8 +6,8 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-09-22
-last-verified: 2026-10-22
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: none
@@ -48,14 +48,13 @@ harness.**
 
 ## Why
 
-Ruled by the owner 2026-08-17. The product's usefulness is not limited
-to one harness, so the shipping form must not embed one. A
-command-line-only install serves the advanced minority and excludes
-the users the product most aims to help; the two-surface rule keeps
-the simple path first-class without forking the engine.
+The product's usefulness is not limited to one harness, so the shipping
+form must not embed one. A command-line-only install serves the advanced
+minority and excludes the users the product most aims to help; the
+two-surface rule keeps the simple path first-class without forking the
+engine.
 
-Rule 3 was clarified by the owner on 2026-09-22. The rule asks for
-parity where a capability exists on both surfaces, not for two
+Rule 3 asks for parity where a capability exists on both surfaces, not for two
 identical surfaces: the command line can give options a page cannot,
 and holding it back to what a page can offer would cost the advanced
 users it serves.

@@ -6,14 +6,14 @@ status: in-force
 grade: decided
 owner: thejug923
 scope: RadialRig
-effective: 2026-09-27
-last-verified: 2026-10-22
+effective: 2026-12-21
+last-verified: 2026-12-21
 supersedes: none
 replaced-by: none
 depends-on: none
 ---
 
-**Status: in-force.** Grade: decided. The support is the owner's
+**Status: in-force.** Grade: decided. The support is a
 judgment that compliance costs near zero, which is argument, not
 observation; SPEC-1 section 3 gives an `assumed` record a `verify-by`
 event, and this record never had one.

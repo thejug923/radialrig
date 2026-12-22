@@ -3,7 +3,7 @@ name: record-checkup
 description: Use when the docs check fails records on freshness (C6), when a record's last-verified date nears 90 days, or when the person asks for a checkup on the project's records, a re-check of its rules against the code, or a look for drift.
 radialrig:
   id: record-checkup
-  version: 1.0.0
+  version: 1.0.1
 ---
 
 ## First, what binds
@@ -187,4 +187,4 @@ approve:
 Where the tools are absent, edit under SPEC-1 section 8. Then run the
 docs check (`check_docs`, or `radialrig-validate`), show the person each
 ruling sentence the tools returned and the diff, and commit nothing until
-they say yes.
+they say yes, unless the project's git rules count the yes they just gave.
